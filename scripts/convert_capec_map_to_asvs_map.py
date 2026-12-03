@@ -293,6 +293,20 @@ def extract_asvs_details(asvs_data: dict[str, Any]) -> dict[str, dict[str, str]]
     return details
 
 
+def resolve_output_directory(output_path: Path) -> Path:
+    """Create an output directory, retaining support for legacy YAML file paths."""
+    if not output_path.is_dir() and (output_path.is_file() or output_path.suffix.lower() in {".yaml", ".yml"}):
+        return output_path.parent.resolve()
+
+    directory = output_path.resolve()
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        logging.error("Failed to create output directory %s: %s", directory, error)
+        sys.exit(1)
+    return directory
+
+
 def main() -> None:
     """Main execution function."""
     convert_vars.args = parse_arguments(sys.argv[1:])
@@ -302,10 +316,7 @@ def main() -> None:
     logging.debug(" --- args = %s", str(convert_vars.args))
 
     # Resolve paths
-    if not Path(convert_vars.args.output_path).is_dir():
-        directory = Path(convert_vars.args.output_path).parent.resolve()
-    else:
-        directory = Path(convert_vars.args.output_path).resolve()
+    directory = resolve_output_directory(Path(convert_vars.args.output_path))
 
     if convert_vars.args.input_path:
         input_path = Path(convert_vars.args.input_path).resolve()
