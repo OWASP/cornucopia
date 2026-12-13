@@ -1,7 +1,7 @@
 <script lang="ts">
-    import Metadata from "$lib/components/metadata.svelte";
-  import CardFound from "$lib/components/cardFound.svelte";
-  import CardNotFound from "$lib/components/cardNotFound.svelte";
+    import Metadata from "#lib/components/metadata.svelte";
+  import CardFound from "#lib/components/cardFound.svelte";
+  import CardNotFound from "#lib/components/cardNotFound.svelte";
   import type { Card } from "$domain/card/card";
   import type { PageData } from './$types';
 

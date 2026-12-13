@@ -1,5 +1,5 @@
-﻿import { defaultLocale, i18n } from '$lib/translations';
-/** @type {import('@sveltejs/kit').Handle} */
+import { defaultLocale, i18n } from '#lib/translations/index.js';
+/** @type {import('@sveltejs/kit/hooks').Handle} */
 
 export const handle = async ({ event, resolve }) => {
   const { url: _url, request } = event;
@@ -16,12 +16,16 @@ export const handle = async ({ event, resolve }) => {
 
   // Add html `lang` attribute
   const response = await resolve(
-    { ...event, locals: { lang: userLocale, translation: i18n.translations[userLocale], fallbackTranslation: i18n.translations[defaultLocale] } },
     {
-      transformPageChunk: ({ html }) =>
-        html
-          .replace(/<html.*>/, `<html lang="${userLocale}">`)
-          .replaceAll(/<script([^>]*)>/gi, `<script nonce="DhcnhD3khTMePgXw"$1>`),
+      ...event,
+      locals: {
+        lang: userLocale,
+        translation: i18n.translations[userLocale],
+        fallbackTranslation: i18n.translations[defaultLocale]
+      }
+    },
+    {
+      transformPageChunk: ({ html }) => html.replace(/<html.*>/, `<html lang="${userLocale}">`).replaceAll(/<script([^>]*)>/gi, `<script nonce="DhcnhD3khTMePgXw"$1>`)
     }
   );
 

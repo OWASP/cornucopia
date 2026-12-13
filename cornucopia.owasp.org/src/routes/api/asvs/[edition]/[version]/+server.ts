@@ -1,6 +1,6 @@
-import { json, error, type RequestHandler } from '@sveltejs/kit';
-import { DeckService } from '$lib/services/deckService';
-import { AsvsService } from '$lib/services/asvsService';
+import { error, type RequestHandler } from '@sveltejs/kit';
+import { DeckService } from '#lib/services/deckService.ts';
+import { AsvsService } from '#lib/services/asvsService.ts';
 
 export const prerender = true;
 
@@ -22,7 +22,7 @@ export const GET: RequestHandler = ({ params }) => {
         throw error(500, 'No ASVS data found.');
     }
 
-    return json({
+    return Response.json({
         meta: {
             edition,
             component: 'asvs',

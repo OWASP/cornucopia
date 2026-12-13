@@ -1,11 +1,11 @@
 <script lang="ts">
-    import Metadata from "$lib/components/metadata.svelte";
-    import Hero from "$lib/components/hero/hero.svelte";
-    import Spacer from "$lib/components/spacer.svelte";
-    import TextImage from "$lib/components/textImage.svelte";
-    import { readLang } from "$lib/stores/stores.js";
+    import Metadata from "#lib/components/metadata.svelte";
+    import Hero from "#lib/components/hero/hero.svelte";
+    import Spacer from "#lib/components/spacer.svelte";
+    import TextImage from "#lib/components/textImage.svelte";
+    import { readLang } from "#lib/stores/stores.js";
     import type { Suit } from "../domain/suit/suit.js";
-    import {readTranslation} from "$lib/stores/stores";
+    import {readTranslation} from "#lib/stores/stores.ts";
     import { resolve } from "$app/paths";
 
     interface Props {
@@ -24,31 +24,71 @@
 
 <Metadata metadata={data.metadata} />
 
-<Hero cards={data.cards} {suits} mapping={data.mappingData.get('webapp')}></Hero>
-<TextImage id="top" title="OWASP Cornucopia - In devs we trust" src="/images/cornucopia_logo_in_devs_we_trust.svg" align="right">
+<Hero
+    cards={data.cards}
+    suits={suits}
+    mapping={data.mappingData.get('webapp')}
+/>
+
+<TextImage
+    id="top"
+    title="OWASP Cornucopia - In devs we trust"
+    src="/images/cornucopia_logo_in_devs_we_trust.svg"
+    align="right"
+>
     <h2 id="top">{$t('home.h1.1')}</h2>
     <p>{$t('home.p1')}</p>
     <p>{$t('home.p2')}</p>
-    <a title="OWASP Cornucopia homepage" href={resolve('/about')} class="internal-links">&#x2794; {$t('home.a1')}</a>
+
+    <a
+        title="OWASP Cornucopia homepage"
+        href={resolve('about')}
+        class="internal-links"
+    >&#x2794; {$t('home.a1')}</a>
 </TextImage>
 <TextImage title="OWASP Cornucopia Mobile Edition - In devs we trust" src="/images/cornucopia_logo_mobile_edition.svg" align="left">
     <h2>{$t('home.h1.2')}</h2>
     <p>{$t('home.p3')}</p>
     <ol>
-        <li><!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        {@html $t('home.ol.li1')}</li>
-        <li><!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        {@html $t('home.ol.li2')}<a title="Print your OWASP Cornucopia deck" href={resolve('/printing')}>{$t('home.ol.li2a')}</a>);</li>
-        <li><!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        {@html $t('home.ol.li3')}<a title="Play OWASP Cornucopia online on Copi" rel="noopener" href="https://copi.owasp.org">copi.owasp.org</a>.</li>
+        <li>
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html $t('home.ol.li1')}
+        </li>
+
+        <li>
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html $t('home.ol.li2')}<a
+                title="Print your OWASP Cornucopia deck"
+                href={resolve('printing')}
+            >{$t('home.ol.li2a')}</a>);
+        </li>
+
+        <li>
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+            {@html $t('home.ol.li3')}<a
+                title="Play OWASP Cornucopia online on Copi"
+                rel="noopener"
+                href="https://copi.owasp.org"
+            >copi.owasp.org</a>.
+        </li>
+
         <li>{$t('home.ol.li4')}</li>
         <li>{$t('home.ol.li5')}</li>
         <li>{$t('home.ol.li6')}</li>
         <li>{$t('home.ol.li7')}</li>
-        <li><a href={resolve('/how-to-play')}>{$t('home.ol.li8a')}</a>{$t('home.ol.li8')}</li>
+
+        <li>
+            <a href={resolve('how-to-play')}>{$t('home.ol.li8a')}</a>{$t('home.ol.li8')}
+        </li>
+
         <li>{$t('home.ol.li9')}</li>
     </ol>
-    <a title="How to play OWASP Cornucopia" href={resolve('/how-to-play')} class="internal-links">&#x2794; {$t('home.a2')}</a>
+
+    <a
+        title="How to play OWASP Cornucopia"
+        href={resolve('how-to-play')}
+        class="internal-links"
+    >&#x2794; {$t('home.a2')}</a>
 </TextImage>
 <TextImage title="OWASP Cornucopia - Is open source under the Creative Commons Attribution-ShareAlike 3.0 license" src="/images/opensource.png" align="right">
     <h2>{$t('home.h1.3')}</h2>
@@ -61,9 +101,16 @@
     <p>{$t('home.p6')}</p>
     <p>{$t('home.p7')}</p>
     <p>{$t('home.p8')}</p>
-    <p><a title="OWASP Cornucopia sponsorship" class="internal-links" href={resolve('/news/20260525-become-a-cornucopia-sponsor')}>{$t('home.a4')} &#x2794;</a></p>
+
+    <p>
+        <a
+            title="OWASP Cornucopia sponsorship"
+            class="internal-links"
+            href={resolve('news/20260525-become-a-cornucopia-sponsor')}
+        >{$t('home.a4')} &#x2794;</a>
+    </p>
 </TextImage>
-<Spacer></Spacer>
+<Spacer />
 <style>
     h1, h2
     {

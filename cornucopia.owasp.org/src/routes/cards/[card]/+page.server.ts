@@ -1,15 +1,15 @@
 import { error } from "@sveltejs/kit";
-import { FileSystemHelper } from "$lib/filesystem/fileSystemHelper";
-import { DeckService } from "$lib/services/deckService";
+import { FileSystemHelper } from "#lib/filesystem/fileSystemHelper.ts";
+import { DeckService } from "#lib/services/deckService.ts";
 import type { PageServerLoad } from "./$types";
 import type { Route } from "../../../domain/routes/route";
 import type { Card } from "$domain/card/card";
-import { MappingService } from "$lib/services/mappingService";
-import { CapecService } from "$lib/services/capecService";
-import { DeckConfigService } from "$lib/services/deckConfigService";
-import { getCardImagesByEdition, getSuitStylingByEdition } from "$lib/services/cardAppearanceLoader";
-import { Text } from "$lib/utils/text.js";
-import type { PageMetadata } from "$lib/types/metadata.js";
+import { MappingService } from "#lib/services/mappingService.ts";
+import { CapecService } from "#lib/services/capecService.ts";
+import { DeckConfigService } from "#lib/services/deckConfigService.ts";
+import { getCardImagesByEdition, getSuitStylingByEdition } from "#lib/services/cardAppearanceLoader.ts";
+import { Text } from "#lib/utils/text.js";
+import type { PageMetadata } from "#lib/types/metadata.js";
 export const load = (async ({ params }) => {
   const lang = "en";
   const deckService = new DeckService();

@@ -1,4 +1,4 @@
-import attacks from '$lib/attacks.json'
+import attacks from '#lib/attacks.json'
 
 export type Card = 
 {

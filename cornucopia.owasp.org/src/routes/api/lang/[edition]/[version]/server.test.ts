@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GET } from './+server';
-import { DeckService } from '$lib/services/deckService';
+import { DeckService } from '#lib/services/deckService.ts';
 
 describe('GET /api/lang/[edition]/[version]', () => {
     beforeEach(() => {

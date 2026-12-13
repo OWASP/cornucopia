@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { page } from "$app/stores";
+  import { page } from '$app/state';
 
   interface Props {
     href?: string;
@@ -9,49 +9,48 @@
 
   let { href = $bindable(''), title = $bindable(""), text = $bindable('') }: Props = $props();
 
-    let url : string = '/data' + $page.url.pathname + '/' + href
+  let url: string = '/data' + page.url.pathname + '/' + href;
 
-    // Using /static allows autocomplete in VS code somehow, but breaks the image linking
-    // So I just remove it before applying the href property of the img tag.
-    if(href.includes("/static"))
-         
+  // Using /static allows autocomplete in VS code somehow, but breaks the image linking
+  // So I just remove it before applying the href property of the img tag.
+  if (href.includes("/static"))
+  href = href.replace("/static", "");
 
-        // eslint-disable-next-line no-useless-assignment
-        href = href.replace("/static","");
+  let small: boolean = false;
 
-
-    let small : boolean = false;
-    if(text.includes("[small]"))
-    {
-        small = true;
+  if (text.includes("[small]")) {
+    small = true;
         text = text.replace("[small]","")
-    }
+  }
 
     let medium : boolean = false;
     if(text.includes("[medium]"))
     {
-        medium = true;
+    medium = true;
         text = text.replace("[medium]","")
-    }
+  }
 
     if(!title || title == "")
         title = text;
 
-    function getStyle()
-    {
-        if(small)
-            return "small";
+  function getStyle() {
+    if (small) return "small";
+    if (medium) return "medium";
 
-        if(medium)
-            return "medium";
+    return "";
+  }
 
-        return "";
-    }
+</script>
 
-  </script>
-  
-  <img loading="lazy" class="{getStyle()}" src={url} {title} alt={text}>
-  <p class="alt-text"><i>Image: {text}</i></p>
+<img
+  loading="lazy"
+  class={getStyle()}
+  src={url}
+  title={title}
+  alt={text}
+/>
+
+<p class="alt-text"><i>Image: {text}</i></p>
 
   <style>
         .alt-text
@@ -65,12 +64,12 @@
         img
         {
             width : 100%;
-            border-radius: .5rem;
+    border-radius: .5rem;
             margin:auto;
-            margin-top: 2rem;
-            margin-bottom: 1rem;;
-            display: block;
-        }
+    margin-top: 2rem;
+    margin-bottom: 1rem;
+    display: block;
+  }
 
         img.small 
         {

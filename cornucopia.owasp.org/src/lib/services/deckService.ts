@@ -2,11 +2,11 @@ import fm from "front-matter"
 import fs from 'fs'
 import * as yaml from "js-yaml";
 import type { Card } from "$domain/card/card";
-import { FileSystemHelper } from "$lib/filesystem/fileSystemHelper";
+import { FileSystemHelper } from "#lib/filesystem/fileSystemHelper.ts";
 import path from "path";
 import type { Deck } from "$domain/deck/deck";
-import { MappingService } from "$lib/services/mappingService";
-import { DeckConfigService } from "$lib/services/deckConfigService";
+import { MappingService } from "#lib/services/mappingService.ts";
+import { DeckConfigService } from "#lib/services/deckConfigService.ts";
 const __dirname = path.resolve(path.dirname(''));
 export class DeckService {
 

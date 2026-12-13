@@ -1,5 +1,5 @@
-import type { PageMetadata } from '$lib/types/metadata.js';
-import { structuredData as configuredStructuredData } from '$lib/config.js';
+import type { PageMetadata } from '#lib/types/metadata.js';
+import { structuredData as configuredStructuredData } from '#lib/config.js';
 
 export interface StructuredDataConfig {
     website?: Record<string, unknown>;

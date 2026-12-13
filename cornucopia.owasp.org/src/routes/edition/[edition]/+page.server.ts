@@ -1,11 +1,11 @@
-import { DeckService } from '$lib/services/deckService';
+import { DeckService } from '#lib/services/deckService.ts';
 import { error } from '@sveltejs/kit';
 import { SuitController } from '$domain/suit/suitController';
-import { FileSystemHelper } from '$lib/filesystem/fileSystemHelper';
-import { MappingService } from '$lib/services/mappingService.js';
-import { DeckConfigService } from '$lib/services/deckConfigService';
-import { getCardImagesByEdition, getSuitStylingByEdition } from '$lib/services/cardAppearanceLoader';
-import type { PageMetadata } from "$lib/types/metadata.js";
+import { FileSystemHelper } from '#lib/filesystem/fileSystemHelper.ts';
+import { MappingService } from '#lib/services/mappingService.js';
+import { DeckConfigService } from '#lib/services/deckConfigService.ts';
+import { getCardImagesByEdition, getSuitStylingByEdition } from '#lib/services/cardAppearanceLoader.ts';
+import type { PageMetadata } from "#lib/types/metadata.js";
 
 export const load = (({ params }) => {
   const edition = params?.edition;

@@ -1,4 +1,4 @@
-import type { PageMetadata } from "$lib/types/metadata.js";
+import type { PageMetadata } from "#lib/types/metadata.js";
 
 export function load()
 {

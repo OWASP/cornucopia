@@ -2,7 +2,7 @@ import { expect, describe, it, vi, afterEach } from 'vitest';
 import { DeckService } from './deckService';
 import { MappingService } from './mappingService';
 import { MappingController } from '$domain/mapping/mappingController';
-import { getTaxonomyDisplayMappings } from '$lib/components/taxonomyMapping';
+import { getTaxonomyDisplayMappings } from '#lib/components/taxonomyMapping.ts';
 
 describe('MappingService tests', () => {
 

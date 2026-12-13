@@ -1,6 +1,6 @@
 <script>
-    import Metadata from "$lib/components/metadata.svelte";
-    import { Text } from "$lib/utils/text";
+    import Metadata from "#lib/components/metadata.svelte";
+    import { Text } from "#lib/utils/text.ts";
     import SvelteMarkdown from "svelte-markdown";
     import { resolve } from "$app/paths";
     /** @type {{data: any}} */

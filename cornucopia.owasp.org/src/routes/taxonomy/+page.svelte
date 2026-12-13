@@ -1,9 +1,9 @@
 <script>
-    import Metadata from "$lib/components/metadata.svelte";
-    import { Text } from "$lib/utils/text";
+    import Metadata from "#lib/components/metadata.svelte";
+    import { Text } from "#lib/utils/text.ts";
     import { resolve } from "$app/paths";
-    import {readLang} from "$lib/stores/stores";
-    import { renderersForGeneralUse } from '$lib/components/renderers/renderers';
+    import {readLang} from "#lib/stores/stores.ts";
+    import { renderersForGeneralUse } from '#lib/components/renderers/renderers.ts';
     import SvelteMarkdown from "svelte-markdown";
     /** @type {{data: any}} */
     let { data } = $props();

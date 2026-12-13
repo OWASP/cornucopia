@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GET } from './+server';
-import { DeckService } from '$lib/services/deckService';
-import { MasweService } from '$lib/services/masweService';
+import { DeckService } from '#lib/services/deckService.ts';
+import { MasweService } from '#lib/services/masweService.ts';
 
 describe('GET /api/maswe/[edition]/[version]', () => {
     beforeEach(() => {

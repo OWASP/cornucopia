@@ -1,10 +1,10 @@
 <script lang="ts">
-    import Metadata from "$lib/components/metadata.svelte";
+    import Metadata from "#lib/components/metadata.svelte";
   import type { PageData } from "./$types";
-  import CardFound from "$lib/components/cardFound.svelte";
-  import CardNotFound from "$lib/components/cardNotFound.svelte";
+  import CardFound from "#lib/components/cardFound.svelte";
+  import CardNotFound from "#lib/components/cardNotFound.svelte";
   import type { Card } from "../../../domain/card/card";
-  import { readLang, readTranslation } from "$lib/stores/stores";
+  import { readLang, readTranslation } from "#lib/stores/stores.ts";
 
   interface Props {
     data: PageData;

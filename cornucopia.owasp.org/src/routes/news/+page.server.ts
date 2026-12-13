@@ -1,6 +1,6 @@
-import { getPageMetadata } from '$lib/utils/pageMetadata.js';
-import { FileSystemHelper } from '$lib/filesystem/fileSystemHelper.js';
-import { LocalCache } from '$lib/utils/cache.js';
+import { getPageMetadata } from '#lib/utils/pageMetadata.js';
+import { FileSystemHelper } from '#lib/filesystem/fileSystemHelper.js';
+import { LocalCache } from '#lib/utils/cache.js';
 import { getAuthors } from '../../domain/author/authorController.js';
 import { getBlogposts } from '../../domain/blogpost/blogpostController.js';
 

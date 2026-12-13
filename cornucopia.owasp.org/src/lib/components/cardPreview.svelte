@@ -1,11 +1,11 @@
 <script lang="ts">
     import type { Component } from "svelte";
     import type { Card } from "../../domain/card/card";
-    import { getDirection } from "$lib/utils/direction";
+    import { getDirection } from "#lib/utils/direction.ts";
     import { cardColor } from "../../domain/card/cardColor";
     import EopCardMapping from "./eopCardMapping.svelte";
-    import type { CardImage } from "$lib/services/cardImagesService";
-    import type { SuitStyling } from "$lib/services/suitStylingService";
+    import type { CardImage } from "#lib/services/cardImagesService.ts";
+    import type { SuitStyling } from "#lib/services/suitStylingService.ts";
     // This ensures automatically including new deck's CSS without having to manually import it here
     import.meta.glob('./*Card.css', { eager: true }); // example: eopCard.css
 

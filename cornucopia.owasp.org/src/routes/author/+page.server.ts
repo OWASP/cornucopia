@@ -1,4 +1,4 @@
-import { getPageMetadata } from '$lib/utils/pageMetadata.js';
+import { getPageMetadata } from '#lib/utils/pageMetadata.js';
 import { getAuthors } from '../../domain/author/authorController.js';
 
 export function load(_event)

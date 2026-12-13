@@ -1,6 +1,6 @@
 <script lang="ts">
     import { page } from '$app/state';
-    import TextImage from '$lib/components/textImage.svelte';
+    import TextImage from '#lib/components/textImage.svelte';
 </script>
 
 <div class="error-message">

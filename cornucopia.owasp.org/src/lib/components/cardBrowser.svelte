@@ -1,12 +1,12 @@
 <script lang="ts">
     import CardPreview from "./cardPreview.svelte";
     import { onDestroy } from "svelte";
-    import { browser } from "$app/environment";
+    import { browser } from '$app/env';
     import type { Card } from "../../domain/card/card";
     import { goto } from "$app/navigation";
-    import { readTranslation } from "$lib/stores/stores";
-    import type { CardImage } from "$lib/services/cardImagesService";
-    import type { SuitStyling } from "$lib/services/suitStylingService";
+    import { readTranslation } from "#lib/stores/stores.ts";
+    import type { CardImage } from "#lib/services/cardImagesService.ts";
+    import type { SuitStyling } from "#lib/services/suitStylingService.ts";
 
     interface Props {
         card: Card;
@@ -55,7 +55,13 @@
             <a href={cards.get(card.prevous)?.url + '/#card-face'} data-sveltekit-reload class="arrow" title="{$t('cards.cardBrowser.a1.title')}: {card.prevous}">&lt;</a>
         </div>
         <div class="center">
-            <CardPreview bind:card={card} mapping={mappingData} {cardImages} {suitStyling} style='browser-card-container'></CardPreview>
+            <CardPreview
+                bind:card
+                mapping={mappingData}
+                cardImages={cardImages}
+                suitStyling={suitStyling}
+                style="browser-card-container"
+            />
         </div>
         <div class="right">
             <a href={cards.get(card.next)?.url + '/#card-face'} data-sveltekit-reload class="arrow" title="{$t('cards.cardBrowser.a2.title')}: {card.next}">&gt;</a>
@@ -67,7 +73,13 @@
         <a href={getUrl(cards.get(card.prevous))} onclick={(e)=>goToPrevious(e, card)} class="arrow" title="{$t('cards.cardBrowser.a1.title')}: {card.prevous}">&lt;</a>
     </div>
     <div class="center">
-        <CardPreview bind:card={card} mapping={mappingData} {cardImages} {suitStyling} style='browser-card-container'></CardPreview>
+        <CardPreview
+            bind:card
+            mapping={mappingData}
+            cardImages={cardImages}
+            suitStyling={suitStyling}
+            style="browser-card-container"
+        />
     </div>
     <div class="right">
         <a href={getUrl(cards.get(card.next))} onclick={(e)=>goToNext(e, card)} class="arrow" title="{$t('cards.cardBrowser.a2.title')}: {card.next}">&gt;</a>

@@ -1,6 +1,6 @@
 <script lang="ts">
-    import Metadata from "$lib/components/metadata.svelte";
-    import TextImage from '$lib/components/textImage.svelte';
+    import Metadata from "#lib/components/metadata.svelte";
+    import TextImage from '#lib/components/textImage.svelte';
     /** @type {{data: any}} */
     let { data } = $props();
 </script>

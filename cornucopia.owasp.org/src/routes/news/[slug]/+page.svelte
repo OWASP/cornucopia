@@ -1,9 +1,9 @@
 <script>
-    import Metadata from "$lib/components/metadata.svelte";
+    import Metadata from "#lib/components/metadata.svelte";
     import SvelteMarkdown from "svelte-markdown";
-    import { newsRenderers } from "$lib/components/renderers/renderers";
-    import BlogpostMetadata from "$lib/components/blogpostMetadata.svelte";
-    import { readTranslation } from "$lib/stores/stores";
+    import { newsRenderers } from "#lib/components/renderers/renderers.ts";
+    import BlogpostMetadata from "#lib/components/blogpostMetadata.svelte";
+    import { readTranslation } from "#lib/stores/stores.ts";
     let t = readTranslation();
     /** @type {{data: any}} */
     let { data } = $props();

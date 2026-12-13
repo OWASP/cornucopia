@@ -8,11 +8,11 @@ vi.mock('../../domain/blogpost/blogpostController.js', () => ({
     getBlogposts,
 }));
 
-vi.mock('$lib/utils/cache.js', () => ({
+vi.mock('#lib/utils/cache.js', () => ({
     LocalCache: vi.fn(async (load: () => unknown) => load()),
 }));
 
-vi.mock('$lib/utils/text.js', () => ({
+vi.mock('#lib/utils/text.js', () => ({
     Text: {
         Format: (value: string) => value,
     },

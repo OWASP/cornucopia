@@ -1,7 +1,7 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
-    import { Text } from "$lib/utils/text";
+    import { Text } from "#lib/utils/text.ts";
     import type { Author } from "../../domain/author/author";
     interface Props {
         author: Author;
@@ -11,7 +11,7 @@
 </script>
 
 <button
-onclick={()=>goto(resolve("/author/" + author.name))}>
+onclick={()=>goto(resolve("author/" + author.name))}>
     <img title="OWASP Cornucopia - {author.name}" alt="OWASP Cornucopia - {author.name}" src="./data/author/{author.name}/profile-picture.jpg"/>
     <p>{Text.Format(author.name)}</p>
 </button>

@@ -1,8 +1,8 @@
-import { DeckService } from '$lib/services/deckService';
-import { CardImagesService } from '$lib/services/cardImagesService';
-import { SuitStylingService } from '$lib/services/suitStylingService';
-import type { CardImage } from '$lib/services/cardImagesService';
-import type { SuitStyling } from '$lib/services/suitStylingService';
+import { DeckService } from '#lib/services/deckService.ts';
+import { CardImagesService } from '#lib/services/cardImagesService.ts';
+import { SuitStylingService } from '#lib/services/suitStylingService.ts';
+import type { CardImage } from '#lib/services/cardImagesService.ts';
+import type { SuitStyling } from '#lib/services/suitStylingService.ts';
 
 // Used edition as a key so future decks can add their own yaml.
 export function getCardImagesByEdition(): Record<string, Record<string, CardImage>> {

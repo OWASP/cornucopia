@@ -1,6 +1,6 @@
-import { FileSystemHelper } from "$lib/filesystem/fileSystemHelper.js";
+import { FileSystemHelper } from "#lib/filesystem/fileSystemHelper.js";
 import path from "path";
-import type { PageMetadata } from "$lib/types/metadata.js";
+import type { PageMetadata } from "#lib/types/metadata.js";
 
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ url, params }) {

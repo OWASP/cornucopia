@@ -1,11 +1,11 @@
 <script lang="ts">
-    import { GetCardAttacks, type Attack } from "$lib/cardAttacks";
-    import ASVSOverview from "$lib/components/ASVSOverview.svelte";
-    import CapecMapTable from "$lib/components/capecMapTable.svelte";
-    import { DevGuideMapping } from "$lib/devguideMapping";
-    import MappingsList from "$lib/components/mappingsList.svelte";
+    import { GetCardAttacks, type Attack } from "#lib/cardAttacks.ts";
+    import ASVSOverview from "#lib/components/ASVSOverview.svelte";
+    import CapecMapTable from "#lib/components/capecMapTable.svelte";
+    import { DevGuideMapping } from "#lib/devguideMapping.ts";
+    import MappingsList from "#lib/components/mappingsList.svelte";
     import type { Card } from "../../domain/card/card";
-    import { readTranslation} from "$lib/stores/stores";
+    import { readTranslation} from "#lib/stores/stores.ts";
     import {
         getMappingLabel,
         MappingController,

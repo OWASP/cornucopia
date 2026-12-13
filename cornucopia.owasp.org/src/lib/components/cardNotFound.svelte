@@ -7,9 +7,7 @@
         export let versions;
 
 	onMount(() => {
-        error(404, {
-            message: `Unknown card: ${String(card).toUpperCase()}`
-        });
+        error(404, `Unknown card: ${String(card).toUpperCase()}`);
     });
 </script>
 

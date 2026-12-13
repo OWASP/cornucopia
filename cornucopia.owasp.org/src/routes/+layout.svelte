@@ -1,11 +1,11 @@
 <script lang="ts">
     import 'normalize.css';
-    import { browser as _browser } from "$app/environment";
-    import { page } from "$app/stores";
-    import Breadcrumbs from "$lib/components/breadcrumbs.svelte";
-    import Footer from "$lib/components/footer.svelte";
-    import Navbar from "$lib/components/navigation/navbar.svelte";
-    import {updateTranslation, updateLang} from "$lib/stores/stores";
+    import { browser as _browser } from '$app/env';
+    import { page } from '$app/state';
+    import Breadcrumbs from "#lib/components/breadcrumbs.svelte";
+    import Footer from "#lib/components/footer.svelte";
+    import Navbar from "#lib/components/navigation/navbar.svelte";
+    import {updateTranslation, updateLang} from "#lib/stores/stores.ts";
 
     interface Props {
         data: Record<string, unknown>;
@@ -59,14 +59,18 @@
 </script>
 
 <div class="page">
-    <Navbar></Navbar>
-    <div class="slot-container" class:wide={getFullWidthPages($page.url.pathname)}>
+    <Navbar />
+
+    <div
+        class="slot-container"
+        class:wide={getFullWidthPages(page.url.pathname)}
+    >
         <div id="card"></div>
         <div id="card-face"></div>
-        <Breadcrumbs></Breadcrumbs>
+        <Breadcrumbs />
         {@render children?.()}
     </div>
-    <Footer timestamp={data.timestamp} {content}></Footer>
+    <Footer timestamp={data.timestamp} content={content} />
 </div>
 
 <style>

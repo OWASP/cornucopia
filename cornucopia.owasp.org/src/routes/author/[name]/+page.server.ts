@@ -1,7 +1,7 @@
 import { getAuthor } from "../../../domain/author/authorController.js";
 import { getBlogpostsByAuthor } from "../../../domain/blogpost/blogpostController.js";
 import { error } from '@sveltejs/kit';
-import type { PageMetadata } from "$lib/types/metadata.js";
+import type { PageMetadata } from "#lib/types/metadata.js";
 
 export async function load({ params })
 {

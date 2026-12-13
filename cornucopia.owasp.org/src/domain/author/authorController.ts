@@ -1,4 +1,4 @@
-import { FileSystemHelper } from "$lib/filesystem/fileSystemHelper";
+import { FileSystemHelper } from "#lib/filesystem/fileSystemHelper.ts";
 import type { Author } from "./author";
 import fm from "front-matter";
 import fs from "fs";

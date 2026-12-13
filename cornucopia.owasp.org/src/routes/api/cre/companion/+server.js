@@ -1,7 +1,5 @@
-import { json } from '@sveltejs/kit';
-
 export function GET() {
-    return json({
+    return Response.json({
         meta: {
             edition: "OWASP Cornucopia Companion Edition",
             component: "cards",

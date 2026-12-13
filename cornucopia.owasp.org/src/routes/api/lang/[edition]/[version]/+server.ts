@@ -1,5 +1,5 @@
-import { DeckService } from '$lib/services/deckService';
-import { json, error, type RequestHandler } from '@sveltejs/kit';
+import { DeckService } from '#lib/services/deckService.ts';
+import { error, type RequestHandler } from '@sveltejs/kit';
 
 export const prerender = true;
 
@@ -15,7 +15,7 @@ export const GET: RequestHandler = ({ params }) => {
     throw error(404, 'Version not found for edition ' + edition + '. Only: ' + DeckService.getVersions(edition).join(', ') + ' are supported.');
   }
 
-  return json(
+  return Response.json(
     {
       meta: {
         component: "cards",
