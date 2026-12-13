@@ -402,5 +402,38 @@ defmodule CopiWeb.GameLive.ShowTest do
       assert html =~ game.name
       assert html =~ "Invalid round value. Showing current round instead."
     end
+
+    test "round=current resolves to current round without invalid round flash", %{conn: conn, game: game} do
+      {:ok, started_game} =
+        Cornucopia.update_game(game, %{
+          started_at: DateTime.truncate(DateTime.utc_now(), :second),
+          rounds_played: 1
+        })
+
+      {:ok, _view, html} = live(conn, "/games/#{started_game.id}?round=current")
+      assert html =~ "Round <strong>2</strong>:"
+      refute html =~ "Invalid round value. Showing current round instead."
+    end
+
+    test "finished game disables next-round arrow on final round and links to ?round=current from penultimate round", %{conn: conn, game: game} do
+      {:ok, finished_game} =
+        Cornucopia.update_game(game, %{
+          started_at: DateTime.truncate(DateTime.utc_now(), :second),
+          finished_at: DateTime.truncate(DateTime.utc_now(), :second),
+          rounds_played: 2
+        })
+
+      {:ok, _view, final_round_html} = live(conn, "/games/#{finished_game.id}")
+      assert final_round_html =~ "Viewing round <strong>2</strong>:"
+      refute final_round_html =~ "?round=current"
+
+      {:ok, _view, prev_round_html} = live(conn, "/games/#{finished_game.id}?round=1")
+      assert prev_round_html =~ "Viewing round <strong>1</strong>:"
+      assert prev_round_html =~ "?round=current"
+
+      {:ok, _view, current_round_html} = live(conn, "/games/#{finished_game.id}?round=current")
+      assert current_round_html =~ "Viewing round <strong>2</strong>:"
+      refute current_round_html =~ "Invalid round value. Showing current round instead."
+    end
   end
 end
