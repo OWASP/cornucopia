@@ -303,6 +303,23 @@ def patch_evidence(github: GitHub, pr: dict[str, Any], statuses: list[dict[str, 
     return True
 
 
+def build_evidence(github: GitHub, pr: dict[str, Any]) -> bool:
+    head = pr["head"]["sha"]
+    runs = github.repo(
+        f"actions/workflows/run-tests-for-patches.yaml/runs?event=pull_request&head_sha={head}&per_page=100"
+    )
+    if not matching_build(runs, pr, github.repository):
+        logging.info("The latest matching build is not successful; waiting for a later evaluation")
+        return False
+    dependency_reviews = github.repo(
+        f"actions/workflows/dependency-review.yml/runs?event=pull_request&head_sha={head}&per_page=100"
+    )
+    if not matching_dependency_review(dependency_reviews, pr, github.repository):
+        logging.info("The latest matching dependency review is not successful; waiting for a later evaluation")
+        return False
+    return True
+
+
 def safety_evidence(github: GitHub, pr: dict[str, Any], statuses: list[dict[str, Any]]) -> bool:
     head, base, number = pr["head"]["sha"], pr["base"]["sha"], pr["number"]
     safety = latest_status(statuses, "Dependency safety")
@@ -349,17 +366,7 @@ def approve(github: GitHub, number: int, now: datetime | None = None) -> None:
     statuses = github.pages(f"commits/{head}/statuses")
     if not patch_evidence(github, pr, statuses):
         return
-    runs = github.repo(
-        f"actions/workflows/run-tests-for-patches.yaml/runs?event=pull_request&head_sha={head}&per_page=100"
-    )
-    if not matching_build(runs, pr, github.repository):
-        logging.info("The latest matching build is not successful; waiting for a later evaluation")
-        return
-    dependency_reviews = github.repo(
-        f"actions/workflows/dependency-review.yml/runs?event=pull_request&head_sha={head}&per_page=100"
-    )
-    if not matching_dependency_review(dependency_reviews, pr, github.repository):
-        logging.info("The latest matching dependency review is not successful; waiting for a later evaluation")
+    if not build_evidence(github, pr):
         return
     if not safety_evidence(github, pr, statuses):
         return

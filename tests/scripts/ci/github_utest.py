@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from unittest.mock import Mock, patch
 
-from scripts.ci.github import GitHub, NoRedirect, output
+from scripts.ci.github import GitHub, NoRedirect, http_error_message, output
 
 
 class GitHubTest(unittest.TestCase):
@@ -60,6 +60,18 @@ class GitHubTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             GitHub()
         NoRedirect().redirect_request(None, None, 302, "", None, "https://other.test")
+
+    def test_error_message_ignores_unexpected_response_bodies(self) -> None:
+        for body, expected in [
+            (b'{"message":"denied"}', "denied"),
+            (b'{"message":403}', ""),
+            (b'["denied"]', ""),
+            (b"not json", ""),
+            (b'{"message":"\xff"}', ""),
+        ]:
+            with self.subTest(body=body):
+                error = HTTPError("https://api.github.com", 403, "Forbidden", Message(), io.BytesIO(body))
+                self.assertEqual(http_error_message(error), expected)
 
     @patch("scripts.ci.github.build_opener")
     def test_api_errors_report_safe_rate_limit_and_permission_diagnostics(self, opener: Mock) -> None:

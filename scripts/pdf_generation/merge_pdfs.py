@@ -324,23 +324,33 @@ def prepare_merge(args, base_dir, config=None):
     return config, out_dir, bleed, marks, targets
 
 
-def main():
-    args = parse_args()
+def load_run_config(args):
+    """Return ``(config, base_dir)`` for this run, or None after explaining why it cannot start."""
     config_path = cc.find_config_path(args.base_dir, args.config)
     config = cc.load_yaml(config_path)
     if not config:
         print("ERROR: could not load {0}".format(args.config))
-        return 1
+        return None
 
     base_dir = cc.infer_base_dir(config_path, args.base_dir)
     if not os.path.isdir(base_dir):
         print("ERROR: base directory not found: {0}".format(base_dir))
-        return 1
+        return None
 
     if pymupdf is None and not args.dry_run:
         # Say so before any work is done, rather than partway through a run.
         print(PYMUPDF_HELP.format(sys.prefix))
+        return None
+
+    return config, base_dir
+
+
+def main():
+    args = parse_args()
+    loaded = load_run_config(args)
+    if not loaded:
         return 1
+    config, base_dir = loaded
 
     prepared = prepare_merge(args, base_dir, config=config)
     if not prepared:

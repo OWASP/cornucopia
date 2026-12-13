@@ -347,6 +347,17 @@ def added_action_manifests(diff: list[dict[str, Any]]) -> set[str]:
     return {entry["manifest"] for entry in diff if entry["change_type"] == "added" and entry["ecosystem"] == "actions"}
 
 
+def hex_manifest_findings(files: list[dict[str, Any]]) -> list[str]:
+    manual_review = []
+    for file in files:
+        for name in filter(None, [file["filename"], file.get("previous_filename")]):
+            if dependency_kind(name) == "hex" and name not in HEX_LOCKFILES:
+                manual_review.append(
+                    f"{name}: executable Mix manifest or unsupported Mix project requires manual source review."
+                )
+    return manual_review
+
+
 def dependency_policy(files: list[dict[str, Any]], diff: list[dict[str, Any]]) -> dict[str, Any]:
     packages, usable = [], added_action_manifests(diff)
     manual_review: list[str] = []
@@ -369,12 +380,7 @@ def dependency_policy(files: list[dict[str, Any]], diff: list[dict[str, Any]]) -
                 f"{entry['manifest']}: {entry['name']}@{entry['version']} is not an unambiguous "
                 "default-registry version; review its source separately."
             )
-    for file in files:
-        for name in filter(None, [file["filename"], file.get("previous_filename")]):
-            if dependency_kind(name) == "hex" and name not in HEX_LOCKFILES:
-                manual_review.append(
-                    f"{name}: executable Mix manifest or unsupported Mix project requires manual source review."
-                )
+    manual_review.extend(hex_manifest_findings(files))
     warnings.extend(coverage_findings(files, diff, usable))
     selected = packages_from_diff(
         [
@@ -647,6 +653,16 @@ def pip_manifest_packages(
     return selected, skipped, problems
 
 
+def npm_lock_root(filename: str, lock: dict[str, Any], pnpm: bool) -> dict[str, Any]:
+    roots = lock.get("importers") if pnpm else lock.get("packages")
+    if not isinstance(roots, dict):
+        raise ValueError(f"{filename}: invalid companion lockfile")
+    groups = roots.get(".") if pnpm else roots.get("")
+    if not isinstance(groups, dict):
+        raise ValueError(f"{filename}: missing companion lockfile root")
+    return groups
+
+
 def npm_manifest_packages(
     filename: str, content: str, lock_name: str, lock_content: str
 ) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
@@ -658,12 +674,7 @@ def npm_manifest_packages(
     locked, _ = locked_packages(lock_name, lock_content)
     available = {(item["name"], item["version"]): item for item in locked}
     pnpm = lock_name.endswith("pnpm-lock.yaml")
-    roots = lock.get("importers") if pnpm else lock.get("packages")
-    if not isinstance(roots, dict):
-        raise ValueError(f"{filename}: invalid companion lockfile")
-    groups = roots.get(".") if pnpm else roots.get("")
-    if not isinstance(groups, dict):
-        raise ValueError(f"{filename}: missing companion lockfile root")
+    groups = npm_lock_root(filename, lock, pnpm)
     selected: list[dict[str, str]] = []
     skipped: dict[str, str] = {}
     problems = []

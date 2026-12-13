@@ -1124,6 +1124,25 @@ class ScannerTest(unittest.TestCase):
                 "Pipfile", inputs["Pipfile"].replace("pypi.org", "evil.test"), inputs["Pipfile.lock"]
             )
 
+    def test_hex_manifest_findings_cover_every_current_and_previous_name(self) -> None:
+        files = [
+            {"filename": "copi.owasp.org/mix.exs"},
+            {"filename": "renamed.txt", "previous_filename": "other/mix.exs"},
+            {"filename": "copi.owasp.org/mix.lock"},
+        ]
+        findings = safety.hex_manifest_findings(files)
+        self.assertEqual([finding.split(":")[0] for finding in findings], ["copi.owasp.org/mix.exs", "other/mix.exs"])
+
+    def test_npm_lock_root_requires_a_root_entry(self) -> None:
+        root: dict[str, Any] = {"dependencies": {}}
+        for pnpm, field, key in [(True, "importers", "."), (False, "packages", "")]:
+            with self.subTest(field=field):
+                self.assertEqual(safety.npm_lock_root("package.json", {field: {key: root}}, pnpm), root)
+                with self.assertRaisesRegex(ValueError, "package.json: invalid companion lockfile"):
+                    safety.npm_lock_root("package.json", {}, pnpm)
+                with self.assertRaisesRegex(ValueError, "package.json: missing companion lockfile root"):
+                    safety.npm_lock_root("package.json", {field: {}}, pnpm)
+
     @patch.object(safety, "run_guarddog")
     def test_locked_scan_preserves_extra_versions_and_warns_on_errors(self, run: Mock) -> None:
         def result(args: list[str], directory: str) -> subprocess.CompletedProcess[str]:

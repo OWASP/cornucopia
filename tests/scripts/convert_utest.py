@@ -483,6 +483,33 @@ class TestGetTemplateForEdition(unittest.TestCase):
         self.assertEqual(want_error_log_messages, ll.output)
         self.assertEqual(want_template_doc, got_template_doc)
 
+    def _get_template_from_tmp_base(self, files: List[str], inputfile: str) -> Tuple[str, str]:
+        base_path = c.convert_vars.BASE_PATH
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        root = os.path.join(tmp, "root")
+        os.makedirs(root)
+        for name in files:
+            with open(os.path.join(tmp, name), "w", encoding="utf-8"):
+                pass
+        c.convert_vars.BASE_PATH = root
+        c.convert_vars.args.inputfile = inputfile
+        self.addCleanup(setattr, c.convert_vars.args, "inputfile", "")
+        try:
+            return tmp, c.get_template_for_edition("guide", "bridge", "webapp")
+        finally:
+            c.convert_vars.BASE_PATH = base_path
+
+    def test_get_template_for_edition_input_file_in_parent_of_base_path(self) -> None:
+        tmp, got_template_doc = self._get_template_from_tmp_base(["template.odt"], "template.odt")
+        self.assertEqual(os.path.join(tmp, "template.odt"), got_template_doc)
+
+    def test_get_template_for_edition_input_file_with_scripts_prefix(self) -> None:
+        tmp, got_template_doc = self._get_template_from_tmp_base(
+            [os.path.join("root", "template.odt")], os.path.join("scripts", "template.odt")
+        )
+        self.assertEqual(os.path.join(tmp, "root", "template.odt"), got_template_doc)
+
 
 class TestRenameOutputFile(unittest.TestCase):
     def setUp(self) -> None:

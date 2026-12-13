@@ -1164,6 +1164,45 @@ class TestPrepareMerge(unittest.TestCase):
             self.assertIsNotNone(res)
 
 
+class TestLoadRunConfig(unittest.TestCase):
+    def _load(self, argv: list) -> tuple:
+        with mock.patch("sys.argv", ["merge_pdfs.py"] + argv):
+            args = merge_pdfs.parse_args()
+        with mock.patch("builtins.print") as printed:
+            return merge_pdfs.load_run_config(args), printed
+
+    def test_config_not_loaded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = os.path.join(tmp, "missing.yaml")
+            loaded, printed = self._load(["--config", cfg_path, "--base-dir", tmp])
+        self.assertIsNone(loaded)
+        printed.assert_called_once_with("ERROR: could not load {0}".format(cfg_path))
+
+    def test_base_dir_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = _write(os.path.join(tmp, "pdf_config.yaml"), "project: test\n")
+            base_dir = os.path.join(tmp, "missing")
+            loaded, printed = self._load(["--config", cfg_path, "--base-dir", base_dir])
+        self.assertIsNone(loaded)
+        printed.assert_called_once_with("ERROR: base directory not found: {0}".format(base_dir))
+
+    def test_pymupdf_missing_without_dry_run(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = _write(os.path.join(tmp, "pdf_config.yaml"), "project: test\n")
+            with mock.patch.object(merge_pdfs, "pymupdf", None):
+                loaded, printed = self._load(["--config", cfg_path, "--base-dir", tmp])
+        self.assertIsNone(loaded)
+        printed.assert_called_once_with(merge_pdfs.PYMUPDF_HELP.format(sys.prefix))
+
+    def test_dry_run_does_not_need_pymupdf(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = _write(os.path.join(tmp, "pdf_config.yaml"), "project: test\n")
+            with mock.patch.object(merge_pdfs, "pymupdf", None):
+                loaded, printed = self._load(["--config", cfg_path, "--base-dir", tmp, "--dry-run"])
+        self.assertEqual(({"project": "test"}, os.path.abspath(tmp)), loaded)
+        printed.assert_not_called()
+
+
 class TestMergePdfsMain(unittest.TestCase):
     def test_main_config_load_fail(self) -> None:
         with mock.patch("sys.argv", ["merge_pdfs.py", "--config", "nonexistent.yaml"]):
