@@ -245,15 +245,10 @@ describe('DeckService tests', () => {
     describe('getLanguages', () => {
         it('should return all languages for webapp', () => {
             const languages = DeckService.getLanguages('webapp');
-            expect(languages).toContain('en');
-            expect(languages).toContain('es');
-            expect(languages).toContain('fr');
-            expect(languages).toContain('nl');
-            expect(languages).toContain('no_nb');
-            expect(languages).toContain('pt_br');
-            expect(languages).toContain('pt_pt');
-            expect(languages).toContain('ru');
-            expect(languages).toContain('it');
+            expect(languages).toEqual([
+                'en', 'es', 'fr', 'it', 'nl', 'no_nb', 'pt_br', 'pt_pt', 'ru', 'fa', 'hi', 'uk'
+            ]);
+            expect(new Set(languages).size).toBe(languages.length);
         });
 
        it('should return all languages for mobileapp', () => {

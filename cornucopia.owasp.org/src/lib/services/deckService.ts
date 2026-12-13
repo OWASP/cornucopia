@@ -93,7 +93,13 @@ export class DeckService {
     }
 
     public static getLanguages(edition: string): string[] {
-        const languages: string[] = DeckService.getAllDecks().filter((deck) => deck.edition == edition).flatMap((deck) => deck.lang);
+        const languages: string[] = Array.from(
+            new Set(
+                DeckService.getAllDecks()
+                    .filter((deck) => deck.edition == edition)
+                    .flatMap((deck) => deck.lang)
+            )
+        );
         return languages.length !== 0 ? languages : ['en'];
     }
     public static getLanguagesForEditionVersion(edition: string, version: string): string[] {

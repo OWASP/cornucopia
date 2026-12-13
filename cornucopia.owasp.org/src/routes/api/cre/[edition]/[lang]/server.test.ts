@@ -19,6 +19,13 @@ describe('GET /api/cre/[edition]/[lang]', () => {
             expect.fail('Expected GET to throw 404 HttpError');
         } catch (err: any) {
             expect(err?.status || err?.body?.status).toBe(404);
+            const message: string = err?.body?.message ?? '';
+            expect(message).toContain('Language not found. Only: ');
+            const listed = message
+                .replace('Language not found. Only: ', '')
+                .replace(' are supported.', '')
+                .split(', ');
+            expect(new Set(listed).size).toBe(listed.length);
         }
     });
 
@@ -29,6 +36,18 @@ describe('GET /api/cre/[edition]/[lang]', () => {
             expect.fail('Expected GET to throw 404 HttpError');
         } catch (err: any) {
             expect(err?.status || err?.body?.status).toBe(404);
+            expect(err?.body?.message).toContain('Edition not found.');
+        }
+    });
+
+    it('throws Edition not found 404 when both edition and language are non-default', () => {
+        try {
+            GET({ url: new URL('http://localhost/api/cre/unknown/es') } as any);
+
+            expect.fail('Expected GET to throw 404 HttpError');
+        } catch (err: any) {
+            expect(err?.status || err?.body?.status).toBe(404);
+            expect(err?.body?.message).toContain('Edition not found.');
         }
     });
 
