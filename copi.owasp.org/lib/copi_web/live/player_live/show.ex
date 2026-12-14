@@ -98,7 +98,7 @@ defmodule CopiWeb.PlayerLive.Show do
   end
 
   @impl true
-  def handle_info(:proceed_to_next_round, socket) do
+  def handle_info({:proceed_to_next_round, expected_round}, socket) do
     game = socket.assigns.game
 
     cond do
@@ -112,29 +112,26 @@ defmodule CopiWeb.PlayerLive.Show do
         result =
           Copi.Repo.transaction(fn ->
             case Copi.Repo.get(from(g in Game, lock: "FOR UPDATE"), game.id) do
+              nil ->
+                Copi.Repo.rollback(:game_not_found)
+
+              %Game{started_at: nil} ->
+                Copi.Repo.rollback(:unstarted)
+
               %Game{finished_at: finished_at} when not is_nil(finished_at) ->
                 Copi.Repo.rollback(:finished)
 
-              %Game{} = locked_game ->
-                # Clear all continue votes for this game before proceeding to next round
-                Copi.Repo.delete_all(from cv in Copi.Cornucopia.ContinueVote, where: cv.game_id == ^locked_game.id)
-
-                {:ok, fresh_game} = game_module().find(locked_game.id)
-                attrs = %{rounds_played: fresh_game.rounds_played + 1, round_open: true}
-
-                attrs =
-                  if last_round?(fresh_game) do
-                    Map.put(attrs, :finished_at, DateTime.truncate(DateTime.utc_now(), :second))
-                  else
-                    attrs
-                  end
-
-                Copi.Cornucopia.update_game(locked_game, attrs)
+              %Game{rounds_played: rounds_played, round_open: round_open} = locked_game ->
+                if rounds_played == expected_round and round_open == false do
+                  advance_round_in_tx(locked_game)
+                else
+                  Copi.Repo.rollback(:stale_round)
+                end
             end
           end)
 
         case result do
-          {:ok, {:ok, _}} ->
+          {:ok, _updated_game} ->
             {:ok, updated_game} = game_module().find(game.id)
             CopiWeb.Endpoint.broadcast(topic(updated_game.id), "game:updated", updated_game)
             {:noreply, assign(socket, :game, updated_game)}
@@ -163,6 +160,12 @@ defmodule CopiWeb.PlayerLive.Show do
         result =
           Copi.Repo.transaction(fn ->
             case Copi.Repo.get(from(g in Game, lock: "FOR UPDATE"), game.id) do
+              nil ->
+                Copi.Repo.rollback(:game_not_found)
+
+              %Game{started_at: nil} ->
+                Copi.Repo.rollback(:unstarted)
+
               %Game{finished_at: finished_at} when not is_nil(finished_at) ->
                 Copi.Repo.rollback(:finished)
 
@@ -170,31 +173,24 @@ defmodule CopiWeb.PlayerLive.Show do
                 {:ok, fresh_game} = game_module().find(locked_game.id)
 
                 if round_open?(fresh_game) do
-                  if Copi.Cornucopia.Game.can_continue_round?(fresh_game) do
-                    {:ok, _} = Copi.Cornucopia.update_game(locked_game, %{round_open: false})
-                    :proceed_delayed
+                  if locked_game.round_open and Copi.Cornucopia.Game.can_continue_round?(fresh_game) do
+                    case Copi.Cornucopia.update_game(locked_game, %{round_open: false}) do
+                      {:ok, _} -> {:proceed_delayed, locked_game.rounds_played}
+                      {:error, changeset} -> Copi.Repo.rollback({:update_failed, changeset})
+                    end
                   else
                     :ignore
                   end
                 else
-                  attrs = %{rounds_played: fresh_game.rounds_played + 1, round_open: true}
-
-                  attrs =
-                    if last_round?(fresh_game) do
-                      Map.put(attrs, :finished_at, DateTime.truncate(DateTime.utc_now(), :second))
-                    else
-                      attrs
-                    end
-
-                  {:ok, _} = Copi.Cornucopia.update_game(locked_game, attrs)
+                  advance_round_in_tx(locked_game)
                   :proceed_direct
                 end
             end
           end)
 
         case result do
-          {:ok, :proceed_delayed} ->
-            Process.send_after(self(), :proceed_to_next_round, 100)
+          {:ok, {:proceed_delayed, expected_round}} ->
+            Process.send_after(self(), {:proceed_to_next_round, expected_round}, 100)
             {:noreply, assign(socket, :game, game)}
 
           {:ok, :proceed_direct} ->
@@ -205,10 +201,40 @@ defmodule CopiWeb.PlayerLive.Show do
           {:ok, :ignore} ->
             {:noreply, socket}
 
+          {:error, :unstarted} ->
+            Logger.warning("next_round attempt on unstarted game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+            {:noreply, socket |> put_flash(:error, "Game has not started yet")}
+
           {:error, :finished} ->
             Logger.warning("next_round attempt on finished game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
             {:noreply, socket |> put_flash(:error, "Game has already ended")}
+
+          {:error, :game_not_found} ->
+            Logger.warning("Game not found during next_round: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+            {:noreply, socket |> put_flash(:error, "Game not found. Please refresh and try again.")}
+
+          {:error, {:update_failed, _changeset}} ->
+            {:noreply, socket |> put_flash(:error, "Unable to advance round. Please try again.")}
         end
+    end
+  end
+
+  defp advance_round_in_tx(locked_game) do
+    Copi.Repo.delete_all(from cv in Copi.Cornucopia.ContinueVote, where: cv.game_id == ^locked_game.id)
+
+    {:ok, fresh_game} = game_module().find(locked_game.id)
+    attrs = %{rounds_played: fresh_game.rounds_played + 1, round_open: true}
+
+    attrs =
+      if last_round?(fresh_game) do
+        Map.put(attrs, :finished_at, DateTime.truncate(DateTime.utc_now(), :second))
+      else
+        attrs
+      end
+
+    case Copi.Cornucopia.update_game(locked_game, attrs) do
+      {:ok, updated_game} -> updated_game
+      {:error, changeset} -> Copi.Repo.rollback({:update_failed, changeset})
     end
   end
 

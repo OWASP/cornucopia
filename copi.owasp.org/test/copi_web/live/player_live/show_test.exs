@@ -129,16 +129,17 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       {:ok, game} = Cornucopia.Game.find(game_id)
 
       Copi.Repo.update!(
-        Ecto.Changeset.change(game, started_at: DateTime.truncate(DateTime.utc_now(), :second))
+        Ecto.Changeset.change(game, started_at: DateTime.truncate(DateTime.utc_now(), :second), round_open: false)
       )
 
       {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
 
-      send(show_live.pid, :proceed_to_next_round)
-      :timer.sleep(100)
+      send(show_live.pid, {:proceed_to_next_round, 0})
+      _ = :sys.get_state(show_live.pid)
 
       {:ok, updated_game} = Cornucopia.Game.find(game_id)
       assert updated_game.rounds_played == 1
+      assert updated_game.round_open == true
     end
 
     test "handle_info :proceed_to_next_round sets finished_at on last round", %{conn: conn, player: player} do
@@ -146,7 +147,7 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       {:ok, game} = Cornucopia.Game.find(game_id)
 
       Copi.Repo.update!(
-        Ecto.Changeset.change(game, started_at: DateTime.truncate(DateTime.utc_now(), :second))
+        Ecto.Changeset.change(game, started_at: DateTime.truncate(DateTime.utc_now(), :second), round_open: false)
       )
 
       {:ok, card} =
@@ -163,8 +164,8 @@ defmodule CopiWeb.PlayerLive.ShowTest do
 
       {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
 
-      send(show_live.pid, :proceed_to_next_round)
-      :timer.sleep(100)
+      send(show_live.pid, {:proceed_to_next_round, 0})
+      _ = :sys.get_state(show_live.pid)
 
       {:ok, updated_game} = Cornucopia.Game.find(game_id)
       assert updated_game.finished_at != nil
@@ -466,7 +467,7 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       game_id = player.game_id
       {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
 
-      send(show_live.pid, :proceed_to_next_round)
+      send(show_live.pid, {:proceed_to_next_round, 0})
       _ = :sys.get_state(show_live.pid)
 
       {:ok, updated_game} = Cornucopia.Game.find(game_id)
@@ -489,7 +490,7 @@ defmodule CopiWeb.PlayerLive.ShowTest do
 
       {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
 
-      send(show_live.pid, :proceed_to_next_round)
+      send(show_live.pid, {:proceed_to_next_round, 0})
       _ = :sys.get_state(show_live.pid)
 
       {:ok, updated_game} = Cornucopia.Game.find(game_id)
@@ -505,7 +506,7 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       now = DateTime.truncate(DateTime.utc_now(), :second)
 
       # Mount view with an active game
-      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now})
+      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now, round_open: false})
       {:ok, _cv} = Copi.Repo.insert(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
 
       {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
@@ -514,12 +515,131 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       {:ok, _} = Cornucopia.update_game(active_game, %{finished_at: now})
 
       # LiveView socket assigns still have finished_at: nil, but DB row lock catches it
-      send(show_live.pid, :proceed_to_next_round)
+      send(show_live.pid, {:proceed_to_next_round, 0})
       _ = :sys.get_state(show_live.pid)
 
       {:ok, final_game} = Cornucopia.Game.find(game_id)
       assert final_game.rounds_played == 0
       assert length(final_game.continue_votes) == 1
+    end
+
+    test "duplicate next_round clicks before delay advance the round only once", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, _} = Cornucopia.update_game(game, %{started_at: now})
+      {:ok, _} = Copi.Repo.insert(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
+
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      render_click(show_live, "next_round", %{})
+      render_click(show_live, "next_round", %{})
+
+      :timer.sleep(250)
+      _ = :sys.get_state(show_live.pid)
+
+      {:ok, updated_game} = Cornucopia.Game.find(game_id)
+      assert updated_game.rounds_played == 1
+      assert updated_game.round_open == true
+      assert updated_game.continue_votes == []
+    end
+
+    test "stale proceed_to_next_round callback is rejected without mutating round or votes", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, _} = Cornucopia.update_game(game, %{started_at: now, rounds_played: 1, round_open: true})
+      {:ok, _} = Copi.Repo.insert(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
+
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      send(show_live.pid, {:proceed_to_next_round, 0})
+      _ = :sys.get_state(show_live.pid)
+
+      {:ok, updated_game} = Cornucopia.Game.find(game_id)
+      assert updated_game.rounds_played == 1
+      assert length(updated_game.continue_votes) == 1
+    end
+
+    test "direct next_round clears continue votes so a second click cannot reuse them", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, _} = Cornucopia.update_game(game, %{started_at: now})
+
+      {:ok, card1} =
+        Cornucopia.create_card(%{
+          category: "C", value: "V_CLR1", description: "D", edition: "webapp",
+          version: "3.0", external_id: "NR_CLR1", language: "en", misc: "m",
+          owasp_scp: [], owasp_devguide: [], owasp_asvs: [], owasp_appsensor: [],
+          capec: [], safecode: [], owasp_mastg: [], owasp_masvs: []
+        })
+
+      {:ok, card2} =
+        Cornucopia.create_card(%{
+          category: "C", value: "V_CLR2", description: "D", edition: "webapp",
+          version: "3.0", external_id: "NR_CLR2", language: "en", misc: "m",
+          owasp_scp: [], owasp_devguide: [], owasp_asvs: [], owasp_appsensor: [],
+          capec: [], safecode: [], owasp_mastg: [], owasp_masvs: []
+        })
+
+      Copi.Repo.insert!(%Copi.Cornucopia.DealtCard{
+        player_id: player.id, card_id: card1.id, played_in_round: 1
+      })
+
+      Copi.Repo.insert!(%Copi.Cornucopia.DealtCard{
+        player_id: player.id, card_id: card2.id, played_in_round: nil
+      })
+
+      Copi.Repo.insert!(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
+
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      render_click(show_live, "next_round", %{})
+      render_click(show_live, "next_round", %{})
+      :timer.sleep(200)
+      _ = :sys.get_state(show_live.pid)
+
+      {:ok, updated_game} = Cornucopia.Game.find(game_id)
+      assert updated_game.rounds_played == 1
+      assert updated_game.continue_votes == []
+    end
+
+    test "proceed_to_next_round rolls back continue vote deletion when game update fails", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      # Bypass changeset validation so update_game/2 fails on invalid name during round advance
+      Copi.Repo.update!(
+        Ecto.Changeset.change(game, name: "invalid!name", started_at: now, round_open: false)
+      )
+
+      Copi.Repo.insert!(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
+
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      send(show_live.pid, {:proceed_to_next_round, 0})
+      _ = :sys.get_state(show_live.pid)
+
+      {:ok, unchanged_game} = Cornucopia.Game.find(game_id)
+      assert unchanged_game.rounds_played == 0
+      assert length(unchanged_game.continue_votes) == 1
     end
 
     test "toggle_vote adds then removes a vote for a dealt card", %{conn: conn, player: player} do
