@@ -625,9 +625,9 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       {:ok, game} = Cornucopia.Game.find(game_id)
       now = DateTime.truncate(DateTime.utc_now(), :second)
 
-      # Bypass changeset validation so update_game/2 fails on invalid name during round advance
+      # Bypass changeset validation so update_game/2 fails on missing required name during round advance
       Copi.Repo.update!(
-        Ecto.Changeset.change(game, name: "invalid!name", started_at: now, round_open: false)
+        Ecto.Changeset.change(game, name: nil, started_at: now, round_open: false)
       )
 
       Copi.Repo.insert!(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
@@ -686,7 +686,7 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       now = DateTime.truncate(DateTime.utc_now(), :second)
 
       Copi.Repo.update!(
-        Ecto.Changeset.change(game, name: "invalid!name", started_at: now, round_open: true)
+        Ecto.Changeset.change(game, name: nil, started_at: now, round_open: true)
       )
       Copi.Repo.insert!(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
 
