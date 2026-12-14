@@ -642,6 +642,89 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       assert length(unchanged_game.continue_votes) == 1
     end
 
+    test "next_round rejects when game becomes unstarted in DB (stale assigns)", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now})
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      {:ok, _} = Cornucopia.update_game(active_game, %{started_at: nil})
+
+      render_click(show_live, "next_round", %{})
+      assert render(show_live) =~ "Game has not started yet"
+    end
+
+    test "next_round shows error flash when game is deleted before click (stale assigns)", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now})
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      Copi.Repo.delete_all(from p in Copi.Cornucopia.Player, where: p.game_id == ^game_id)
+      Copi.Repo.delete!(active_game)
+
+      render_click(show_live, "next_round", %{})
+      assert render(show_live) =~ "Game not found. Please refresh and try again."
+    end
+
+    test "next_round shows error flash when closing round update fails", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      Copi.Repo.update!(
+        Ecto.Changeset.change(game, name: "invalid!name", started_at: now, round_open: true)
+      )
+      Copi.Repo.insert!(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
+
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      render_click(show_live, "next_round", %{})
+      assert render(show_live) =~ "Unable to advance round. Please try again."
+
+      {:ok, unchanged_game} = Cornucopia.Game.find(game_id)
+      assert unchanged_game.round_open == true
+      assert unchanged_game.rounds_played == 0
+    end
+
+    test "proceed_to_next_round ignores callback when game becomes unstarted or deleted in DB (stale assigns)", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now, round_open: false})
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      {:ok, _} = Cornucopia.update_game(active_game, %{started_at: nil})
+      send(show_live.pid, {:proceed_to_next_round, 0})
+      _ = :sys.get_state(show_live.pid)
+
+      {:ok, unstarted_game} = Cornucopia.Game.find(game_id)
+      assert unstarted_game.rounds_played == 0
+
+      Copi.Repo.delete_all(from p in Copi.Cornucopia.Player, where: p.game_id == ^game_id)
+      Copi.Repo.delete!(unstarted_game)
+
+      send(show_live.pid, {:proceed_to_next_round, 0})
+      _ = :sys.get_state(show_live.pid)
+    end
+
     test "toggle_vote adds then removes a vote for a dealt card", %{conn: conn, player: player} do
       game_id = player.game_id
       {:ok, game} = Cornucopia.Game.find(game_id)
