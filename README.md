@@ -298,6 +298,12 @@ exact `master` commit captured when that run was dispatched. It never moves or
 overwrites an existing tag. You can also enter an existing tag to build from
 its existing commit without pushing it again.
 
+For both tag pushes and manual runs, the resolved tag commit must be an ancestor
+of the current `master` branch (including the branch tip itself). Commits ahead
+of `master` or on unmerged branches are rejected before creating a tag or draft.
+The workflow rechecks ancestry before uploads and publication; an unavailable
+ancestry check also blocks the release.
+
 An existing draft is found by its exact tag name and reused without replacing
 its release notes or pre-release setting. If a draft's tag does not exist yet,
 its target must be `master` or the captured workflow commit; a different draft
@@ -311,6 +317,9 @@ the release unpublished. Published releases are rejected before building or
 uploading: immutable releases must not receive replacement assets. Publishing
 locks the associated tag and assets under the repository's immutable-release
 policy. Tag rulesets should also restrict changes before publication.
+These workflow checks do not replace tag rulesets and trusted workflow controls:
+someone allowed to push a tag containing modified workflow code could remove
+the checks.
 
 ## Credits
 Cornucopia was originally conceived and created by Colin Watson 

@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 from urllib.request import Request
 
 from scripts.ci import release
+from scripts.ci.github import GitHub
 
 
 @unittest.skipUnless(shutil.which("git"), "Git is required for release integration tests")
@@ -34,6 +35,39 @@ class ReleaseIntegrationTest(unittest.TestCase):
             timeout=30,
         ).stdout.strip()
 
+    def git_response(self, endpoint: str, method: str, data: dict[str, Any]) -> Any:
+        if endpoint == "git/matching-refs/tags/v3.0.0":
+            ref = subprocess.run(
+                ["git", "-C", str(self.root), "show-ref", "--verify", "--hash", "refs/tags/v3.0.0"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            return (
+                []
+                if ref.returncode
+                else [{"ref": "refs/tags/v3.0.0", "object": {"type": "commit", "sha": ref.stdout.strip()}}]
+            )
+        if endpoint == "git/refs" and method == "POST":
+            self.git("update-ref", data["ref"], data["sha"], "0" * 40)
+            self.mutations.append((method, endpoint))
+            return {"ref": data["ref"], "object": {"type": "commit", "sha": data["sha"]}}
+        if endpoint == "git/ref/heads/master":
+            return {"object": {"type": "commit", "sha": self.git("rev-parse", "refs/heads/master")}}
+        if endpoint.startswith("compare/"):
+            base, head = endpoint.removeprefix("compare/").split("...")
+            merge_base = self.git("merge-base", base, head)
+            if base == head:
+                status = "identical"
+            elif merge_base == base:
+                status = "ahead"
+            elif merge_base == head:
+                status = "behind"
+            else:
+                status = "diverged"
+            return {"status": status, "merge_base_commit": {"sha": merge_base}}
+        raise AssertionError(f"Unexpected Git API request: {method} {endpoint}")
+
     def respond(self, request: Request, timeout: int) -> io.BytesIO:
         self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
         self.assertEqual(timeout, 30)
@@ -45,22 +79,8 @@ class ReleaseIntegrationTest(unittest.TestCase):
             assert isinstance(body, bytes)
             data = json.loads(body)
         result: Any
-        if endpoint == "git/matching-refs/tags/v3.0.0":
-            ref = subprocess.run(
-                ["git", "-C", str(self.root), "show-ref", "--verify", "--hash", "refs/tags/v3.0.0"],
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            result = (
-                []
-                if ref.returncode
-                else [{"ref": "refs/tags/v3.0.0", "object": {"type": "commit", "sha": ref.stdout.strip()}}]
-            )
-        elif endpoint == "git/refs" and method == "POST":
-            self.git("update-ref", data["ref"], data["sha"], "0" * 40)
-            self.mutations.append((method, endpoint))
-            result = {"ref": data["ref"], "object": {"type": "commit", "sha": data["sha"]}}
+        if endpoint.startswith(("git/", "compare/")):
+            result = self.git_response(endpoint, method, data)
         elif endpoint == "releases" and method == "POST":
             result = {**data, "id": 123, "immutable": False}
             self.releases.append(result)
@@ -85,7 +105,7 @@ class ReleaseIntegrationTest(unittest.TestCase):
             with self.subTest(existing_draft=existing_draft), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 self.root = root
-                self.git("init")
+                self.git("init", "--initial-branch=master")
                 self.git(
                     "-c",
                     "user.name=Release Tests",
@@ -164,3 +184,36 @@ class ReleaseIntegrationTest(unittest.TestCase):
                     self.assertEqual(self.mutations.count(("POST", "git/refs")), 1)
                     with patch("sys.argv", ["release", "prepare"]), self.assertRaises(ValueError):
                         release.main()
+
+    def test_master_ancestry_against_a_real_git_history(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            self.root = Path(directory)
+            self.git("init", "--initial-branch=master")
+            self.git("config", "user.name", "Release Tests")
+            self.git("config", "user.email", "release-tests@example.test")
+            self.git("commit", "--allow-empty", "-m", "Shared ancestor")
+            ancestor = self.git("rev-parse", "HEAD")
+            self.git("commit", "--allow-empty", "-m", "Master tip")
+            master = self.git("rev-parse", "HEAD")
+            github = Mock(spec=GitHub)
+            github.repo.side_effect = lambda endpoint: self.git_response(endpoint, "GET", {})
+            for sha in [ancestor, master]:
+                with self.subTest(accepted=sha):
+                    release.require_master_ancestor(github, sha)
+
+            self.git("checkout", "-b", "unmerged", ancestor)
+            self.git("commit", "--allow-empty", "-m", "Unmerged work")
+            unmerged = self.git("rev-parse", "HEAD")
+            self.git("checkout", "-b", "ahead-of-master", master)
+            self.git("commit", "--allow-empty", "-m", "Work ahead of master")
+            ahead = self.git("rev-parse", "HEAD")
+            for sha in [unmerged, ahead]:
+                with self.subTest(rejected=sha), self.assertRaisesRegex(ValueError, "ancestor of master"):
+                    release.require_master_ancestor(github, sha)
+
+            self.git("checkout", "master")
+            self.git("merge", "--no-ff", "unmerged", "-m", "Merge approved work")
+            release.require_master_ancestor(github, unmerged)
+            self.git("update-ref", "refs/heads/master", ancestor)
+            with self.assertRaisesRegex(ValueError, "ancestor of master"):
+                release.require_master_ancestor(github, master)

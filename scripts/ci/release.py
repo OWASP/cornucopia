@@ -72,9 +72,21 @@ def draft_id(release: dict[str, Any], tag: str) -> int:
     return identifier
 
 
+def require_master_ancestor(github: GitHub, sha: str) -> None:
+    master = github.repo("git/ref/heads/master")["object"]
+    master_sha = master["sha"]
+    if master["type"] != "commit" or not isinstance(master_sha, str) or not re.fullmatch(r"[a-f0-9]{40}", master_sha):
+        raise ValueError("Invalid master branch commit")
+    # ASVS V2.3: compare fixed commits against the explicit branch, not an ambiguous tag named master.
+    comparison = github.repo(f"compare/{sha}...{master_sha}")
+    if comparison["status"] not in {"ahead", "identical"} or comparison["merge_base_commit"]["sha"] != sha:
+        raise ValueError("Release tag commit must be an ancestor of master")
+
+
 def verify(github: GitHub, tag: str, sha: str, release_id: int) -> None:
     if tag_commit(github, tag) != sha:
         raise ValueError("Release tag no longer identifies the prepared commit")
+    require_master_ancestor(github, sha)
     release = github.repo(f"releases/{release_id}")
     if draft_id(release, tag) != release_id:
         raise ValueError("Release identity changed")
@@ -92,6 +104,7 @@ def prepare(github: GitHub) -> None:
     if release is not None:
         draft_id(release, tag)
     sha = tag_commit(github, tag)
+    create_tag = sha is None
     if sha is None:
         if os.environ["EVENT_NAME"] != "workflow_dispatch":
             raise ValueError("Pushed release tag no longer exists")
@@ -100,6 +113,8 @@ def prepare(github: GitHub) -> None:
             raise ValueError("Invalid workflow commit SHA")
         if release is not None and release["target_commitish"] not in {"master", sha}:
             raise ValueError("Draft target differs from the manual workflow commit")
+    require_master_ancestor(github, sha)
+    if create_tag:
         # ASVS V15.4: creating a ref fails atomically if another run already created it; never update an existing tag.
         github.repo("git/refs", "POST", {"ref": f"refs/tags/{tag}", "sha": sha})
     if release is None:
