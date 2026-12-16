@@ -124,7 +124,10 @@ options:
 # Convert mappings using default paths
 python scripts/convert_capec_map_to_asvs_map.py
 
-# Convert with custom input and output paths
+# Convert into an output directory (created if needed)
+python scripts/convert_capec_map_to_asvs_map.py -i source/webapp-mappings-3.0.yaml -o output/mappings -e webapp -v 3.0
+
+# A YAML output path continues to select its parent directory
 python scripts/convert_capec_map_to_asvs_map.py -i source/webapp-mappings-3.0.yaml -o source/webapp-capec-3.0.yaml
 
 # Enable debug logging
