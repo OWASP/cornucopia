@@ -100,6 +100,10 @@ Scan errors fail the check rather than being reported as clean. GuardDog finding
 of malicious intent; Hex findings identify vulnerable or retired packages.
 GuardDog can emit feed/cache diagnostics on stderr while exiting successfully with an empty JSON `errors` object;
 these diagnostics conservatively require manual review and are logged separately from its JSON report.
+The workflow seeds GuardDog's bundled feed data, restores a version-specific daily Actions cache and refreshes it
+before processing PR scan inputs. Only a diagnostic-free refresh is saved; all workflows able to write to the
+default-branch cache scope must remain trusted. Recognized feed rate limits are retried twice with bounded delays.
+Other diagnostics, or a rate limit that persists after retrying, still require review.
 Manual-review findings keep this check failed: a label, ordinary approval or comment does not automatically clear
 them. Maintainers must resolve the source/coverage issue or use a separately authorized, audited repository-policy
 exception after review; no automatic bypass is provided.

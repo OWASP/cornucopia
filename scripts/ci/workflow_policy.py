@@ -5,6 +5,8 @@ import yaml
 
 APPROVED_ACTIONS = {
     "actions/cache",
+    "actions/cache/restore",
+    "actions/cache/save",
     "actions/checkout",
     "actions/dependency-review-action",
     "actions/download-artifact",

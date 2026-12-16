@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import Mock, patch
 
+import yaml
+
 from scripts.ci import dependency_safety as safety
 from scripts.ci.github import GitHub
 
@@ -117,6 +119,83 @@ class DependencyPolicyTest(unittest.TestCase):
 
 
 class ScannerTest(unittest.TestCase):
+    @patch("scripts.ci.dependency_safety.time.sleep")
+    @patch.object(safety, "run_bounded")
+    def test_guarddog_retries_only_complete_rate_limit_diagnostics(self, run: Mock, sleep: Mock) -> None:
+        url = "https://packages.ecosyste.ms/api/v1/registries/rubygems.org/package_names?critical=true"
+        diagnostic = f"Network error: 429 Client Error: Too Many Requests for url: {url}\n"
+        diagnostic += f"Failed to download new cache data from {url}\n"
+        limited = subprocess.CompletedProcess([], 0, "{}", diagnostic)
+        clean = subprocess.CompletedProcess([], 0, "{}", "")
+        run.side_effect = [limited, limited, clean]
+        self.assertIs(safety.run_guarddog(["guarddog"], "work"), clean)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [5, 15])
+        self.assertEqual(run.call_count, 3)
+
+        run.reset_mock()
+        sleep.reset_mock()
+        run.side_effect = [limited, limited, limited]
+        self.assertIs(safety.run_guarddog(["guarddog"], "work"), limited)
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+
+        run.reset_mock()
+        sleep.reset_mock()
+        mixed = subprocess.CompletedProcess([], 0, "{}", diagnostic + "Other scanner warning\n")
+        run.side_effect = [mixed]
+        self.assertIs(safety.run_guarddog(["guarddog"], "work"), mixed)
+        self.assertEqual(run.call_count, 1)
+        sleep.assert_not_called()
+
+    @patch("scripts.ci.dependency_safety.time.sleep")
+    @patch.object(safety, "run_bounded")
+    def test_exhausted_rate_limit_keeps_the_gate_flagged(self, run: Mock, sleep: Mock) -> None:
+        url = "https://packages.ecosyste.ms/api/v1/example"
+        diagnostic = f"Network error: 429 Client Error: Too Many Requests for url: {url}\n"
+        diagnostic += f"Failed to download new cache data from {url}\n"
+        data = {"package": PACKAGE["name"], "issues": 0, "results": {}, "errors": {}}
+        run.return_value = subprocess.CompletedProcess([], 0, json.dumps(data), diagnostic)
+        report = safety.scan_guarddog([PACKAGE], {"manualReview": [], "sources": []})
+        self.assertTrue(safety.flagged(report, NO_HEX))
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    @patch.object(safety, "run_guarddog")
+    def test_cache_warming_fails_on_scanner_errors_or_diagnostics(self, run: Mock) -> None:
+        run.return_value = subprocess.CompletedProcess([], 0, "", "")
+        safety.warm_guarddog_cache()
+        self.assertEqual(run.call_args.args[0], [sys.executable, "-c", "import guarddog.analyzer.metadata"])
+        for status, diagnostic in [(1, ""), (0, "feed unavailable"), (1, None)]:
+            run.return_value = subprocess.CompletedProcess([], status, "", diagnostic)
+            with self.subTest(status=status, diagnostic=diagnostic), self.assertRaisesRegex(
+                ValueError, "cache refresh failed"
+            ):
+                safety.warm_guarddog_cache()
+
+    def test_cache_is_saved_before_pr_inputs_only_after_successful_warming(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        workflow = yaml.safe_load(
+            (root / ".github" / "workflows" / "dependency-safety.yml").read_text(encoding="utf-8")
+        )
+        steps = workflow["jobs"]["guarddog"]["steps"]
+        warm = next(index for index, step in enumerate(steps) if step.get("id") == "warm_cache")
+        save = next(
+            index
+            for index, step in enumerate(steps)
+            if step.get("name") == "Save successfully refreshed GuardDog feed cache"
+        )
+        download = next(
+            index
+            for index, step in enumerate(steps)
+            if step.get("name") == "Download this run's prepared source-review inputs"
+        )
+        scan = next(index for index, step in enumerate(steps) if step.get("id") == "scan")
+        self.assertLess(warm, save)
+        self.assertLess(save, download)
+        self.assertLess(download, scan)
+        self.assertIn("steps.warm_cache.outcome == 'success'", steps[save]["if"])
+        self.assertIn("hashFiles('scripts/ci/guarddog-requirements.txt')", steps[warm - 1]["with"]["key"])
+
     @patch.object(safety, "run_bounded")
     def test_guarddog_isolated_arguments_metadata_findings_and_source_review(self, run: Mock) -> None:
         directories = []
@@ -459,6 +538,11 @@ class ReportingTest(unittest.TestCase):
             with patch.object(sys, "argv", ["dependency_safety", command]), patch.object(safety, command) as target:
                 safety.main()
                 target.assert_called_once_with(constructor.return_value)
+        with patch.object(sys, "argv", ["dependency_safety", "warm-guarddog-cache"]), patch.object(
+            safety, "warm_guarddog_cache"
+        ) as warm:
+            safety.main()
+            warm.assert_called_once_with()
         os.environ["PACKAGES"] = "invalid"
         with patch.object(sys, "argv", ["dependency_safety", "guarddog"]), self.assertRaises(ValueError):
             safety.main()

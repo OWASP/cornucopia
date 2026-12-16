@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -22,6 +23,10 @@ STATUS = "Dependency safety"
 MARKER = "<!-- dependency-safety:first:"
 FOLLOW_UP = "<!-- dependency-safety:follow-up -->"
 SCANNER_VERSIONS = {"guarddog": "3.2.0", "hex": "2.8.0"}
+GUARDDOG_RATE_LIMIT = re.compile(
+    r"(?:Network error: 429 Client Error: Too Many Requests for url: (?P<url>https://\S+)\r?\n"
+    r"Failed to download new cache data from (?P=url)\r?\n?)+"
+)
 
 # ASVS V1.5: Mix evaluates locks. Its own parser must reject all non-literal AST nodes first.
 HEX_VALIDATOR = """
@@ -331,6 +336,23 @@ def guarddog_result(item: dict[str, str], result: dict[str, Any]) -> dict[str, A
     return {**item, "rules": rules}
 
 
+def run_guarddog(args: list[str], directory: str) -> subprocess.CompletedProcess[str]:
+    for delay in (5, 15, 0):
+        result = run_bounded(args, directory, 300)
+        if not result.stderr or not GUARDDOG_RATE_LIMIT.fullmatch(result.stderr) or not delay:
+            return result
+        logging.warning("GuardDog feed rate limited; retrying in %s seconds", delay)
+        time.sleep(delay)
+    raise AssertionError("Unreachable GuardDog retry state")
+
+
+def warm_guarddog_cache() -> None:
+    with tempfile.TemporaryDirectory(prefix="guarddog-cache-") as directory:
+        result = run_guarddog([sys.executable, "-c", "import guarddog.analyzer.metadata"], directory)
+    if result.returncode != 0 or result.stderr:
+        raise ValueError(f"GuardDog cache refresh failed: {(result.stderr or '')[:1000]}")
+
+
 def scan_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> dict[str, Any]:
     findings = []
     manual = list(context["manualReview"])
@@ -341,7 +363,7 @@ def scan_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> di
         if len(validated) != 1:
             raise ValueError("Unsupported GuardDog ecosystem")
         with tempfile.TemporaryDirectory(prefix="guarddog-") as directory:
-            result = run_bounded(
+            result = run_guarddog(
                 [
                     "guarddog",
                     item["ecosystem"],
@@ -353,7 +375,6 @@ def scan_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> di
                     "json",
                 ],
                 directory,
-                300,
             )
             if result.returncode != 0:
                 raise ValueError(f"GuardDog failed for {item['name']}@{item['version']}")
@@ -560,8 +581,11 @@ def complete(github: GitHub) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["prepare", "guarddog", "hex", "report", "complete"])
+    parser.add_argument("command", choices=["prepare", "guarddog", "warm-guarddog-cache", "hex", "report", "complete"])
     command = parser.parse_args().command
+    if command == "warm-guarddog-cache":
+        warm_guarddog_cache()
+        return
     if command in {"prepare", "report", "complete"}:
         {"prepare": prepare, "report": report, "complete": complete}[command](GitHub())
         return
