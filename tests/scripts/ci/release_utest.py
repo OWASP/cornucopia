@@ -1,14 +1,64 @@
 import os
+import shlex
 import subprocess
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest.mock import Mock, call, patch
+
+import yaml
 
 from scripts.ci import release
 from scripts.ci.github import GitHub
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_prerelease_workflow_uploads_everything_before_publication(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        workflow = yaml.safe_load((root / ".github" / "workflows" / "pre-release.yml").read_text(encoding="utf-8"))
+        jobs = workflow["jobs"]
+        build = jobs["pre-release"]
+        steps = build["steps"]
+        prepare = next(step for step in steps if step.get("id") == "prepare_tag")
+        upload = next(step for step in steps if step.get("id") == "release")
+        self.assertIn("prepare-prerelease", prepare["run"])
+        self.assertTrue(upload["with"]["draft"])
+        self.assertTrue(upload["with"]["fail_on_unmatched_files"])
+        self.assertEqual(upload["with"]["tag_name"], "${{ steps.prepare_tag.outputs.tag_name }}")
+        self.assertFalse(any("gh release delete" in step.get("run", "") for step in steps))
+        sbom = jobs["sbom"]
+        for key in ["tag_name", "commit_sha", "release_id", "uploaded_release_id"]:
+            self.assertIn("needs.pre-release.outputs.", sbom["with"][key])
+        publish = jobs["publish-release"]
+        self.assertIn("sbom", publish["needs"])
+        self.assertIn("pre-release", publish["needs"])
+        self.assertIn("scripts.ci.release publish", publish["steps"][-1]["run"])
+        self.assertIn("needs.pre-release.outputs.assets", publish["steps"][-1]["env"]["UPLOADED_ASSETS"])
+
+    def test_release_generates_pdf_guides_for_the_uploaded_guide_languages(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        workflow = yaml.safe_load((root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8"))
+        steps = workflow["jobs"]["tagged-release"]["steps"]
+        build = next(step["run"] for step in steps if step.get("name") == "Generate new output file")
+        command = next(line for line in build.splitlines() if "scripts/convert.py" in line and "-lt guide" in line)
+        args = shlex.split(command)
+        self.assertIn("--pdf", args)
+        for flag, value in [("-l", "all"), ("-lt", "guide"), ("-v", "3.0"), ("-e", "webapp")]:
+            self.assertEqual(args[args.index(flag) + 1], value)
+        upload = next(step["with"]["files"] for step in steps if step.get("name") == "Upload assets to the draft")
+        odt = {
+            line.strip().removesuffix(".odt")
+            for line in upload.splitlines()
+            if "_guide_bridge_" in line and line.endswith(".odt")
+        }
+        pdf = {
+            line.strip().removesuffix(".pdf")
+            for line in upload.splitlines()
+            if "_guide_bridge_" in line and line.endswith(".pdf")
+        }
+        self.assertTrue(odt)
+        self.assertEqual(odt, pdf)
+
     def setUp(self) -> None:
         self.sha = "a" * 40
         self.other_sha = "b" * 40
@@ -22,6 +72,7 @@ class ReleaseTest(unittest.TestCase):
             "prerelease": True,
         }
         self.releases = [self.draft]
+        self.tag = "v3.0.0"
         self.obj: dict[str, Any] | None = {"type": "commit", "sha": self.sha}
         self.tags: dict[str, dict[str, Any]] = {}
         self.master: dict[str, Any] = {"object": {"type": "commit", "sha": "d" * 40}}
@@ -40,6 +91,8 @@ class ReleaseTest(unittest.TestCase):
             "RELEASE_ID": "123",
             "UPLOADED_RELEASE_ID": "123",
             "UPLOADED_ASSETS": '[{"name":"deck.zip"}]',
+            "GITHUB_RUN_ID": "42",
+            "GITHUB_SHA": self.sha,
         }
         environment = patch.dict(os.environ, self.environment)
         environment.start()
@@ -51,7 +104,7 @@ class ReleaseTest(unittest.TestCase):
     def repo(self, endpoint: str, method: str = "GET", data: dict[str, Any] | None = None) -> Any:
         if endpoint.startswith("git/matching-refs/tags/"):
             refs = [{"ref": "refs/tags/v3.0.0-other", "object": {"type": "commit", "sha": "c" * 40}}]
-            return refs + ([{"ref": "refs/tags/v3.0.0", "object": self.obj}] if self.obj is not None else [])
+            return refs + ([{"ref": f"refs/tags/{self.tag}", "object": self.obj}] if self.obj is not None else [])
         if endpoint.startswith("git/tags/"):
             return self.tags[endpoint.removeprefix("git/tags/")]
         if endpoint == "git/ref/heads/master":
@@ -62,6 +115,11 @@ class ReleaseTest(unittest.TestCase):
                 "status": self.comparison_status,
                 "merge_base_commit": {"sha": self.merge_base_override or base},
             }
+        if method == "POST" and endpoint == "git/refs" and data is not None:
+            if self.obj is not None:
+                raise RuntimeError("Reference already exists")
+            self.obj = {"type": "commit", "sha": data["sha"]}
+            return {"ref": data["ref"], "object": self.obj}
         if method == "POST" and endpoint == "releases" and data is not None:
             created = {**data, "id": 123, "immutable": False}
             self.releases.append(created)
@@ -185,6 +243,69 @@ class ReleaseTest(unittest.TestCase):
         )
         self.output.assert_any_call("commit_sha", self.sha)
         self.assertFalse(any(request.args[:2] == ("git/refs", "POST") for request in self.github.repo.call_args_list))
+
+    def test_prerelease_creates_unique_tag_and_draft_and_reuses_them_on_retry(self) -> None:
+        self.tag = "pre-release-42"
+        self.obj = None
+        self.releases.clear()
+        with patch.dict(os.environ, {"EVENT_NAME": "push", "EVENT_REF": "refs/heads/master"}):
+            release.prepare_prerelease(self.github)
+            self.github.repo.assert_any_call("git/refs", "POST", {"ref": f"refs/tags/{self.tag}", "sha": self.sha})
+            self.github.repo.assert_any_call(
+                "releases",
+                "POST",
+                {
+                    "tag_name": self.tag,
+                    "target_commitish": self.sha,
+                    "name": self.tag,
+                    "draft": True,
+                    "prerelease": True,
+                },
+            )
+            self.output.assert_has_calls(
+                [call("tag_name", self.tag), call("commit_sha", self.sha), call("release_id", "123")]
+            )
+            self.github.repo.reset_mock()
+            release.prepare_prerelease(self.github)
+            self.assertTrue(all(request.args[1:] == () for request in self.github.repo.call_args_list))
+
+    def test_prerelease_preparation_fails_closed_before_mutation(self) -> None:
+        self.tag = "pre-release-42"
+        self.draft["tag_name"] = self.tag
+        cases: list[tuple[dict[str, str], dict[str, Any], str, str]] = [
+            ({"EVENT_NAME": "workflow_dispatch"}, {}, self.sha, "push to master"),
+            ({"EVENT_REF": "refs/heads/other"}, {}, self.sha, "push to master"),
+            ({"GITHUB_RUN_ID": "0"}, {}, self.sha, "Invalid pre-release"),
+            ({"GITHUB_SHA": "invalid"}, {}, self.sha, "Invalid pre-release"),
+            ({}, {"draft": False}, self.sha, "unpublished"),
+            ({}, {"immutable": True}, self.sha, "unpublished"),
+            ({}, {"prerelease": False}, self.sha, "pre-release draft"),
+            ({}, {"target_commitish": "other"}, self.sha, "different commit"),
+            ({}, {}, self.other_sha, "different commit"),
+        ]
+        for environment, changes, tag_sha, message in cases:
+            with self.subTest(environment=environment, changes=changes, message=message):
+                self.releases[:] = [{**self.draft, **changes}]
+                self.obj = {"type": "commit", "sha": tag_sha}
+                self.github.repo.reset_mock()
+                with patch.dict(os.environ, {"EVENT_NAME": "push", "EVENT_REF": "refs/heads/master", **environment}):
+                    with self.assertRaisesRegex(ValueError, message):
+                        release.prepare_prerelease(self.github)
+                self.assertFalse(
+                    any(request.args[1:2] in [("POST",), ("PATCH",)] for request in self.github.repo.call_args_list)
+                )
+        self.releases.append({**self.draft, "id": 456})
+        with patch.dict(os.environ, {"EVENT_NAME": "push", "EVENT_REF": "refs/heads/master"}):
+            with self.assertRaisesRegex(ValueError, "Multiple releases"):
+                release.prepare_prerelease(self.github)
+        self.releases.clear()
+        self.obj = None
+        self.comparison_status = "diverged"
+        self.github.repo.reset_mock()
+        with patch.dict(os.environ, {"EVENT_NAME": "push", "EVENT_REF": "refs/heads/master"}):
+            with self.assertRaisesRegex(ValueError, "ancestor of master"):
+                release.prepare_prerelease(self.github)
+        self.assertFalse(any(request.args[1:2] == ("POST",) for request in self.github.repo.call_args_list))
 
     @patch("scripts.ci.release.subprocess.run")
     def test_only_master_ancestors_and_the_master_tip_are_eligible(self, run: Mock) -> None:
@@ -352,6 +473,11 @@ class ReleaseTest(unittest.TestCase):
         with patch("sys.argv", ["release", "prepare"]), patch.object(release, "prepare") as prepare:
             release.main()
             prepare.assert_called_once_with(github.return_value)
+        with patch("sys.argv", ["release", "prepare-prerelease"]), patch.object(
+            release, "prepare_prerelease"
+        ) as prepare_pre:
+            release.main()
+            prepare_pre.assert_called_once_with(github.return_value)
         with patch("sys.argv", ["release", "verify"]), patch.object(release, "verify") as verify:
             release.main()
             verify.assert_called_once_with(github.return_value, "v3.0.0", self.sha, 123)

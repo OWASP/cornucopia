@@ -6,9 +6,11 @@ The added Dependabot, dependency-safety and release-control logic calls Python m
 Trusted preparation/reporting jobs use the base revision; nightly approval uses the scheduled workflow revision.
 Release preparation/verification/publication use the workflow's source SHA. Only version-tag pushes trigger
 releases; manual dispatch is not supported, and helpers reject non-tag events before making API calls.
-The pushed tag must already exist and resolve to an ancestor of master; helpers never create or move tags
-and reuse drafts by exact tag name. Release jobs build from the prepared commit and verify the
-draft identity and uploaded asset inventory before publication. Existing converter commands remain unchanged.
+For tagged releases the pushed tag must already exist and resolve to an ancestor of master; helpers never move tags
+and reuse drafts by exact tag name. Master pushes prepare a separate pre-release draft and atomically create its
+unique `pre-release-<run-id>` tag; reruns reuse only a matching unpublished draft and commit. Both pipelines build
+from the prepared commit, verify the draft identity and upload assets and SBOMs before publication.
+Existing converter commands remain unchanged.
 Tests follow the repository's `unittest` conventions under [tests/scripts/ci](../tests/scripts/ci).
 They are included in the existing recursive discovery under `tests/scripts`, so the pipeline unit tests run
 together with the other Python unit tests. Use `-t .` to qualify test modules under `tests.scripts` and avoid

@@ -113,6 +113,43 @@ def prepare(github: GitHub) -> None:
     output("release_id", str(identifier))
 
 
+def prepare_prerelease(github: GitHub) -> None:
+    if os.environ["EVENT_NAME"] != "push" or os.environ["EVENT_REF"] != "refs/heads/master":
+        raise ValueError("Pre-releases require a push to master")
+    run_id, sha = os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_SHA"]
+    if not re.fullmatch(r"[1-9][0-9]*", run_id) or not re.fullmatch(r"[a-f0-9]{40}", sha):
+        raise ValueError("Invalid pre-release run ID or commit SHA")
+    tag = f"pre-release-{run_id}"
+    matches = [item for item in github.pages("releases") if item["tag_name"] == tag]
+    if len(matches) > 1:
+        raise ValueError("Multiple releases use the requested tag")
+    release = matches[0] if matches else None
+    if release is not None:
+        draft_id(release, tag)
+        if release.get("prerelease") is not True:
+            raise ValueError("Expected a pre-release draft")
+        if release["target_commitish"] not in {"master", sha}:
+            raise ValueError("Pre-release draft targets a different commit")
+    existing_sha = tag_commit(github, tag)
+    if existing_sha is not None and existing_sha != sha:
+        raise ValueError("Pre-release tag targets a different commit")
+    require_master_ancestor(github, sha)
+    if existing_sha is None:
+        # ASVS V15.4: atomic creation prevents moving or overwriting a concurrent tag.
+        github.repo("git/refs", "POST", {"ref": f"refs/tags/{tag}", "sha": sha})
+    if release is None:
+        release = github.repo(
+            "releases",
+            "POST",
+            {"tag_name": tag, "target_commitish": sha, "name": tag, "draft": True, "prerelease": True},
+        )
+    identifier = draft_id(release, tag)
+    verify(github, tag, sha, identifier)
+    output("tag_name", tag)
+    output("commit_sha", sha)
+    output("release_id", str(identifier))
+
+
 def publish(github: GitHub, tag: str, sha: str, release_id: int, expected_assets: list[str]) -> None:
     if not expected_assets:
         raise ValueError("Expected release assets must not be empty")
@@ -126,12 +163,14 @@ def publish(github: GitHub, tag: str, sha: str, release_id: int, expected_assets
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["validate-tag", "prepare", "verify", "publish"])
+    parser.add_argument("command", choices=["validate-tag", "prepare", "prepare-prerelease", "verify", "publish"])
     command = parser.parse_args().command
     if command == "validate-tag":
         validate_tag()
     elif command == "prepare":
         prepare(GitHub())
+    elif command == "prepare-prerelease":
+        prepare_prerelease(GitHub())
     else:
         tag, sha, identifier = os.environ["TAG_NAME"], os.environ["COMMIT_SHA"], int(os.environ["RELEASE_ID"])
         if os.environ.get("UPLOADED_RELEASE_ID", str(identifier)) != str(identifier):

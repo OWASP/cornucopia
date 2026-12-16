@@ -36,18 +36,22 @@ class ReleaseIntegrationTest(unittest.TestCase):
         ).stdout.strip()
 
     def git_response(self, endpoint: str, method: str, data: dict[str, Any]) -> Any:
-        if endpoint == "git/matching-refs/tags/v3.0.0":
+        if endpoint.startswith("git/matching-refs/tags/"):
+            tag = endpoint.removeprefix("git/matching-refs/tags/")
+            ref_name = f"refs/tags/{tag}"
             ref = subprocess.run(
-                ["git", "-C", str(self.root), "show-ref", "--verify", "--hash", "refs/tags/v3.0.0"],
+                ["git", "-C", str(self.root), "show-ref", "--verify", "--hash", ref_name],
                 capture_output=True,
                 text=True,
                 timeout=30,
             )
             return (
-                []
-                if ref.returncode
-                else [{"ref": "refs/tags/v3.0.0", "object": {"type": "commit", "sha": ref.stdout.strip()}}]
+                [] if ref.returncode else [{"ref": ref_name, "object": {"type": "commit", "sha": ref.stdout.strip()}}]
             )
+        if endpoint == "git/refs" and method == "POST":
+            self.git("update-ref", data["ref"], data["sha"], "0" * 40)
+            self.mutations.append((method, endpoint))
+            return {"ref": data["ref"], "object": {"type": "commit", "sha": data["sha"]}}
         if endpoint == "git/ref/heads/master":
             return {"object": {"type": "commit", "sha": self.git("rev-parse", "refs/heads/master")}}
         if endpoint.startswith("compare/"):
@@ -186,6 +190,77 @@ class ReleaseIntegrationTest(unittest.TestCase):
                     self.assertNotIn(("POST", "git/refs"), self.mutations)
                     with patch("sys.argv", ["release", "prepare"]), self.assertRaises(ValueError):
                         release.main()
+
+    def test_prerelease_draft_and_sboms_are_bound_to_a_real_unique_tag_before_publication(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            self.root = Path(directory)
+            self.git("init", "--initial-branch=master")
+            self.git(
+                "-c",
+                "user.name=Release Tests",
+                "-c",
+                "user.email=release-tests@example.test",
+                "commit",
+                "--allow-empty",
+                "-m",
+                "Pre-release fixture",
+            )
+            sha = self.git("rev-parse", "HEAD")
+            event = self.root / "event.json"
+            event.write_text("{}", encoding="utf-8")
+            outputs = self.root / "outputs"
+            self.releases = []
+            self.assets = []
+            self.mutations = []
+            environment = {
+                "GITHUB_REPOSITORY": "owasp/example",
+                "GITHUB_SERVER_URL": "https://github.com",
+                "GITHUB_API_URL": "https://api.github.com",
+                "GITHUB_RUN_ID": "42",
+                "GITHUB_EVENT_PATH": str(event),
+                "GITHUB_OUTPUT": str(outputs),
+                "GH_TOKEN": "test-token",
+                "EVENT_NAME": "push",
+                "EVENT_REF": "refs/heads/master",
+                "GITHUB_SHA": sha,
+            }
+            opener = Mock()
+            opener.open.side_effect = self.respond
+            with patch.dict(os.environ, environment), patch("scripts.ci.github.build_opener", return_value=opener):
+                with patch("sys.argv", ["release", "prepare-prerelease"]):
+                    release.main()
+                prepared = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
+                self.assertEqual(prepared, {"tag_name": "pre-release-42", "commit_sha": sha, "release_id": "123"})
+                self.assertEqual(self.git("rev-parse", "refs/tags/pre-release-42"), sha)
+                self.assertTrue(self.releases[0]["draft"])
+                self.assertTrue(self.releases[0]["prerelease"])
+                os.environ.update(
+                    {
+                        "TAG_NAME": prepared["tag_name"],
+                        "COMMIT_SHA": sha,
+                        "RELEASE_ID": "123",
+                        "UPLOADED_RELEASE_ID": "123",
+                        "UPLOADED_ASSETS": '[{"name":"deck.zip"}]',
+                    }
+                )
+                self.assets.append({"name": "deck.zip", "state": "uploaded", "size": 20})
+                with patch("sys.argv", ["release", "publish"]), self.assertRaisesRegex(
+                    ValueError, "assets are missing"
+                ):
+                    release.main()
+                self.assertTrue(self.releases[0]["draft"])
+                for name in ["bom-card.json", "bom-website.json", "bom-engine.json"]:
+                    self.assets.append({"name": name, "state": "uploaded", "size": 20})
+                with patch("sys.argv", ["release", "prepare-prerelease"]):
+                    release.main()
+                self.assertEqual(self.mutations.count(("POST", "git/refs")), 1)
+                self.assertEqual(self.mutations.count(("POST", "releases")), 1)
+                with patch("sys.argv", ["release", "publish"]):
+                    release.main()
+                self.assertEqual(self.mutations[-1], ("PATCH", "releases/123"))
+                self.assertTrue(self.releases[0]["immutable"])
+                with patch("sys.argv", ["release", "prepare-prerelease"]), self.assertRaises(ValueError):
+                    release.main()
 
     def test_master_ancestry_against_a_real_git_history(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

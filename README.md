@@ -56,6 +56,13 @@ Eligibility is recorded on PR events. Existing PRs without an eligibility result
 
 Auto-merge still relies on branch protection for required checks; other optional workflows do not block it.
 
+GitHub blocks `pull_request_target` by default on public repositories. An administrator must configure an
+Actions execution policy under **Settings → Actions → Policies** to allow that event for the trusted
+dependency-safety and Dependabot eligibility workflows (and include `dependabot[bot]` if actor restrictions
+apply). Review all affected `pull_request_target` workflows and any inherited policies before enabling it.
+Do not run PR-controlled code with privileged credentials. See GitHub's
+[event security guidance](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).
+
 The shared PR workflow runs converter tests, the Copi build/tests and Copi smoke
 tests on every pull request, without branch or path filters. Smoke tests also
 retain their manual, scheduled and path-filtered `master` push triggers.
@@ -196,7 +203,9 @@ ThreatSutra is an AI-assisted security requirement generator that takes threat m
 
 ## Printing
 
-The latest printable files are released under the [pre-release](https://github.com/OWASP/cornucopia/releases/tag/pre-release). Please download final printable files from there.
+Printable files are available on the [releases page](https://github.com/OWASP/cornucopia/releases). Automated
+pre-releases have unique `pre-release-<run-id>` tags; select the most recent pre-release for the latest build.
+Final releases are marked separately.
 The docx/pdf files can be easily printed by any desktop printer, but for the best quality use the idml InDesign files. When sending the files to a printing facility you may have to supply the fonts that has been used in order to create the work. 
 In case the printing facility doesn't have the fonts at hand you'll find the installable fonts under `resources/templates/Fonts` in this repository. They are both open source and free for commercial use.
 The fonts can also be downloaded from the web.
