@@ -5,16 +5,10 @@
       push:
         tags:
           - "v*"
-      workflow_dispatch:
-        inputs:
-          tag_name:
-            description: 'New or existing v-prefixed SemVer 2.0 tag (e.g. v1.2.3 or v1.2.3-rc.1)'
-            required: true
-            type: string
     permissions:
       contents: read
     concurrency:
-      group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag_name || github.ref_name }}
+      group: release-${{ github.ref_name }}
       cancel-in-progress: false
     jobs:
       hardening:
@@ -35,9 +29,6 @@
             uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
             with:
               egress-policy: audit
-          - name: Reject manual release execution outside master
-            if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
-            run: exit 1
           - name: Checkout trusted release helpers
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:
@@ -50,7 +41,6 @@
               GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
               EVENT_NAME: ${{ github.event_name }}
               EVENT_REF: ${{ github.ref }}
-              INPUT_TAG: ${{ inputs.tag_name }}
               PUSH_TAG: ${{ github.ref_name }}
             run: python -m scripts.ci.release prepare
       pdf-decks:

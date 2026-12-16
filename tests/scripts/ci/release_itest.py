@@ -48,10 +48,6 @@ class ReleaseIntegrationTest(unittest.TestCase):
                 if ref.returncode
                 else [{"ref": "refs/tags/v3.0.0", "object": {"type": "commit", "sha": ref.stdout.strip()}}]
             )
-        if endpoint == "git/refs" and method == "POST":
-            self.git("update-ref", data["ref"], data["sha"], "0" * 40)
-            self.mutations.append((method, endpoint))
-            return {"ref": data["ref"], "object": {"type": "commit", "sha": data["sha"]}}
         if endpoint == "git/ref/heads/master":
             return {"object": {"type": "commit", "sha": self.git("rev-parse", "refs/heads/master")}}
         if endpoint.startswith("compare/"):
@@ -100,7 +96,7 @@ class ReleaseIntegrationTest(unittest.TestCase):
             raise AssertionError(f"Unexpected API request: {method} {endpoint}")
         return io.BytesIO(json.dumps(result).encode())
 
-    def test_manual_release_creates_a_real_tag_reuses_or_creates_a_draft_and_publishes_last(self) -> None:
+    def test_tag_push_reuses_or_creates_a_draft_and_publishes_last_without_modifying_the_tag(self) -> None:
         for existing_draft in [False, True]:
             with self.subTest(existing_draft=existing_draft), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
@@ -117,6 +113,7 @@ class ReleaseIntegrationTest(unittest.TestCase):
                     "Release fixture",
                 )
                 sha = self.git("rev-parse", "HEAD")
+                self.git("update-ref", "refs/tags/v3.0.0", sha, "0" * 40)
                 event = root / "event.json"
                 event.write_text("{}", encoding="utf-8")
                 outputs = root / "outputs"
@@ -141,15 +138,20 @@ class ReleaseIntegrationTest(unittest.TestCase):
                     "GITHUB_EVENT_PATH": str(event),
                     "GITHUB_OUTPUT": str(outputs),
                     "GH_TOKEN": "test-token",
-                    "EVENT_NAME": "workflow_dispatch",
-                    "EVENT_REF": "refs/heads/master",
-                    "GITHUB_SHA": sha,
-                    "INPUT_TAG": "v3.0.0",
+                    "EVENT_NAME": "push",
+                    "EVENT_REF": "refs/tags/v3.0.0",
+                    "PUSH_TAG": "v3.0.0",
                 }
                 opener = Mock()
                 opener.open.side_effect = self.respond
                 with patch.dict(os.environ, environment), patch("scripts.ci.github.build_opener", return_value=opener):
-                    with patch.dict(os.environ, {"INPUT_TAG": "v1.2"}), patch(
+                    with patch.dict(os.environ, {"EVENT_NAME": "workflow_dispatch"}), patch(
+                        "sys.argv", ["release", "prepare"]
+                    ), self.assertRaisesRegex(ValueError, "tag push"):
+                        release.main()
+                    opener.open.assert_not_called()
+                    self.assertFalse(outputs.exists())
+                    with patch.dict(os.environ, {"PUSH_TAG": "v1.2"}), patch(
                         "sys.argv", ["release", "prepare"]
                     ), self.assertRaisesRegex(ValueError, "SemVer 2.0"):
                         release.main()
@@ -181,7 +183,7 @@ class ReleaseIntegrationTest(unittest.TestCase):
                     self.assertFalse(self.releases[0]["draft"])
                     self.assertTrue(self.releases[0]["immutable"])
                     self.assertEqual(self.mutations[-1], ("PATCH", "releases/123"))
-                    self.assertEqual(self.mutations.count(("POST", "git/refs")), 1)
+                    self.assertNotIn(("POST", "git/refs"), self.mutations)
                     with patch("sys.argv", ["release", "prepare"]), self.assertRaises(ValueError):
                         release.main()
 

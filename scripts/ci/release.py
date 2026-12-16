@@ -18,17 +18,13 @@ _SEMVER_TAG = re.compile(
 
 
 def validate_tag() -> str:
-    event = os.environ["EVENT_NAME"]
-    if event == "workflow_dispatch":
-        if os.environ["EVENT_REF"] != "refs/heads/master":
-            raise ValueError("Run manual releases from the master branch")
-        tag = os.environ["INPUT_TAG"]
-    elif event == "push":
-        tag = os.environ["PUSH_TAG"]
-    else:
-        raise ValueError("Unsupported release event")
+    if os.environ["EVENT_NAME"] != "push":
+        raise ValueError("Releases require a tag push")
+    tag = os.environ["PUSH_TAG"]
     if not _SEMVER_TAG.fullmatch(tag):
         raise ValueError("Release tag must be v-prefixed SemVer 2.0, for example v1.2.3 or v1.2.3-rc.1")
+    if os.environ["EVENT_REF"] != f"refs/tags/{tag}":
+        raise ValueError("Releases require a matching tag push")
     try:
         subprocess.run(["git", "check-ref-format", f"refs/tags/{tag}"], check=True, capture_output=True)
     except subprocess.CalledProcessError:
@@ -104,19 +100,9 @@ def prepare(github: GitHub) -> None:
     if release is not None:
         draft_id(release, tag)
     sha = tag_commit(github, tag)
-    create_tag = sha is None
     if sha is None:
-        if os.environ["EVENT_NAME"] != "workflow_dispatch":
-            raise ValueError("Pushed release tag no longer exists")
-        sha = os.environ["GITHUB_SHA"]
-        if not re.fullmatch(r"[a-f0-9]{40}", sha):
-            raise ValueError("Invalid workflow commit SHA")
-        if release is not None and release["target_commitish"] not in {"master", sha}:
-            raise ValueError("Draft target differs from the manual workflow commit")
+        raise ValueError("Pushed release tag no longer exists")
     require_master_ancestor(github, sha)
-    if create_tag:
-        # ASVS V15.4: creating a ref fails atomically if another run already created it; never update an existing tag.
-        github.repo("git/refs", "POST", {"ref": f"refs/tags/{tag}", "sha": sha})
     if release is None:
         release = github.repo(
             "releases", "POST", {"tag_name": tag, "target_commitish": sha, "name": tag, "draft": True}

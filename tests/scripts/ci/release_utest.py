@@ -11,7 +11,7 @@ from scripts.ci.github import GitHub
 class ReleaseTest(unittest.TestCase):
     def setUp(self) -> None:
         self.sha = "a" * 40
-        self.workflow_sha = "b" * 40
+        self.other_sha = "b" * 40
         self.draft: dict[str, Any] = {
             "id": 123,
             "tag_name": "v3.0.0",
@@ -32,11 +32,9 @@ class ReleaseTest(unittest.TestCase):
         self.github.repo.side_effect = self.repo
         self.github.pages.side_effect = lambda endpoint: (self.releases if endpoint == "releases" else self.assets)
         self.environment = {
-            "EVENT_NAME": "workflow_dispatch",
-            "EVENT_REF": "refs/heads/master",
-            "INPUT_TAG": "v3.0.0",
+            "EVENT_NAME": "push",
+            "EVENT_REF": "refs/tags/v3.0.0",
             "PUSH_TAG": "v3.0.0",
-            "GITHUB_SHA": self.workflow_sha,
             "TAG_NAME": "v3.0.0",
             "COMMIT_SHA": self.sha,
             "RELEASE_ID": "123",
@@ -64,11 +62,6 @@ class ReleaseTest(unittest.TestCase):
                 "status": self.comparison_status,
                 "merge_base_commit": {"sha": self.merge_base_override or base},
             }
-        if method == "POST" and endpoint == "git/refs" and data is not None:
-            if self.obj is not None:
-                raise RuntimeError("Reference already exists")
-            self.obj = {"type": "commit", "sha": data["sha"]}
-            return {"ref": data["ref"], "object": self.obj}
         if method == "POST" and endpoint == "releases" and data is not None:
             created = {**data, "id": 123, "immutable": False}
             self.releases.append(created)
@@ -77,22 +70,29 @@ class ReleaseTest(unittest.TestCase):
             return next(item for item in self.releases if item["id"] == 123)
         raise AssertionError(f"Unexpected API request: {method} {endpoint}")
 
+    @patch("scripts.ci.release.subprocess.run")
+    def test_only_matching_tag_pushes_are_accepted_before_any_side_effects(self, run: Mock) -> None:
+        cases = [
+            ("workflow_dispatch", "refs/heads/master"),
+            ("schedule", "refs/tags/v3.0.0"),
+            ("push", "refs/heads/v3.0.0"),
+            ("push", "refs/tags/v2.0.0"),
+        ]
+        for event, ref in cases:
+            with self.subTest(event=event, ref=ref), patch.dict(os.environ, {"EVENT_NAME": event, "EVENT_REF": ref}):
+                with self.assertRaisesRegex(ValueError, "tag push"):
+                    release.prepare(self.github)
+        run.assert_not_called()
+        self.github.repo.assert_not_called()
+        self.github.pages.assert_not_called()
+        self.output.assert_not_called()
+
     @patch.object(release, "output")
     @patch("scripts.ci.release.subprocess.run")
-    def test_existing_push_and_manual_tag_selection(self, run: Mock, output: Mock) -> None:
-        environment = {
-            "EVENT_NAME": "push",
-            "EVENT_REF": "refs/tags/v3.0.0",
-            "PUSH_TAG": "v3.0.0",
-            "INPUT_TAG": "v2.0.0",
-        }
-        with patch.dict(os.environ, environment):
-            release.validate_tag()
-            output.assert_called_with("tag_name", "v3.0.0")
-            run.assert_called_with(["git", "check-ref-format", "refs/tags/v3.0.0"], check=True, capture_output=True)
-            os.environ.update({"EVENT_NAME": "workflow_dispatch", "EVENT_REF": "refs/heads/master"})
-            release.validate_tag()
-            output.assert_called_with("tag_name", "v2.0.0")
+    def test_tag_selection_uses_the_pushed_tag(self, run: Mock, output: Mock) -> None:
+        release.validate_tag()
+        output.assert_called_with("tag_name", "v3.0.0")
+        run.assert_called_with(["git", "check-ref-format", "refs/tags/v3.0.0"], check=True, capture_output=True)
 
     @patch("scripts.ci.release.subprocess.run")
     def test_strict_semver_accepts_valid_versions_without_normalizing_them(self, run: Mock) -> None:
@@ -108,14 +108,11 @@ class ReleaseTest(unittest.TestCase):
             "v1.2.3--",
             "v1.2.3+001.sha-ABC",
         ]
-        for event, variable in [("workflow_dispatch", "INPUT_TAG"), ("push", "PUSH_TAG")]:
-            for tag in versions:
-                with self.subTest(event=event, tag=tag), patch.dict(os.environ, {"EVENT_NAME": event, variable: tag}):
-                    self.assertEqual(release.validate_tag(), tag)
-                    run.assert_called_with(
-                        ["git", "check-ref-format", f"refs/tags/{tag}"], check=True, capture_output=True
-                    )
-                    self.output.assert_called_with("tag_name", tag)
+        for tag in versions:
+            with self.subTest(tag=tag), patch.dict(os.environ, {"PUSH_TAG": tag, "EVENT_REF": f"refs/tags/{tag}"}):
+                self.assertEqual(release.validate_tag(), tag)
+                run.assert_called_with(["git", "check-ref-format", f"refs/tags/{tag}"], check=True, capture_output=True)
+                self.output.assert_called_with("tag_name", tag)
 
     @patch("scripts.ci.release.subprocess.run")
     def test_invalid_semver_is_rejected_before_git_api_calls_or_outputs(self, run: Mock) -> None:
@@ -147,11 +144,10 @@ class ReleaseTest(unittest.TestCase):
             "v1.2.3-\u00e4",
             "v\u0661.2.3",
         ]
-        for event, variable in [("workflow_dispatch", "INPUT_TAG"), ("push", "PUSH_TAG")]:
-            for tag in versions:
-                with self.subTest(event=event, tag=tag), patch.dict(os.environ, {"EVENT_NAME": event, variable: tag}):
-                    with self.assertRaisesRegex(ValueError, "SemVer 2.0"):
-                        release.prepare(self.github)
+        for tag in versions:
+            with self.subTest(tag=tag), patch.dict(os.environ, {"PUSH_TAG": tag}):
+                with self.assertRaisesRegex(ValueError, "SemVer 2.0"):
+                    release.prepare(self.github)
         run.assert_not_called()
         self.github.repo.assert_not_called()
         self.github.pages.assert_not_called()
@@ -159,24 +155,11 @@ class ReleaseTest(unittest.TestCase):
 
     @patch.object(release, "output")
     @patch("scripts.ci.release.subprocess.run")
-    def test_wrong_branches_unsupported_events_and_invalid_tags_never_emit_a_release_tag(
-        self, run: Mock, output: Mock
-    ) -> None:
-        environment = {"EVENT_NAME": "workflow_dispatch", "EVENT_REF": "refs/heads/other", "INPUT_TAG": "v3.0.0"}
+    def test_semver_tags_must_also_be_valid_git_refs(self, run: Mock, output: Mock) -> None:
+        environment = {"PUSH_TAG": "v1.2.3+build.lock", "EVENT_REF": "refs/tags/v1.2.3+build.lock"}
         with patch.dict(os.environ, environment):
-            with self.assertRaises(ValueError):
-                release.validate_tag()
-            os.environ["EVENT_NAME"] = "schedule"
-            with self.assertRaises(ValueError):
-                release.validate_tag()
-            os.environ.update(
-                {"EVENT_NAME": "workflow_dispatch", "EVENT_REF": "refs/heads/master", "INPUT_TAG": "master"}
-            )
-            with self.assertRaises(ValueError):
-                release.validate_tag()
-            os.environ["INPUT_TAG"] = "v1.2.3+build.lock"
             run.side_effect = subprocess.CalledProcessError(1, ["git"])
-            with self.assertRaises(ValueError):
+            with self.assertRaisesRegex(ValueError, "valid Git tag"):
                 release.validate_tag()
         output.assert_not_called()
 
@@ -192,55 +175,40 @@ class ReleaseTest(unittest.TestCase):
         self.assertTrue(all(request.args[1:] == () for request in self.github.repo.call_args_list))
 
     @patch("scripts.ci.release.subprocess.run")
-    def test_new_manual_tag_is_created_at_the_run_commit_and_gets_a_draft(self, run: Mock) -> None:
-        self.obj = None
+    def test_pushed_tag_gets_a_draft_without_modifying_the_tag(self, run: Mock) -> None:
         self.releases.clear()
         release.prepare(self.github)
-        self.github.repo.assert_any_call("git/refs", "POST", {"ref": "refs/tags/v3.0.0", "sha": self.workflow_sha})
         self.github.repo.assert_any_call(
             "releases",
             "POST",
-            {"tag_name": "v3.0.0", "target_commitish": self.workflow_sha, "name": "v3.0.0", "draft": True},
+            {"tag_name": "v3.0.0", "target_commitish": self.sha, "name": "v3.0.0", "draft": True},
         )
-        self.output.assert_any_call("commit_sha", self.workflow_sha)
+        self.output.assert_any_call("commit_sha", self.sha)
+        self.assertFalse(any(request.args[:2] == ("git/refs", "POST") for request in self.github.repo.call_args_list))
 
     @patch("scripts.ci.release.subprocess.run")
-    def test_a_pending_draft_keeps_its_notes_and_settings_when_its_tag_is_created(self, run: Mock) -> None:
-        self.obj = None
-        release.prepare(self.github)
-        self.assertEqual(self.draft["body"], "Maintainer release notes")
-        self.assertTrue(self.draft["prerelease"])
-        self.github.repo.assert_any_call("git/refs", "POST", {"ref": "refs/tags/v3.0.0", "sha": self.workflow_sha})
-        self.assertFalse(any(request.args[:2] == ("releases", "POST") for request in self.github.repo.call_args_list))
-
-    @patch("scripts.ci.release.subprocess.run")
-    def test_only_master_ancestors_and_the_master_tip_are_eligible_for_both_triggers(self, run: Mock) -> None:
-        for event in ["push", "workflow_dispatch"]:
-            for status in ["ahead", "identical"]:
-                with self.subTest(event=event, status=status), patch.dict(os.environ, {"EVENT_NAME": event}):
-                    self.comparison_status = status
-                    master_sha = self.sha if status == "identical" else "d" * 40
-                    self.master["object"]["sha"] = master_sha
-                    release.prepare(self.github)
-                    self.github.repo.assert_any_call("git/ref/heads/master")
-                    self.github.repo.assert_any_call(f"compare/{self.sha}...{master_sha}")
+    def test_only_master_ancestors_and_the_master_tip_are_eligible(self, run: Mock) -> None:
+        for status in ["ahead", "identical"]:
+            with self.subTest(status=status):
+                self.comparison_status = status
+                master_sha = self.sha if status == "identical" else "d" * 40
+                self.master["object"]["sha"] = master_sha
+                release.prepare(self.github)
+                self.github.repo.assert_any_call("git/ref/heads/master")
+                self.github.repo.assert_any_call(f"compare/{self.sha}...{master_sha}")
 
     @patch("scripts.ci.release.subprocess.run")
     def test_off_master_commits_are_rejected_before_tag_or_release_mutations(self, run: Mock) -> None:
-        for event, missing_tag in [("push", False), ("workflow_dispatch", False), ("workflow_dispatch", True)]:
-            for status, merge_base in [("behind", None), ("diverged", None), ("unknown", None), ("ahead", "e" * 40)]:
-                for existing_draft in [False, True]:
-                    with self.subTest(
-                        event=event, missing_tag=missing_tag, existing_draft=existing_draft, status=status
-                    ), patch.dict(os.environ, {"EVENT_NAME": event}):
-                        self.obj = None if missing_tag else {"type": "commit", "sha": self.sha}
-                        self.releases[:] = [self.draft] if existing_draft else []
-                        self.comparison_status = status
-                        self.merge_base_override = merge_base
-                        self.github.repo.reset_mock()
-                        with self.assertRaisesRegex(ValueError, "ancestor of master"):
-                            release.prepare(self.github)
-                        self.assertTrue(all(request.args[1:] == () for request in self.github.repo.call_args_list))
+        for status, merge_base in [("behind", None), ("diverged", None), ("unknown", None), ("ahead", "e" * 40)]:
+            for existing_draft in [False, True]:
+                with self.subTest(existing_draft=existing_draft, status=status):
+                    self.releases[:] = [self.draft] if existing_draft else []
+                    self.comparison_status = status
+                    self.merge_base_override = merge_base
+                    self.github.repo.reset_mock()
+                    with self.assertRaisesRegex(ValueError, "ancestor of master"):
+                        release.prepare(self.github)
+                    self.assertTrue(all(request.args[1:] == () for request in self.github.repo.call_args_list))
 
     @patch("scripts.ci.release.subprocess.run")
     def test_master_ancestry_is_rechecked_before_upload_and_publication(self, run: Mock) -> None:
@@ -279,15 +247,13 @@ class ReleaseTest(unittest.TestCase):
 
     @patch("scripts.ci.release.subprocess.run")
     def test_unsafe_preparation_never_creates_or_updates_tags_or_releases(self, run: Mock) -> None:
-        cases: list[tuple[dict[str, bool | str], bool, dict[str, str]]] = [
-            ({"draft": False}, False, {}),
-            ({"immutable": True}, False, {}),
-            ({"target_commitish": "other"}, True, {}),
-            ({}, True, {"EVENT_NAME": "push"}),
-            ({}, True, {"GITHUB_SHA": "invalid"}),
+        cases: list[tuple[dict[str, bool], bool]] = [
+            ({"draft": False}, False),
+            ({"immutable": True}, False),
+            ({}, True),
         ]
-        for changes, missing_tag, environment in cases:
-            with self.subTest(changes=changes, environment=environment), patch.dict(os.environ, environment):
+        for changes, missing_tag in cases:
+            with self.subTest(changes=changes, missing_tag=missing_tag):
                 self.releases[:] = [{**self.draft, **changes}]
                 self.obj = None if missing_tag else {"type": "commit", "sha": self.sha}
                 self.github.repo.reset_mock()
@@ -296,23 +262,11 @@ class ReleaseTest(unittest.TestCase):
                 self.assertTrue(all(request.args[1:] == () for request in self.github.repo.call_args_list))
 
     @patch("scripts.ci.release.subprocess.run")
-    def test_duplicate_drafts_are_rejected_and_tag_creation_conflicts_are_not_overwritten(self, run: Mock) -> None:
+    def test_duplicate_drafts_are_rejected_before_any_mutations(self, run: Mock) -> None:
         self.releases.append({**self.draft, "id": 456})
         with self.assertRaisesRegex(ValueError, "Multiple releases"):
             release.prepare(self.github)
-        self.releases.pop()
-        self.obj = None
-        original = self.github.repo.side_effect
-
-        def conflict(endpoint: str, method: str = "GET", data: dict[str, Any] | None = None) -> Any:
-            if endpoint == "git/refs":
-                raise RuntimeError("Reference already exists")
-            return original(endpoint, method, data)
-
-        self.github.repo.side_effect = conflict
-        with self.assertRaisesRegex(RuntimeError, "already exists"):
-            release.prepare(self.github)
-        self.assertFalse(any("PATCH" in request.args for request in self.github.repo.call_args_list))
+        self.github.repo.assert_not_called()
 
     @patch("scripts.ci.release.subprocess.run")
     def test_annotated_tags_are_peeled_and_tag_names_are_url_encoded(self, run: Mock) -> None:
@@ -367,7 +321,7 @@ class ReleaseTest(unittest.TestCase):
                 self.assertFalse(any("PATCH" in request.args for request in api.call_args_list))
 
     def test_moved_tags_and_replaced_or_ambiguous_drafts_block_publication(self) -> None:
-        for refs in [None, {"type": "commit", "sha": self.workflow_sha}]:
+        for refs in [None, {"type": "commit", "sha": self.other_sha}]:
             self.obj = refs
             with self.assertRaisesRegex(ValueError, "prepared commit"):
                 release.publish(self.github, "v3.0.0", self.sha, 123, ["deck.zip"])

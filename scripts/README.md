@@ -4,9 +4,10 @@
 
 The added Dependabot, dependency-safety and release-control logic calls Python modules in [ci](ci), not PR-controlled scripts.
 Trusted preparation/reporting jobs use the base revision; nightly approval uses the scheduled workflow revision.
-Release preparation/verification/publication use the workflow's source SHA, and manual execution outside master
-is rejected before helper checkout. Manual runs create missing tags at the run's exact commit, never move
-existing tags, and reuse drafts by exact tag name. Release jobs build from the prepared commit and verify the
+Release preparation/verification/publication use the workflow's source SHA. Only version-tag pushes trigger
+releases; manual dispatch is not supported, and helpers reject non-tag events before making API calls.
+The pushed tag must already exist and resolve to an ancestor of master; helpers never create or move tags
+and reuse drafts by exact tag name. Release jobs build from the prepared commit and verify the
 draft identity and uploaded asset inventory before publication. Existing converter commands remain unchanged.
 Tests follow the repository's `unittest` conventions under [tests/scripts/ci](../tests/scripts/ci).
 They are included in the existing recursive discovery under `tests/scripts`, so the pipeline unit tests run
@@ -41,7 +42,7 @@ Dependabot monitors this directory, but scanner and workflow changes are not eli
 ## Building the Cornucopia Card Decks
 
 The release workflow uses the converter to build the printable release files.
-For the tag, dispatch, and publication steps, see the repository's
+For the tag-push and publication steps, see the repository's
 [Release process](../README.md#release-process). To produce files locally, use
 the [convert.py](convert.py) script:
 

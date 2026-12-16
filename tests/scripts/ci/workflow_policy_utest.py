@@ -8,6 +8,13 @@ from scripts.ci.workflow_policy import validate_use, validate_workflows
 
 
 class WorkflowPolicyTest(unittest.TestCase):
+    def test_release_can_only_be_triggered_by_version_tag_pushes(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        workflow = yaml.load(
+            (root / ".github/workflows/release.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader
+        )
+        self.assertEqual(workflow["on"], {"push": {"tags": ["v*"]}})
+
     def test_external_actions_must_be_approved_and_fully_pinned(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -56,6 +56,13 @@ Eligibility is recorded on PR events. Existing PRs without an eligibility result
 
 Auto-merge still relies on branch protection for required checks; other optional workflows do not block it.
 
+The shared PR workflow runs converter tests, the Copi build/tests and Copi smoke
+tests on every pull request, without branch or path filters. Smoke tests also
+retain their manual, scheduled and path-filtered `master` push triggers.
+Configure these checks as required in the GitHub Ruleset to block merging,
+including Dependabot auto-merge, until they succeed; this requirement is not
+hard-coded in the Python workflow policy.
+
 ### Dependency safety
 
 The Dependency safety workflow runs for pull requests to `master`, without changing existing CI path filters.
@@ -280,7 +287,7 @@ lowercase `v` followed by a full SemVer 2.0 version, such as `v1.2.3`,
 `v1.2.3-rc.1` or `v1.2.3+build.5`. Major, minor and patch numbers and purely
 numeric pre-release identifiers cannot have leading zeros. Invalid versions
 (including `v1.2`, `v01.2.3` and `1.2.3v`) are rejected before the workflow creates
-a tag or release. Tags must also satisfy Git's ref-name rules.
+or updates a release. Tags must also satisfy Git's ref-name rules.
 
 The workflow builds the release resources, creates or updates the GitHub release
 as a draft, uploads the generated files and SBOMs, then publishes after the build
@@ -291,24 +298,24 @@ For example:
 git push origin v1.2.3
 ```
 
-To create a tag and release directly from GitHub, open
-**Actions → tagged-release → Run workflow**, select the `master` branch, and
-enter a new tag such as `v1.2.3` in `tag_name`. The workflow creates the tag at the
-exact `master` commit captured when that run was dispatched. It never moves or
-overwrites an existing tag. You can also enter an existing tag to build from
-its existing commit without pushing it again.
+Only tag pushes trigger the release workflow; manual dispatch is not supported.
+Create and push a tag using the Makefile targets above or Git, with credentials
+authorized by the repository's tag-creation rules. The workflow never creates,
+moves or recreates tags, and fails if the pushed tag no longer exists. To retry
+a failed release, rerun the failed Actions jobs rather than deleting or moving
+the tag.
 
-For both tag pushes and manual runs, the resolved tag commit must be an ancestor
-of the current `master` branch (including the branch tip itself). Commits ahead
-of `master` or on unmerged branches are rejected before creating a tag or draft.
+The resolved tag commit must be an ancestor of the current `master` branch
+(including the branch tip itself). Commits ahead of `master` or on unmerged
+branches are rejected before creating a draft.
 The workflow rechecks ancestry before uploads and publication; an unavailable
 ancestry check also blocks the release.
 
 An existing draft is found by its exact tag name and reused without replacing
-its release notes or pre-release setting. If a draft's tag does not exist yet,
-its target must be `master` or the captured workflow commit; a different draft
-target is rejected. If no release exists for the tag, the workflow creates a
-draft. Saving a draft alone does not trigger GitHub Actions.
+its release notes or pre-release setting. You can prepare a draft first, then
+push its exact tag to start the workflow. If no release exists for the pushed
+tag, the workflow creates a draft. Saving a draft alone does not trigger GitHub
+Actions.
 
 PDF decks, archives and SBOMs use the same resolved commit. The workflow checks
 the draft's identity and tag before uploads, verifies that every required asset
