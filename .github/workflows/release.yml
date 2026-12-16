@@ -5,6 +5,12 @@
       push:
         tags:
           - "v*"
+      workflow_dispatch:
+        inputs:
+          tag_name:
+            description: Existing v-prefixed tag to build and release
+            required: true
+            type: string
     permissions:
       contents: read
     jobs:
@@ -23,10 +29,36 @@
         permissions:
           contents: write
         runs-on: "ubuntu-latest"
+        outputs:
+          tag_name: ${{ steps.release_tag.outputs.tag_name }}
         steps:
+          - name: Observe runner network activity
+            uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+            with:
+              egress-policy: audit
+          - name: Reject manual release execution outside master
+            if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/master'
+            run: exit 1
+          - name: Checkout trusted release helpers
+            uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+            with:
+              ref: ${{ github.workflow_sha }}
+              path: .release-tools
+              sparse-checkout: scripts/ci
+              persist-credentials: false
+          - name: Validate release tag
+            id: release_tag
+            working-directory: .release-tools
+            env:
+              EVENT_NAME: ${{ github.event_name }}
+              EVENT_REF: ${{ github.ref }}
+              INPUT_TAG: ${{ inputs.tag_name }}
+              PUSH_TAG: ${{ github.ref_name }}
+            run: python -m scripts.ci.release validate-tag
           - name: Checkout repository
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:
+              ref: refs/tags/${{ steps.release_tag.outputs.tag_name }}
               lfs: true
           # Set the pip environment up
           - name: Get Python
@@ -42,9 +74,9 @@
               pipenv install --ignore-pipfile --dev
           # Run the tests
           - name: Run unit tests
-            run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_utest.py"
+            run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_utest.py"
           - name: Run integration
-            run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_itest.py"
+            run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_itest.py"
           - name: Download PDF card decks
             uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
             with:
@@ -149,8 +181,9 @@
           - name: Create release
             uses: softprops/action-gh-release@a06a81a03ee405af7f2048a818ed3f03bbf83c7b # v2.5.0
             with:
-              draft: false
+              draft: true
               prerelease: false
+              tag_name: ${{ steps.release_tag.outputs.tag_name }}
               files: |
                 CHANGELOG.md
                 LICENSE.md
@@ -211,4 +244,26 @@
         permissions:
           contents: write
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ needs.tagged-release.outputs.tag_name }}
+      publish-release:
+        needs: [hardening, tagged-release, sbom]
+        name: Publish Release
+        runs-on: ubuntu-latest
+        permissions:
+          contents: write
+        steps:
+          - name: Observe runner network activity
+            uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+            with:
+              egress-policy: audit
+          - name: Checkout trusted release helpers
+            uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+            with:
+              ref: ${{ github.workflow_sha }}
+              sparse-checkout: scripts/ci
+              persist-credentials: false
+          - name: Publish release after all assets are uploaded
+            env:
+              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              TAG_NAME: ${{ needs.tagged-release.outputs.tag_name }}
+            run: python -m scripts.ci.release publish

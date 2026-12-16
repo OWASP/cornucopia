@@ -13,6 +13,10 @@ jobs:
     needs: hardening
     runs-on: ubuntu-latest
     steps:
+      - name: Observe runner network activity
+        uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: audit
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -32,12 +36,12 @@ jobs:
           pipenv install --ignore-pipfile --dev
       # Run the tests
       - name: Run unit tests
-        run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_utest.py"
+        run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_utest.py"
       - name: Run integration
-        run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_itest.py"
+        run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_itest.py"
       # Test coverage reports
       - name: Check test coverage - run tests
-        run: pipenv run coverage run -m unittest discover -s "tests/scripts" -p "*_*test.py"
+        run: pipenv run coverage run -m unittest discover -s "tests/scripts" -t . -p "*_*test.py"
       - name: Check test coverage - generate xml
         run: pipenv run coverage xml
       - name: Check test coverage - Report
@@ -46,6 +50,10 @@ jobs:
         run: pipenv run coverage report --fail-under 95 scripts/enrich_mobileapp_mappings/*.py
       - name: Check PDF generation test coverage - Report
         run: pipenv run coverage report --fail-under 95 scripts/pdf_generation/*.py
+      - name: Check pipeline helper coverage - Report
+        run: pipenv run coverage report --fail-under 95 scripts/ci/*.py
+      - name: Check approved Actions, SHA pins and per-job runner hardening
+        run: pipenv run python -m scripts.ci.workflow_policy
       # Check formatting of files
       - name: Check formatting of files with Black
         run: pipenv run black --line-length=120 --check .
@@ -53,3 +61,5 @@ jobs:
         run: pipenv run flake8 --max-line-length=120 --max-complexity=11 --ignore=E203,W503
       - name: Check formatting of files for correct spelling and namespace names
         run: pipenv run mypy --namespace-packages --strict ./scripts/
+      - name: Check pipeline test types
+        run: pipenv run mypy --strict tests/scripts/ci/

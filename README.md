@@ -48,6 +48,83 @@ It is language, platform, and technology agnostic. Visit: https://cornucopia.owa
 
 ## Contributing to Development
 
+### Dependabot automation
+
+Allow GitHub Actions to create and approve pull requests in repository settings. The nightly Dependabot workflow runs at 02:00 UTC and approves eligible patches only when the PR is at least 24 hours old, has no merge conflicts, and has a successful matching build. Added/updated npm and PyPI versions must also have been published at least 24 hours earlier. The exact npm version's publication time and the latest upload time among a PyPI version's distribution files are checked directly with the default registries. Missing/invalid dates and registry failures prevent approval. This package-age policy applies to automatic approval, not manual merges, and does not cover Hex releases. PRs that are not ready are checked again the next night.
+
+Eligibility is recorded on PR events. Existing PRs without an eligibility result need a new PR event, such as a rebase or edit; a failed eligibility run must be rerun or retriggered.
+
+Auto-merge still relies on branch protection for required checks; other optional workflows do not block it.
+
+### Dependency safety
+
+The Dependency safety workflow runs for pull requests to `master`, without changing existing CI path filters.
+GuardDog scans added/updated npm and PyPI package versions supplied by GitHub's dependency review API,
+including development and transitive dependencies when reported by that API. Enable the repository dependency graph.
+Changed dependency files with no usable added-version coverage require manual review, even when other files have
+scan coverage. Recognized manifest/lockfile pairs may share coverage within their project; this is not proof of
+complete dependency-graph coverage. New/changed Git, local, alias, patched and custom-registry declarations are
+reviewed separately rather than silently scanned as public-registry packages. Unsupported formats, registry
+configuration changes and executable Mix manifest changes also require manual review.
+Hex 2.8.0 audits the complete Copi lockfile when its Mix dependency files change, checking known advisories and retired
+packages. PR project code and dependency install scripts are not executed; only a validated literal Hex lockfile is used.
+New/changed non-default Hex sources are compared with the base lockfile and require separate review; an unchanged
+Git entry is not treated as a newly introduced source. Neither scanner guarantees that a package is safe, and Hex
+audit is not a detector for previously unknown malware. Unknown malware, unreported dependencies, compromised
+publishers and distribution artifacts not examined by the scanner remain explicit residual risks.
+
+Findings and scanner/API failures block nightly Dependabot approval. To also block manual merges and previously
+enabled auto-merge, require the **Dependency safety** commit status (source: GitHub Actions) in branch protection
+or a ruleset. Enable Actions PR write permissions for the comments. Existing PRs need a new PR event to start scanning;
+after the target branch changes, update the PR branch or edit/reopen the PR to obtain a scan for the current base.
+
+Dependency-scan comments report suspicious results even after an initially clean PR, and report resolutions,
+including removal of all previously scanned dependencies. Only consecutive identical semantic results are
+suppressed, including across revisions; a recurrence after a resolution is reported again. Only bot-authored
+scanner markers participate in deduplication. Separate source/coverage-review reasons are included in comments.
+Scan errors fail the check rather than being reported as clean. GuardDog findings are suspicious indicators, not proof
+of malicious intent; Hex findings identify vulnerable or retired packages.
+GuardDog can emit feed/cache diagnostics on stderr while exiting successfully with an empty JSON `errors` object;
+these diagnostics conservatively require manual review and are logged separately from its JSON report.
+Manual-review findings keep this check failed: a label, ordinary approval or comment does not automatically clear
+them. Maintainers must resolve the source/coverage issue or use a separately authorized, audited repository-policy
+exception after review; no automatic bypass is provided.
+
+Dependency scan inputs, UTC timestamps, revision identifiers, scanner versions, results and gate decisions are
+preserved as per-run audit artifacts for 90 days. Nightly approval evaluations also retain their decision logs.
+Actions artifacts are immutable within a run but privileged users can delete them. To address Companion
+[DVO2](https://cornucopia.owasp.org/edition/companion/DVO2/1.0/en), export Actions and repository audit events
+to an independently administered append-only store, set an approved retention policy and monitor missing/failed runs.
+That external destination and repository settings must be configured by maintainers; PR comments are not the audit log.
+
+For Companion [DVOK](https://cornucopia.owasp.org/edition/companion/DVOK/1.0/en), scan jobs do not install project
+dependencies or run PR code, actions are pinned to commit SHAs, and scanner releases are pinned. Keep package
+lockfiles and their integrity checks, review registry/source changes and install scripts, enforce maintainer MFA,
+and protect workflow changes and release credentials. GuardDog and its complete Python dependency closure are
+hash-locked; installation requires hashes and wheels from PyPI, avoiding source-build hooks. Keep existing project
+lockfile integrity/frozen-install checks. A 24-hour package-release-age check reduces immediate approval risk but
+does not establish trust in package contents. Compromised developer credentials remain a risk. Scanning does not gate the start of other CI
+workflows, which must independently isolate untrusted builds from secrets.
+
+Companion [DVO9](https://cornucopia.owasp.org/edition/companion/DVO9/1.0/en) also requires protecting workflow/helper
+changes. CODEOWNERS explicitly covers workflows, pipeline helpers, scanner locks and their tests. Maintainers must
+enable required Code Owner reviews, dismissal of stale approvals and appropriate bypass restrictions in repository
+rules; ownership declarations alone do not enforce review. CI rejects Actions outside its reviewed exact-name
+allowlist, non-SHA references and missing per-job hardening. Also configure GitHub's allowed-Actions restrictions
+and require full SHA pinning in repository/organization settings; these settings are not applied by this change.
+
+Every executing Linux job now starts a pinned runner-hardening action. Newly covered jobs use `egress-policy: audit`
+to observe destinations; existing blocking policies are retained. A separate hardening job never protects another
+job's runner. Review observed destinations across builds, scans, releases and deployments before enforcing
+job-specific egress allowlists. Audit mode does not block exfiltration, so egress enforcement remains pending.
+
+Companion [DVO8](https://cornucopia.owasp.org/edition/companion/DVO8/1.0/en) remains an open release
+and deployment concern: verify artifact provenance/digests against the expected producer and source revision at the
+consumer before publishing/deploying. Package scans, draft release sequencing and SBOMs are not that verification.
+For [DVO7](https://cornucopia.owasp.org/edition/companion/DVO7/1.0/en), independently protect production deployment
+with environment approvals, restricted source branches/tags and credentials, and equivalent controls on manual,
+rollback and emergency paths. Dependabot bot approval is not independent human production authorization.
+
 ### Large binary files
 
 This repository stores deck templates and artwork in Git LFS. Install Git LFS before cloning so Git replaces LFS pointers with the actual files during checkout.
@@ -175,16 +252,14 @@ This repository follows [semver](https://semver.org/) approach. Release a new
 version means to tag commit in `master` branch. Please do not use same tag
 twice.
 
-To avoid common mistakes there is a script which will guide you through process
-and push correct tag from your machine.
+Use one of the Make targets below to create the next version tag locally. The
+target does not push the tag; push it to start the automated release:
 
 To release a new patch:
 
 ```bash
 make release
-```
-
-```bash
+# or
 make release-patch
 ```
 
@@ -199,6 +274,20 @@ To release a new major version:
 ```bash
 make release-major
 ```
+
+Pushing a `v*` tag starts the `tagged-release` workflow. It builds the release
+resources, creates or updates the GitHub release as a draft, uploads the
+generated files and SBOMs, then publishes after the build and uploads succeed.
+For example:
+
+```bash
+git push origin v1.2.3
+```
+
+To run the same process for an existing tag without pushing it again, open
+**Actions → tagged-release → Run workflow**, select the `master` branch, and
+enter the existing `v*` tag in `tag_name`. The tag must already exist in the
+repository. If the build or release uploads fail, the release remains a draft.
 
 ## Credits
 Cornucopia was originally conceived and created by Colin Watson 

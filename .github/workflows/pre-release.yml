@@ -23,6 +23,10 @@
           contents: write
         runs-on: ubuntu-latest
         steps:
+          - name: Observe runner network activity
+            uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+            with:
+              egress-policy: audit
           - name: Checkout repository
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:
@@ -41,12 +45,12 @@
               pipenv install --ignore-pipfile --dev
           # Run the tests
           - name: Run unit tests
-            run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_utest.py"
+            run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_utest.py"
           - name: Run integration
-            run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_itest.py"
+            run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_itest.py"
           # Test coverage reports
           - name: Check test coverage - run tests
-            run: pipenv run coverage run -m unittest discover -s "tests/scripts" -p "*_*test.py"
+            run: pipenv run coverage run -m unittest discover -s "tests/scripts" -t . -p "*_*test.py"
           - name: Check test coverage - generate xml
             run: |
               mkdir -p converter/coverage
