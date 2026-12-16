@@ -121,7 +121,7 @@ def _write_subitem_content(
 ) -> None:
     """Write a single subitem's content to the file."""
     file_handle.write("## " + subitem["Shortcode"] + "\n\n")
-    file_handle.write(subitem["Description"].encode("ascii", "ignore").decode("utf8", "ignore") + "\n\n")
+    file_handle.write(subitem["Description"] + "\n\n")
 
     level = int(subitem["L"])
     level_text = _get_level_requirement_text(level)
