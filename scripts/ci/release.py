@@ -1,12 +1,15 @@
 import argparse
+import json
 import os
+import re
 import subprocess
+from typing import Any
 from urllib.parse import quote
 
 from scripts.ci.github import GitHub, output
 
 
-def validate_tag() -> None:
+def validate_tag() -> str:
     event = os.environ["EVENT_NAME"]
     if event == "workflow_dispatch":
         if os.environ["EVENT_REF"] != "refs/heads/master":
@@ -23,22 +26,115 @@ def validate_tag() -> None:
     except subprocess.CalledProcessError:
         raise ValueError("Release tag must be a valid v-prefixed Git tag") from None
     output("tag_name", tag)
+    return tag
 
 
-def publish(github: GitHub, tag: str) -> None:
-    release = github.repo(f"releases/tags/{quote(tag, safe='')}")
-    if release["tag_name"] != tag or type(release["id"]) is not int or release["id"] < 1:
-        raise ValueError("Release identity does not match the requested tag")
-    github.repo(f"releases/{release['id']}", "PATCH", {"draft": False})
+def tag_commit(github: GitHub, tag: str) -> str | None:
+    refs = github.repo(f"git/matching-refs/tags/{quote(tag, safe='')}")
+    if not isinstance(refs, list):
+        raise ValueError("Invalid Git tag response")
+    matches = [ref for ref in refs if ref["ref"] == f"refs/tags/{tag}"]
+    if len(matches) > 1:
+        raise ValueError("Ambiguous Git tag")
+    if not matches:
+        return None
+    obj = matches[0]["object"]
+    for _ in range(10):
+        sha = obj["sha"]
+        if not isinstance(sha, str) or not re.fullmatch(r"[a-f0-9]{40}", sha):
+            raise ValueError("Invalid Git object SHA")
+        if obj["type"] == "commit":
+            return sha
+        if obj["type"] != "tag":
+            raise ValueError("Release tag must resolve to a commit")
+        obj = github.repo(f"git/tags/{sha}")["object"]
+    raise ValueError("Annotated tag nesting exceeds the safety limit")
+
+
+def draft_id(release: dict[str, Any], tag: str) -> int:
+    identifier = release["id"]
+    if (
+        release["tag_name"] != tag
+        or type(identifier) is not int
+        or identifier < 1
+        or release["draft"] is not True
+        or release.get("immutable", False)
+    ):
+        raise ValueError("Expected the matching unpublished, mutable draft release")
+    return identifier
+
+
+def verify(github: GitHub, tag: str, sha: str, release_id: int) -> None:
+    if tag_commit(github, tag) != sha:
+        raise ValueError("Release tag no longer identifies the prepared commit")
+    release = github.repo(f"releases/{release_id}")
+    if draft_id(release, tag) != release_id:
+        raise ValueError("Release identity changed")
+    matches = [item for item in github.pages("releases") if item["tag_name"] == tag]
+    if len(matches) != 1 or draft_id(matches[0], tag) != release_id:
+        raise ValueError("Release tag does not identify a unique matching draft")
+
+
+def prepare(github: GitHub) -> None:
+    tag = validate_tag()
+    matches = [item for item in github.pages("releases") if item["tag_name"] == tag]
+    if len(matches) > 1:
+        raise ValueError("Multiple releases use the requested tag")
+    release = matches[0] if matches else None
+    if release is not None:
+        draft_id(release, tag)
+    sha = tag_commit(github, tag)
+    if sha is None:
+        if os.environ["EVENT_NAME"] != "workflow_dispatch":
+            raise ValueError("Pushed release tag no longer exists")
+        sha = os.environ["GITHUB_SHA"]
+        if not re.fullmatch(r"[a-f0-9]{40}", sha):
+            raise ValueError("Invalid workflow commit SHA")
+        if release is not None and release["target_commitish"] not in {"master", sha}:
+            raise ValueError("Draft target differs from the manual workflow commit")
+        # ASVS V15.4: creating a ref fails atomically if another run already created it; never update an existing tag.
+        github.repo("git/refs", "POST", {"ref": f"refs/tags/{tag}", "sha": sha})
+    if release is None:
+        release = github.repo(
+            "releases", "POST", {"tag_name": tag, "target_commitish": sha, "name": tag, "draft": True}
+        )
+    identifier = draft_id(release, tag)
+    verify(github, tag, sha, identifier)
+    output("commit_sha", sha)
+    output("release_id", str(identifier))
+
+
+def publish(github: GitHub, tag: str, sha: str, release_id: int, expected_assets: list[str]) -> None:
+    if not expected_assets:
+        raise ValueError("Expected release assets must not be empty")
+    verify(github, tag, sha, release_id)
+    assets = github.pages(f"releases/{release_id}/assets")
+    uploaded = {asset["name"] for asset in assets if asset["state"] == "uploaded" and asset["size"] > 0}
+    if set(expected_assets) - uploaded:
+        raise ValueError("Required release assets are missing, empty or not fully uploaded")
+    github.repo(f"releases/{release_id}", "PATCH", {"draft": False})
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["validate-tag", "publish"])
-    if parser.parse_args().command == "validate-tag":
+    parser.add_argument("command", choices=["validate-tag", "prepare", "verify", "publish"])
+    command = parser.parse_args().command
+    if command == "validate-tag":
         validate_tag()
+    elif command == "prepare":
+        prepare(GitHub())
     else:
-        publish(GitHub(), os.environ["TAG_NAME"])
+        tag, sha, identifier = os.environ["TAG_NAME"], os.environ["COMMIT_SHA"], int(os.environ["RELEASE_ID"])
+        if os.environ.get("UPLOADED_RELEASE_ID", str(identifier)) != str(identifier):
+            raise ValueError("Assets were uploaded to a different release")
+        if command == "verify":
+            verify(GitHub(), tag, sha, identifier)
+        else:
+            assets = json.loads(os.environ["UPLOADED_ASSETS"])
+            if not isinstance(assets, list) or not assets:
+                raise ValueError("Missing uploaded release asset inventory")
+            names = [asset["name"] for asset in assets] + ["bom-card.json", "bom-website.json", "bom-engine.json"]
+            publish(GitHub(), tag, sha, identifier, names)
 
 
 if __name__ == "__main__":

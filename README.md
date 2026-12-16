@@ -284,10 +284,26 @@ For example:
 git push origin v1.2.3
 ```
 
-To run the same process for an existing tag without pushing it again, open
+To create a tag and release directly from GitHub, open
 **Actions → tagged-release → Run workflow**, select the `master` branch, and
-enter the existing `v*` tag in `tag_name`. The tag must already exist in the
-repository. If the build or release uploads fail, the release remains a draft.
+enter a new `v*` tag in `tag_name`. The workflow creates the tag at the exact
+`master` commit captured when that run was dispatched. It never moves or
+overwrites an existing tag. You can also enter an existing tag to build from
+its existing commit without pushing it again.
+
+An existing draft is found by its exact tag name and reused without replacing
+its release notes or pre-release setting. If a draft's tag does not exist yet,
+its target must be `master` or the captured workflow commit; a different draft
+target is rejected. If no release exists for the tag, the workflow creates a
+draft. Saving a draft alone does not trigger GitHub Actions.
+
+PDF decks, archives and SBOMs use the same resolved commit. The workflow checks
+the draft's identity and tag before uploads, verifies that every required asset
+is present and fully uploaded, then publishes that release by ID. Failures leave
+the release unpublished. Published releases are rejected before building or
+uploading: immutable releases must not receive replacement assets. Publishing
+locks the associated tag and assets under the repository's immutable-release
+policy. Tag rulesets should also restrict changes before publication.
 
 ## Credits
 Cornucopia was originally conceived and created by Colin Watson 

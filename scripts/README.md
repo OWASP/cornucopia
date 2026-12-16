@@ -4,8 +4,10 @@
 
 The added Dependabot, dependency-safety and release-control logic calls Python modules in [ci](ci), not PR-controlled scripts.
 Trusted preparation/reporting jobs use the base revision; nightly approval uses the scheduled workflow revision.
-Release validation/publication use the workflow's source SHA, and manual execution outside master is rejected
-before helper checkout. Existing build/converter commands remain unchanged.
+Release preparation/verification/publication use the workflow's source SHA, and manual execution outside master
+is rejected before helper checkout. Manual runs create missing tags at the run's exact commit, never move
+existing tags, and reuse drafts by exact tag name. Release jobs build from the prepared commit and verify the
+draft identity and uploaded asset inventory before publication. Existing converter commands remain unchanged.
 Tests follow the repository's `unittest` conventions under [tests/scripts/ci](../tests/scripts/ci).
 They are included in the existing recursive discovery under `tests/scripts`, so the pipeline unit tests run
 together with the other Python unit tests. Use `-t .` to qualify test modules under `tests.scripts` and avoid

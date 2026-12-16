@@ -1,0 +1,160 @@
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest.mock import Mock, patch
+from urllib.parse import urlparse
+from urllib.request import Request
+
+from scripts.ci import release
+
+
+@unittest.skipUnless(shutil.which("git"), "Git is required for release integration tests")
+class ReleaseIntegrationTest(unittest.TestCase):
+    def git(self, *args: str) -> str:
+        return subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.root),
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                f"core.hooksPath={self.root / 'disabled-hooks'}",
+                *args,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        ).stdout.strip()
+
+    def respond(self, request: Request, timeout: int) -> io.BytesIO:
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
+        self.assertEqual(timeout, 30)
+        endpoint = urlparse(request.full_url).path.removeprefix("/repos/owasp/example/")
+        method = request.get_method()
+        body = request.data
+        data: dict[str, Any] = {}
+        if body is not None:
+            assert isinstance(body, bytes)
+            data = json.loads(body)
+        result: Any
+        if endpoint == "git/matching-refs/tags/v3.0":
+            ref = subprocess.run(
+                ["git", "-C", str(self.root), "show-ref", "--verify", "--hash", "refs/tags/v3.0"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            result = (
+                []
+                if ref.returncode
+                else [{"ref": "refs/tags/v3.0", "object": {"type": "commit", "sha": ref.stdout.strip()}}]
+            )
+        elif endpoint == "git/refs" and method == "POST":
+            self.git("update-ref", data["ref"], data["sha"], "0" * 40)
+            self.mutations.append((method, endpoint))
+            result = {"ref": data["ref"], "object": {"type": "commit", "sha": data["sha"]}}
+        elif endpoint == "releases" and method == "POST":
+            result = {**data, "id": 123, "immutable": False}
+            self.releases.append(result)
+            self.mutations.append((method, endpoint))
+        elif endpoint == "releases":
+            result = self.releases
+        elif endpoint == "releases/123/assets":
+            result = self.assets
+        elif endpoint == "releases/123":
+            result = self.releases[0]
+            if method == "PATCH":
+                self.assertEqual(data, {"draft": False})
+                self.assertEqual(len(self.assets), 4)
+                result.update({"draft": False, "immutable": True})
+                self.mutations.append((method, endpoint))
+        else:
+            raise AssertionError(f"Unexpected API request: {method} {endpoint}")
+        return io.BytesIO(json.dumps(result).encode())
+
+    def test_manual_release_creates_a_real_tag_reuses_or_creates_a_draft_and_publishes_last(self) -> None:
+        for existing_draft in [False, True]:
+            with self.subTest(existing_draft=existing_draft), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self.root = root
+                self.git("init")
+                self.git(
+                    "-c",
+                    "user.name=Release Tests",
+                    "-c",
+                    "user.email=release-tests@example.test",
+                    "commit",
+                    "--allow-empty",
+                    "-m",
+                    "Release fixture",
+                )
+                sha = self.git("rev-parse", "HEAD")
+                event = root / "event.json"
+                event.write_text("{}", encoding="utf-8")
+                outputs = root / "outputs"
+                draft = {
+                    "id": 123,
+                    "tag_name": "v3.0",
+                    "target_commitish": "master",
+                    "draft": True,
+                    "immutable": False,
+                    "body": "Existing maintainer notes",
+                    "prerelease": True,
+                }
+                self.releases: list[dict[str, Any]] = [draft] if existing_draft else []
+                self.assets: list[dict[str, Any]] = []
+                self.mutations: list[tuple[str, str]] = []
+
+                environment = {
+                    "GITHUB_REPOSITORY": "owasp/example",
+                    "GITHUB_SERVER_URL": "https://github.com",
+                    "GITHUB_API_URL": "https://api.github.com",
+                    "GITHUB_RUN_ID": "1",
+                    "GITHUB_EVENT_PATH": str(event),
+                    "GITHUB_OUTPUT": str(outputs),
+                    "GH_TOKEN": "test-token",
+                    "EVENT_NAME": "workflow_dispatch",
+                    "EVENT_REF": "refs/heads/master",
+                    "GITHUB_SHA": sha,
+                    "INPUT_TAG": "v3.0",
+                }
+                opener = Mock()
+                opener.open.side_effect = self.respond
+                with patch.dict(os.environ, environment), patch("scripts.ci.github.build_opener", return_value=opener):
+                    with patch("sys.argv", ["release", "prepare"]):
+                        release.main()
+                    prepared = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
+                    self.assertEqual(prepared, {"tag_name": "v3.0", "commit_sha": sha, "release_id": "123"})
+                    self.assertEqual(self.git("rev-parse", "refs/tags/v3.0"), sha)
+                    self.assertEqual(self.releases[0]["draft"], True)
+                    if existing_draft:
+                        self.assertEqual(self.releases[0], draft)
+                    os.environ.update(
+                        {
+                            "TAG_NAME": prepared["tag_name"],
+                            "COMMIT_SHA": prepared["commit_sha"],
+                            "RELEASE_ID": prepared["release_id"],
+                            "UPLOADED_RELEASE_ID": "123",
+                            "UPLOADED_ASSETS": '[{"name":"deck.zip"}]',
+                        }
+                    )
+                    with patch("sys.argv", ["release", "verify"]):
+                        release.main()
+                    for name in ["deck.zip", "bom-card.json", "bom-website.json", "bom-engine.json"]:
+                        self.assets.append({"name": name, "state": "uploaded", "size": 20})
+                    with patch("sys.argv", ["release", "publish"]):
+                        release.main()
+                    self.assertFalse(self.releases[0]["draft"])
+                    self.assertTrue(self.releases[0]["immutable"])
+                    self.assertEqual(self.mutations[-1], ("PATCH", "releases/123"))
+                    self.assertEqual(self.mutations.count(("POST", "git/refs")), 1)
+                    with patch("sys.argv", ["release", "prepare"]), self.assertRaises(ValueError):
+                        release.main()
