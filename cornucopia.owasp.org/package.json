@@ -31,7 +31,7 @@
 		"eslint": "^10.14.0",
 		"eslint-plugin-svelte": "^3.24.1",
 		"globals": "^17.14.0",
-		"serve": "^14.2.7",
+		"serve": "^14.2.8",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
 		"svelte-eslint-parser": "^1.10.1",
@@ -43,7 +43,7 @@
 		"vite": "^7.3.7",
 		"vitest": "^4.1.8",
 		"wait-on": "^9.5.1",
-		"wrangler": "4.158.0"
+		"wrangler": "4.173.1"
 	},
 	"type": "module",
 	"dependencies": {
