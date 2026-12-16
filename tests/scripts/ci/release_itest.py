@@ -45,9 +45,9 @@ class ReleaseIntegrationTest(unittest.TestCase):
             assert isinstance(body, bytes)
             data = json.loads(body)
         result: Any
-        if endpoint == "git/matching-refs/tags/v3.0":
+        if endpoint == "git/matching-refs/tags/v3.0.0":
             ref = subprocess.run(
-                ["git", "-C", str(self.root), "show-ref", "--verify", "--hash", "refs/tags/v3.0"],
+                ["git", "-C", str(self.root), "show-ref", "--verify", "--hash", "refs/tags/v3.0.0"],
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -55,7 +55,7 @@ class ReleaseIntegrationTest(unittest.TestCase):
             result = (
                 []
                 if ref.returncode
-                else [{"ref": "refs/tags/v3.0", "object": {"type": "commit", "sha": ref.stdout.strip()}}]
+                else [{"ref": "refs/tags/v3.0.0", "object": {"type": "commit", "sha": ref.stdout.strip()}}]
             )
         elif endpoint == "git/refs" and method == "POST":
             self.git("update-ref", data["ref"], data["sha"], "0" * 40)
@@ -102,7 +102,7 @@ class ReleaseIntegrationTest(unittest.TestCase):
                 outputs = root / "outputs"
                 draft = {
                     "id": 123,
-                    "tag_name": "v3.0",
+                    "tag_name": "v3.0.0",
                     "target_commitish": "master",
                     "draft": True,
                     "immutable": False,
@@ -124,16 +124,22 @@ class ReleaseIntegrationTest(unittest.TestCase):
                     "EVENT_NAME": "workflow_dispatch",
                     "EVENT_REF": "refs/heads/master",
                     "GITHUB_SHA": sha,
-                    "INPUT_TAG": "v3.0",
+                    "INPUT_TAG": "v3.0.0",
                 }
                 opener = Mock()
                 opener.open.side_effect = self.respond
                 with patch.dict(os.environ, environment), patch("scripts.ci.github.build_opener", return_value=opener):
+                    with patch.dict(os.environ, {"INPUT_TAG": "v1.2"}), patch(
+                        "sys.argv", ["release", "prepare"]
+                    ), self.assertRaisesRegex(ValueError, "SemVer 2.0"):
+                        release.main()
+                    opener.open.assert_not_called()
+                    self.assertFalse(outputs.exists())
                     with patch("sys.argv", ["release", "prepare"]):
                         release.main()
                     prepared = dict(line.split("=", 1) for line in outputs.read_text(encoding="utf-8").splitlines())
-                    self.assertEqual(prepared, {"tag_name": "v3.0", "commit_sha": sha, "release_id": "123"})
-                    self.assertEqual(self.git("rev-parse", "refs/tags/v3.0"), sha)
+                    self.assertEqual(prepared, {"tag_name": "v3.0.0", "commit_sha": sha, "release_id": "123"})
+                    self.assertEqual(self.git("rev-parse", "refs/tags/v3.0.0"), sha)
                     self.assertEqual(self.releases[0]["draft"], True)
                     if existing_draft:
                         self.assertEqual(self.releases[0], draft)

@@ -275,9 +275,16 @@ To release a new major version:
 make release-major
 ```
 
-Pushing a `v*` tag starts the `tagged-release` workflow. It builds the release
-resources, creates or updates the GitHub release as a draft, uploads the
-generated files and SBOMs, then publishes after the build and uploads succeed.
+Pushing a `v*` tag starts the `tagged-release` workflow. Release tags must be a
+lowercase `v` followed by a full SemVer 2.0 version, such as `v1.2.3`,
+`v1.2.3-rc.1` or `v1.2.3+build.5`. Major, minor and patch numbers and purely
+numeric pre-release identifiers cannot have leading zeros. Invalid versions
+(including `v1.2`, `v01.2.3` and `1.2.3v`) are rejected before the workflow creates
+a tag or release. Tags must also satisfy Git's ref-name rules.
+
+The workflow builds the release resources, creates or updates the GitHub release
+as a draft, uploads the generated files and SBOMs, then publishes after the build
+and uploads succeed.
 For example:
 
 ```bash
@@ -286,8 +293,8 @@ git push origin v1.2.3
 
 To create a tag and release directly from GitHub, open
 **Actions → tagged-release → Run workflow**, select the `master` branch, and
-enter a new `v*` tag in `tag_name`. The workflow creates the tag at the exact
-`master` commit captured when that run was dispatched. It never moves or
+enter a new tag such as `v1.2.3` in `tag_name`. The workflow creates the tag at the
+exact `master` commit captured when that run was dispatched. It never moves or
 overwrites an existing tag. You can also enter an existing tag to build from
 its existing commit without pushing it again.
 

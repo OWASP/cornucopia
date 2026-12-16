@@ -8,6 +8,14 @@ from urllib.parse import quote
 
 from scripts.ci.github import GitHub, output
 
+_NUMERIC_IDENTIFIER = r"(?:0|[1-9][0-9]*)"
+_PRERELEASE_IDENTIFIER = rf"(?:{_NUMERIC_IDENTIFIER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+_SEMVER_TAG = re.compile(
+    rf"v{_NUMERIC_IDENTIFIER}\.{_NUMERIC_IDENTIFIER}\.{_NUMERIC_IDENTIFIER}"
+    rf"(?:-{_PRERELEASE_IDENTIFIER}(?:\.{_PRERELEASE_IDENTIFIER})*)?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+)
+
 
 def validate_tag() -> str:
     event = os.environ["EVENT_NAME"]
@@ -19,12 +27,12 @@ def validate_tag() -> str:
         tag = os.environ["PUSH_TAG"]
     else:
         raise ValueError("Unsupported release event")
-    if not tag.startswith("v"):
-        raise ValueError("Release tag must be a valid v-prefixed Git tag")
+    if not _SEMVER_TAG.fullmatch(tag):
+        raise ValueError("Release tag must be v-prefixed SemVer 2.0, for example v1.2.3 or v1.2.3-rc.1")
     try:
         subprocess.run(["git", "check-ref-format", f"refs/tags/{tag}"], check=True, capture_output=True)
     except subprocess.CalledProcessError:
-        raise ValueError("Release tag must be a valid v-prefixed Git tag") from None
+        raise ValueError("Release tag must also be a valid Git tag") from None
     output("tag_name", tag)
     return tag
 
