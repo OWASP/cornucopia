@@ -73,21 +73,33 @@ hard-coded in the Python workflow policy.
 ### Dependency safety
 
 The Dependency safety workflow runs for pull requests to `master`, without changing existing CI path filters.
-GuardDog scans added/updated npm and PyPI package versions supplied by GitHub's dependency review API,
-including development and transitive dependencies when reported by that API. Enable the repository dependency graph.
-Changed dependency files with no usable added-version coverage require manual review, even when other files have
+When dependency files change, the workflow inventories tracked lockfiles and scans the complete root `Pipfile.lock`
+and `requirements.txt`, both Copi npm lockfiles, and the website pnpm lockfile. It also checks the root and
+ClusterFuzzLite Pipfiles and the Copi and website package manifests, resolving their registry dependencies from
+their companion lockfiles. A manifest dependency without a usable lock produces a coverage warning. GuardDog 3.2.0 cannot directly
+verify these lockfile and Pipfile formats, so the workflow extracts exact registry versions and scans them
+individually in isolated temporary project directories. Results are grouped by top-level directory. Added/updated npm and PyPI versions
+supplied by GitHub's dependency review API are also scanned if absent from the inventoried inputs.
+Identical package versions within a directory are scanned once.
+Enable the repository dependency graph.
+Changed dependency files with no usable added-version coverage produce warnings, even when other files have
 scan coverage. Recognized manifest/lockfile pairs may share coverage within their project; this is not proof of
 complete dependency-graph coverage. New/changed Git, local, alias, patched and custom-registry declarations are
-reviewed separately rather than silently scanned as public-registry packages. Unsupported formats, registry
-configuration changes and executable Mix manifest changes also require manual review.
-Hex 2.8.0 audits the complete Copi lockfile when its Mix dependency files change, checking known advisories and retired
+reviewed separately rather than silently scanned as public-registry packages. Registry configuration changes,
+unsupported dependency additions and executable Mix manifest changes also require manual review.
+Hex 2.8.0 audits the complete Copi lockfile when dependency files change, checking known advisories and retired
 packages. PR project code and dependency install scripts are not executed; only a validated literal Hex lockfile is used.
 New/changed non-default Hex sources are compared with the base lockfile and require separate review; an unchanged
 Git entry is not treated as a newly introduced source. Neither scanner guarantees that a package is safe, and Hex
 audit is not a detector for previously unknown malware. Unknown malware, unreported dependencies, compromised
-publishers and distribution artifacts not examined by the scanner remain explicit residual risks.
+publishers and distribution artifacts not examined by the scanner remain explicit residual risks. Local and other
+non-registry sources are listed as excluded from GuardDog; changed exclusions require manual review. Scanning a
+registry package does not scan modifications made by local patches. Manifest source declarations are reviewed
+separately; the registry scan uses locked versions rather than resolving every possible manifest version.
+Full scans can take substantially longer and make more registry and WHOIS requests than changed-version scans.
 
-Findings and scanner/API failures block nightly Dependabot approval. To also block manual merges and previously
+Detected findings and source-review findings block nightly Dependabot approval. Scanner errors and incomplete
+scans do not block it, so a successful check can have reduced or no scan coverage. To also block manual merges and previously
 enabled auto-merge, require the **Dependency safety** commit status (source: GitHub Actions) in branch protection
 or a ruleset. Enable Actions PR write permissions for the comments. Existing PRs need a new PR event to start scanning;
 after the target branch changes, update the PR branch or edit/reopen the PR to obtain a scan for the current base.
@@ -95,17 +107,22 @@ after the target branch changes, update the PR branch or edit/reopen the PR to o
 Dependency-scan comments report suspicious results even after an initially clean PR, and report resolutions,
 including removal of all previously scanned dependencies. Only consecutive identical semantic results are
 suppressed, including across revisions; a recurrence after a resolution is reported again. Only bot-authored
-scanner markers participate in deduplication. Separate source/coverage-review reasons are included in comments.
-Scan errors fail the check rather than being reported as clean. GuardDog findings are suspicious indicators, not proof
+scanner markers participate in deduplication. Separate source-review findings and scan warnings are included in comments.
+Preparation or scanner errors, missing reports and incomplete coverage are warnings, not gate failures. Errors while
+reporting results or updating GitHub status may still prevent the gate from completing. The workflow retains findings
+from available partial reports and continues scanning other packages after individual failures. If a job ends before
+emitting its report, its findings may be lost. GuardDog findings are suspicious indicators, not proof
 of malicious intent; Hex findings identify vulnerable or retired packages.
 GuardDog can emit feed/cache diagnostics on stderr while exiting successfully with an empty JSON `errors` object;
-these diagnostics conservatively require manual review and are logged separately from its JSON report.
-The workflow seeds GuardDog's bundled feed data, restores a version-specific daily Actions cache and refreshes it
-before processing PR scan inputs. Only a diagnostic-free refresh is saved; all workflows able to write to the
+these diagnostics are warnings and are logged separately from its JSON report.
+The trusted `master` push and daily cache workflow seeds GuardDog's bundled feed data and saves only a
+diagnostic-free refresh in a version-specific Actions cache. PR scans restore that cache and refresh it locally
+before processing dependency inputs; they do not write shared caches. All workflows able to write to the
 default-branch cache scope must remain trusted. Recognized feed rate limits are retried twice with bounded delays.
-Other diagnostics, or a rate limit that persists after retrying, still require review.
-Manual-review findings keep this check failed: a label, ordinary approval or comment does not automatically clear
-them. Maintainers must resolve the source/coverage issue or use a separately authorized, audited repository-policy
+Other diagnostics, or a rate limit that persists after retrying, do not block the gate. If cache refresh fails,
+the scan continues with available feed data, which may be stale.
+Source-review findings keep this check failed: a label, ordinary approval or comment does not automatically clear
+them. Maintainers must resolve the source issue or use a separately authorized, audited repository-policy
 exception after review; no automatic bypass is provided.
 
 Dependency scan inputs, UTC timestamps, revision identifiers, scanner versions, results and gate decisions are

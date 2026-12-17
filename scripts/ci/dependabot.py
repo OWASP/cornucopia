@@ -183,7 +183,7 @@ def safety_evidence(github: GitHub, pr: dict[str, Any], statuses: list[dict[str,
         or safety["creator"]["login"] != "github-actions[bot]"
         or safety["description"] != f"base:{base}"
     ):
-        logging.info("Dependency safety has findings, is incomplete or is stale")
+        logging.info("Dependency safety has findings, has not reported success, or is stale")
         return False
     run = evidence_run(github, safety)
     if not (

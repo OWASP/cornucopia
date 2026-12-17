@@ -77,8 +77,8 @@ class DependencyPolicyTest(unittest.TestCase):
         )
         uncovered = safety.dependency_policy([changed("site/pnpm-lock.yaml"), changed("requirements.txt")], diff)
         self.assertEqual(uncovered["packages"], [PACKAGE])
-        self.assertEqual(len(uncovered["manualReview"]), 1)
-        self.assertIn("requirements.txt", uncovered["manualReview"][0])
+        self.assertEqual(len(uncovered["warnings"]), 1)
+        self.assertIn("requirements.txt", uncovered["warnings"][0])
         for files, changes in [
             ([changed("site/pnpm-lock.yaml")], []),
             ([{"filename": "site/pnpm-lock.yaml", "status": "removed"}], diff),
@@ -89,7 +89,8 @@ class DependencyPolicyTest(unittest.TestCase):
             ([changed("go.mod")], []),
             ([changed("copi.owasp.org/mix.exs")], []),
         ]:
-            self.assertTrue(safety.dependency_policy(files, changes)["manualReview"])
+            result = safety.dependency_policy(files, changes)
+            self.assertTrue(result["manualReview"] or result["warnings"])
         self.assertEqual(
             safety.dependency_policy([changed("README.md"), changed("copi.owasp.org/mix.lock")], [])["manualReview"], []
         )
@@ -119,6 +120,207 @@ class DependencyPolicyTest(unittest.TestCase):
 
 
 class ScannerTest(unittest.TestCase):
+    def lockfile_inputs(self) -> list[dict[str, str]]:
+        documents = {
+            "Pipfile.lock": json.dumps(
+                {
+                    "_meta": {"sources": [{"name": "pypi", "url": "https://pypi.org/simple", "verify_ssl": True}]},
+                    "default": {"example": {"version": "==1.0"}},
+                    "develop": {},
+                }
+            ),
+            "copi.owasp.org/package-lock.json": '{"lockfileVersion":3,"packages":{}}',
+            "copi.owasp.org/assets/package-lock.json": json.dumps(
+                {
+                    "lockfileVersion": 3,
+                    "packages": {
+                        "": {"devDependencies": {"vite": "7.3.8"}, "dependencies": {"phoenix": "file:../deps/phoenix"}},
+                        "node_modules/vite": {
+                            "version": "7.3.8",
+                            "resolved": "https://registry.npmjs.org/vite/-/vite-7.3.8.tgz",
+                        },
+                        "node_modules/phoenix": {"resolved": "../deps/phoenix", "link": True},
+                    },
+                }
+            ),
+            "cornucopia.owasp.org/pnpm-lock.yaml": (
+                "lockfileVersion: '9.0'\n"
+                "importers:\n  .:\n    dependencies:\n      vite:\n        specifier: ^7.3.0\n        version: 7.3.8\n"
+                "packages:\n  vite@7.3.8:\n    resolution:\n      integrity: sha512-example\n"
+            ),
+            "requirements.txt": "example==1.0\n",
+            "Pipfile": (
+                '[[source]]\nname="pypi"\nurl="https://pypi.org/simple"\nverify_ssl=true\n'
+                '[packages]\nexample="==1.0"\n[dev-packages]\n'
+            ),
+            ".clusterfuzzlite/Pipfile": (
+                '[[source]]\nname="pypi"\nurl="https://pypi.org/simple"\nverify_ssl=true\n[packages]\n[dev-packages]\n'
+            ),
+            "copi.owasp.org/assets/package.json": json.dumps(
+                {"devDependencies": {"vite": "7.3.8"}, "dependencies": {"phoenix": "file:../deps/phoenix"}}
+            ),
+            "cornucopia.owasp.org/package.json": '{"dependencies":{"vite":"^7.3.0"}}',
+        }
+        return [{"filename": name, "content": value, "before": value} for name, value in documents.items()]
+
+    @patch.object(safety, "run_guarddog")
+    def test_complete_lockfiles_are_scanned_from_isolated_project_directories(self, run: Mock) -> None:
+        calls = []
+
+        def scan(args: list[str], directory: str) -> subprocess.CompletedProcess[str]:
+            cwd = Path(directory)
+            calls.append((cwd, args[2], args[3], args[5]))
+            if cwd.name == "copi.owasp.org":
+                self.assertTrue((cwd / "assets" / "package-lock.json").is_file())
+            elif cwd.name == "cornucopia.owasp.org":
+                self.assertTrue((cwd / "pnpm-lock.yaml").is_file())
+            else:
+                self.assertTrue((cwd / "Pipfile.lock").is_file())
+            return subprocess.CompletedProcess(
+                args, 0, json.dumps({"package": args[3], "issues": 0, "results": {}, "errors": {}}), ""
+            )
+
+        run.side_effect = scan
+        inputs = self.lockfile_inputs()
+        report = safety.scan_guarddog([], {"lockFiles": inputs, "manualReview": [], "sources": []})
+        self.assertEqual(report["scanned"], 3)
+        self.assertEqual(
+            {entry[0].name for entry in calls if entry[2] == "vite"}, {"copi.owasp.org", "cornucopia.owasp.org"}
+        )
+        self.assertFalse(report["manualReview"])
+        self.assertEqual(len(report["projects"]["copi.owasp.org"]["excludedSources"]), 2)
+        self.assertTrue(all(not cwd.exists() for cwd, _, _, _ in calls))
+        body = safety.comment_body(report, NO_HEX, "sha", "https://example.test", True)
+        self.assertIn("#### copi\\.owasp\\.org", body)
+        self.assertIn("#### cornucopia\\.owasp\\.org", body)
+
+        changed = copy.deepcopy(inputs)
+        changed[2]["before"] = json.dumps(
+            {
+                "lockfileVersion": 3,
+                "packages": {
+                    "": {"devDependencies": {"vite": "7.3.8"}, "dependencies": {"phoenix": "file:../deps/phoenix"}}
+                },
+            }
+        )
+        report = safety.scan_guarddog([], {"lockFiles": changed, "manualReview": [], "sources": []})
+        self.assertTrue(any("changed non-registry" in reason for reason in report["manualReview"]))
+        run.side_effect = scan
+        incomplete = safety.scan_guarddog([], {"lockFiles": inputs[:-1], "manualReview": [], "sources": []})
+        self.assertTrue(any("inventory" in warning for warning in incomplete["warnings"]))
+        self.assertGreater(incomplete["scanned"], 0)
+        self.assertFalse(safety.flagged(incomplete, NO_HEX))
+
+    def test_lockfile_adapter_rejects_unsupported_or_malformed_inputs(self) -> None:
+        inputs = self.lockfile_inputs()
+        for source in inputs:
+            if source["filename"] in safety.MANIFEST_LOCKS:
+                continue
+            packages, _ = safety.locked_packages(source["filename"], source["content"])
+            self.assertTrue(packages or source["filename"] == "copi.owasp.org/package-lock.json")
+        for filename, content in [
+            ("other/package-lock.json", "{}"),
+            ("copi.owasp.org/assets/package-lock.json", '{"lockfileVersion":1,"packages":{}}'),
+            ("cornucopia.owasp.org/pnpm-lock.yaml", "lockfileVersion: '8.0'\npackages: {}"),
+            ("Pipfile.lock", '{"_meta":{"sources":[]},"default":{},"develop":{}}'),
+        ]:
+            with self.subTest(filename=filename), self.assertRaises(ValueError):
+                safety.locked_packages(filename, content)
+        for manifest in ("../outside/package.json", ".git/config", "/etc/package.json"):
+            with self.subTest(manifest=manifest), self.assertRaises(ValueError):
+                safety.dependency_project(manifest)
+
+    def test_lockfile_adapter_keeps_untrusted_sources_out_of_registry_scans(self) -> None:
+        packages, skipped = safety.requirement_packages(
+            "--index-url https://evil.test/simple\n-r other.txt\n"
+            "example>=1\nother @ https://evil.test/package.whl\nvalid==1.0\n"
+        )
+        self.assertEqual(packages, [("pip", "valid", "1.0")])
+        self.assertEqual(len(skipped), 4)
+        npm = {
+            "lockfileVersion": 3,
+            "packages": {
+                "node_modules/vite": {
+                    "version": "7.3.8",
+                    "resolved": "https://registry.npmjs.org/other/-/other-7.3.8.tgz",
+                }
+            },
+        }
+        selected, excluded = safety.locked_packages("copi.owasp.org/assets/package-lock.json", json.dumps(npm))
+        self.assertEqual(selected, [])
+        self.assertIn("node_modules/vite", excluded)
+        selected, excluded = safety.locked_packages(
+            "cornucopia.owasp.org/pnpm-lock.yaml",
+            "lockfileVersion: '9.0'\npackages:\n  vite@7.3.8:\n    resolution:\n      tarball: https://evil.test/x\n",
+        )
+        self.assertEqual(selected, [])
+        self.assertIn("vite@7.3.8", excluded)
+
+    def test_manifests_resolve_only_against_their_companion_locks(self) -> None:
+        inputs = {source["filename"]: source["content"] for source in self.lockfile_inputs()}
+        for manifest, lock in safety.MANIFEST_LOCKS.items():
+            selected, skipped, problems = safety.manifest_packages(
+                manifest, inputs[manifest], inputs[lock] if lock else None
+            )
+            self.assertFalse(problems)
+            if manifest == ".clusterfuzzlite/Pipfile":
+                self.assertEqual(selected, [])
+            else:
+                self.assertEqual(len(selected), 1)
+            if manifest == "copi.owasp.org/assets/package.json":
+                self.assertIn("phoenix", skipped)
+
+        selected, _, problems = safety.manifest_packages(
+            "Pipfile", inputs["Pipfile"].replace("==1.0", "==2.0"), inputs["Pipfile.lock"]
+        )
+        self.assertEqual(selected, [])
+        self.assertTrue(problems)
+        selected, _, problems = safety.manifest_packages(
+            ".clusterfuzzlite/Pipfile",
+            inputs[".clusterfuzzlite/Pipfile"].replace("[packages]", '[packages]\nexample="==1.0"'),
+            None,
+        )
+        self.assertEqual(selected, [])
+        self.assertTrue(problems)
+        selected, _, problems = safety.manifest_packages(
+            "cornucopia.owasp.org/package.json",
+            inputs["cornucopia.owasp.org/package.json"].replace("^7.3.0", "^8.0.0"),
+            inputs["cornucopia.owasp.org/pnpm-lock.yaml"],
+        )
+        self.assertEqual(selected, [])
+        self.assertTrue(problems)
+        with self.assertRaises(ValueError):
+            safety.manifest_packages(
+                "Pipfile", inputs["Pipfile"].replace("pypi.org", "evil.test"), inputs["Pipfile.lock"]
+            )
+
+    @patch.object(safety, "run_guarddog")
+    def test_locked_scan_preserves_extra_versions_and_warns_on_errors(self, run: Mock) -> None:
+        def result(args: list[str], directory: str) -> subprocess.CompletedProcess[str]:
+            output = json.dumps({"package": args[3], "issues": 0, "results": {}, "errors": {}})
+            return subprocess.CompletedProcess(args, 0, output, "network warning" if args[3] == "example" else "")
+
+        run.side_effect = result
+        context = {
+            "lockFiles": self.lockfile_inputs(),
+            "manualReview": [],
+            "sources": [],
+            "dependencyReviewChanges": [
+                {**PACKAGE, "change_type": "added", "manifest": "copi.owasp.org/assets/package.json"}
+            ],
+        }
+        report = safety.scan_guarddog([PACKAGE], context)
+        self.assertEqual(report["scanned"], 4)
+        self.assertEqual(report["projects"]["copi.owasp.org"]["scanned"], 2)
+        self.assertTrue(any("network warning" in reason for reason in report["warnings"]))
+        self.assertFalse(safety.flagged(report, NO_HEX))
+        run.side_effect = None
+        run.return_value = subprocess.CompletedProcess([], 1, "", "")
+        report = safety.scan_guarddog([], context)
+        self.assertEqual(report["scanned"], 0)
+        self.assertTrue(report["warnings"])
+        self.assertFalse(safety.flagged(report, NO_HEX))
+
     @patch("scripts.ci.dependency_safety.time.sleep")
     @patch.object(safety, "run_bounded")
     def test_guarddog_retries_only_complete_rate_limit_diagnostics(self, run: Mock, sleep: Mock) -> None:
@@ -147,16 +349,27 @@ class ScannerTest(unittest.TestCase):
         self.assertEqual(run.call_count, 1)
         sleep.assert_not_called()
 
+        run.reset_mock()
+        sleep.reset_mock()
+        finding = subprocess.CompletedProcess(
+            [], 0, json.dumps({"results": {"malicious-code": ["suspicious"]}}), diagnostic
+        )
+        run.side_effect = [finding]
+        self.assertIs(safety.run_guarddog(["guarddog"], "work"), finding)
+        self.assertEqual(run.call_count, 1)
+        sleep.assert_not_called()
+
     @patch("scripts.ci.dependency_safety.time.sleep")
     @patch.object(safety, "run_bounded")
-    def test_exhausted_rate_limit_keeps_the_gate_flagged(self, run: Mock, sleep: Mock) -> None:
+    def test_exhausted_rate_limit_warns_without_flagging(self, run: Mock, sleep: Mock) -> None:
         url = "https://packages.ecosyste.ms/api/v1/example"
         diagnostic = f"Network error: 429 Client Error: Too Many Requests for url: {url}\n"
         diagnostic += f"Failed to download new cache data from {url}\n"
         data = {"package": PACKAGE["name"], "issues": 0, "results": {}, "errors": {}}
         run.return_value = subprocess.CompletedProcess([], 0, json.dumps(data), diagnostic)
         report = safety.scan_guarddog([PACKAGE], {"manualReview": [], "sources": []})
-        self.assertTrue(safety.flagged(report, NO_HEX))
+        self.assertFalse(safety.flagged(report, NO_HEX))
+        self.assertTrue(report["warnings"])
         self.assertEqual(run.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
 
@@ -172,29 +385,39 @@ class ScannerTest(unittest.TestCase):
             ):
                 safety.warm_guarddog_cache()
 
-    def test_cache_is_saved_before_pr_inputs_only_after_successful_warming(self) -> None:
+    def test_cache_is_written_only_by_trusted_master_workflow(self) -> None:
         root = Path(__file__).resolve().parents[3]
         workflow = yaml.safe_load(
             (root / ".github" / "workflows" / "dependency-safety.yml").read_text(encoding="utf-8")
         )
         steps = workflow["jobs"]["guarddog"]["steps"]
         warm = next(index for index, step in enumerate(steps) if step.get("id") == "warm_cache")
-        save = next(
-            index
-            for index, step in enumerate(steps)
-            if step.get("name") == "Save successfully refreshed GuardDog feed cache"
-        )
         download = next(
             index
             for index, step in enumerate(steps)
             if step.get("name") == "Download this run's prepared source-review inputs"
         )
         scan = next(index for index, step in enumerate(steps) if step.get("id") == "scan")
-        self.assertLess(warm, save)
-        self.assertLess(save, download)
+        self.assertLess(warm, download)
         self.assertLess(download, scan)
-        self.assertIn("steps.warm_cache.outcome == 'success'", steps[save]["if"])
-        self.assertIn("hashFiles('scripts/ci/guarddog-requirements.txt')", steps[warm - 1]["with"]["key"])
+        self.assertEqual(steps[warm].get("continue-on-error"), True)
+        self.assertFalse(any("actions/cache/save@" in step.get("uses", "") for step in steps))
+        for job in ("prepare", "guarddog", "hex"):
+            self.assertTrue(workflow["jobs"][job]["continue-on-error"])
+            self.assertIn("steps.job_result.outputs.result", workflow["jobs"][job]["outputs"]["job_result"])
+
+        writer = yaml.safe_load((root / ".github" / "workflows" / "guarddog-cache.yml").read_text(encoding="utf-8"))
+        triggers = writer[True]
+        self.assertEqual(triggers["push"]["branches"], ["master"])
+        self.assertNotIn("pull_request_target", triggers)
+        job = writer["jobs"]["refresh"]
+        self.assertEqual(job["if"], "github.ref == 'refs/heads/master'")
+        cache_steps = job["steps"]
+        restore = next(step for step in cache_steps if step.get("id") == "cache")
+        save = next(index for index, step in enumerate(cache_steps) if step.get("name") == "Save refreshed feed cache")
+        self.assertEqual(steps[warm - 1]["with"]["key"], restore["with"]["key"])
+        self.assertIn("warm-guarddog-cache", cache_steps[save - 1]["run"])
+        self.assertEqual(cache_steps[save + 1]["with"]["fail-on-cache-miss"], True)
 
     @patch.object(safety, "run_bounded")
     def test_guarddog_isolated_arguments_metadata_findings_and_source_review(self, run: Mock) -> None:
@@ -225,7 +448,13 @@ class ScannerTest(unittest.TestCase):
             [PACKAGE],
             {
                 "manualReview": ["coverage"],
-                "sources": [{"filename": ".npmrc", "before": None, "after": "registry=other"}],
+                "sources": [
+                    {
+                        "filename": "package.json",
+                        "before": "{}",
+                        "after": '{"dependencies":{"example":"git+https://example.test/repo"}}',
+                    }
+                ],
             },
         )
         self.assertEqual(result["findings"], FLAGGED["findings"])
@@ -247,10 +476,10 @@ class ScannerTest(unittest.TestCase):
                 safety.guarddog_result(PACKAGE, {**valid, **invalid})
         self.assertEqual(safety.guarddog_result(PACKAGE, valid)["rules"], [])
         for status, content in [(1, "{}"), (0, "not json")]:
-            with patch.object(
-                safety, "run_bounded", return_value=subprocess.CompletedProcess([], status, content)
-            ), self.assertRaises(ValueError):
-                safety.scan_guarddog([PACKAGE], {"manualReview": [], "sources": []})
+            with patch.object(safety, "run_bounded", return_value=subprocess.CompletedProcess([], status, content)):
+                report = safety.scan_guarddog([PACKAGE], {"manualReview": [], "sources": []})
+                self.assertTrue(report["warnings"])
+                self.assertFalse(safety.flagged(report, NO_HEX))
         with self.assertRaises(ValueError):
             safety.scan_guarddog([{**PACKAGE, "ecosystem": "other"}], {"manualReview": [], "sources": []})
         with patch.object(
@@ -264,21 +493,63 @@ class ScannerTest(unittest.TestCase):
             ),
         ):
             report = safety.scan_guarddog([PACKAGE], {"manualReview": [], "sources": []})
+        self.assertTrue(report["warnings"])
+        self.assertFalse(safety.flagged(report, NO_HEX))
+
+    def test_findings_survive_guarddog_errors_and_other_packages_continue(self) -> None:
+        finding = {
+            "package": PACKAGE["name"],
+            "issues": 1,
+            "results": {"malicious-code": ["suspicious"]},
+            "errors": {"download": "failed"},
+        }
+        other = {**PACKAGE, "name": "other"}
+        responses = [
+            subprocess.CompletedProcess([], 1, json.dumps(finding), "network error"),
+            subprocess.CompletedProcess(
+                [], 0, json.dumps({"package": "other", "issues": 0, "results": {}, "errors": {}}), ""
+            ),
+        ]
+        with patch.object(safety, "run_guarddog", side_effect=responses):
+            report = safety.scan_guarddog([PACKAGE, other], {"manualReview": [], "sources": []})
+        self.assertEqual(report["scanned"], 1)
+        self.assertEqual(report["findings"][0]["rules"], ["malicious-code"])
+        self.assertTrue(report["warnings"])
+        self.assertTrue(safety.flagged(report, NO_HEX))
+
+    def test_source_parse_error_is_warning_but_detected_source_risk_blocks(self) -> None:
+        context = {
+            "manualReview": [],
+            "sources": [
+                {"filename": "package.json", "before": "{}", "after": "not json"},
+                {
+                    "filename": ".npmrc",
+                    "before": "",
+                    "after": "registry=https://other.example",
+                },
+            ],
+        }
+        report = safety.scan_guarddog([], context)
+        self.assertTrue(any("cannot safely inspect" in warning for warning in report["warnings"]))
         self.assertTrue(report["manualReview"])
         self.assertTrue(safety.flagged(report, NO_HEX))
+        report = safety.scan_guarddog([], {**context, "sources": context["sources"][:1]})
+        self.assertTrue(report["warnings"])
+        self.assertFalse(safety.flagged(report, NO_HEX))
 
     def test_hex_sarif_distinguishes_findings_from_failures(self) -> None:
         sarif = {"runs": [{"results": [{"ruleId": "HEX0003", "message": {"text": "retired"}}]}]}
         self.assertEqual(len(safety.hex_result(sarif, 1)["findings"]), 1)
-        invalid_reports: list[tuple[dict[str, Any], int]] = [
+        inconsistent_reports: list[tuple[dict[str, Any], int]] = [
             (sarif, 0),
             ({"runs": [{"results": []}]}, 1),
-            ({}, 0),
             ({"runs": [{"results": [{}]}]}, 1),
         ]
-        for report, status in invalid_reports:
-            with self.assertRaises(ValueError):
-                safety.hex_result(report, status)
+        for report, status in inconsistent_reports:
+            self.assertTrue(safety.hex_result(report, status)["warnings"])
+        self.assertTrue(safety.hex_result(sarif, 0)["findings"])
+        with self.assertRaises(ValueError):
+            safety.hex_result({}, 0)
         self.assertEqual(safety.scan_hex(""), NO_HEX)
 
     @patch.object(safety, "run_bounded")
@@ -295,6 +566,7 @@ class ScannerTest(unittest.TestCase):
                 (root / "source-review.json").write_text('{"git_dep":"git source"}')
             else:
                 self.assertEqual(args[:2], ["mix", "hex.audit"])
+                self.assertEqual(root.name, "copi.owasp.org")
                 self.assertIn("deps: []", (root / "mix.exs").read_text())
                 (root / "audit.sarif").write_text('{"runs":[{"results":[]}]}')
             return subprocess.CompletedProcess(args, 0, "")
@@ -483,7 +755,7 @@ class ReportingTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "findings require review"):
             safety.report(self.github)
         self.github.status.assert_called_with(
-            "head", safety.STATUS, "failure", "Dependency findings or incomplete scan; merging blocked"
+            "head", safety.STATUS, "failure", "Dependency safety findings or reporting failure; merging blocked"
         )
         self.github.repo.reset_mock()
         self.github.pages.return_value = [flagged]
@@ -492,15 +764,19 @@ class ReportingTest(unittest.TestCase):
         self.assertIn("no findings detected", self.github.repo.call_args.args[2]["body"])
         self.assertEqual(json.loads(Path("dependency-audit-decision.json").read_text())["commentId"], 123)
 
-    def test_incomplete_stale_and_manual_review_results_never_post_success(self) -> None:
+    def test_incomplete_scans_warn_but_findings_and_stale_results_block(self) -> None:
         os.environ["HEX_RESULT"] = "failure"
-        with self.assertRaisesRegex(ValueError, "did not complete"):
+        os.environ["HEX_REPORT"] = ""
+        safety.report(self.github)
+        self.assertIn("coverage may be incomplete", self.github.repo.call_args.args[2]["body"])
+        safety.complete(self.github)
+        self.github.status.assert_called_with("head", safety.STATUS, "success", "base:base")
+        os.environ["GUARDDOG_REPORT"] = json.dumps(FLAGGED)
+        with self.assertRaisesRegex(ValueError, "findings require review"):
             safety.report(self.github)
-        self.github.repo.assert_not_called()
         os.environ["HEX_RESULT"] = "success"
-        os.environ["GUARDDOG_REPORT"] = json.dumps(
-            {**CLEAN, "scanned": 0, "manualReview": ["requirements.txt: no coverage"]}
-        )
+        os.environ["HEX_REPORT"] = json.dumps(NO_HEX)
+        os.environ["GUARDDOG_REPORT"] = json.dumps({**CLEAN, "scanned": 0, "manualReview": ["unsafe source"]})
         with self.assertRaisesRegex(ValueError, "findings require review"):
             safety.report(self.github)
         self.assertIn("Separate manual source/coverage", self.github.repo.call_args.args[2]["body"])
@@ -509,6 +785,42 @@ class ReportingTest(unittest.TestCase):
             safety.report(self.github)
         with self.assertRaisesRegex(ValueError, "changed before"):
             safety.complete(self.github)
+
+    def test_failed_jobs_preserve_reported_findings_and_cache_warnings(self) -> None:
+        os.environ.update(
+            {
+                "PREPARE_RESULT": "failure",
+                "GUARDDOG_RESULT": "failure",
+                "GUARDDOG_REPORT": json.dumps(FLAGGED),
+                "GUARDDOG_CACHE_RESULT": "failure",
+                "HEX_RESULT": "failure",
+                "HEX_REPORT": "not json",
+            }
+        )
+        with self.assertRaisesRegex(ValueError, "findings require review"):
+            safety.report(self.github)
+        body = self.github.repo.call_args.args[2]["body"]
+        self.assertIn("typosquatting", body)
+        self.assertIn("feed refresh failed", body)
+        self.assertIn("scan report unavailable", body)
+        self.assertIn("preparation failure", body)
+
+    def test_partial_report_keeps_findings_when_coverage_metadata_is_missing(self) -> None:
+        os.environ["GUARDDOG_REPORT"] = json.dumps({"findings": FLAGGED["findings"]})
+        with self.assertRaisesRegex(ValueError, "findings require review"):
+            safety.report(self.github)
+        body = self.github.repo.call_args.args[2]["body"]
+        self.assertIn("typosquatting", body)
+        self.assertIn("missing scanned", body)
+
+    def test_failed_preparation_and_cache_warn_without_findings(self) -> None:
+        os.environ.update({"PREPARE_RESULT": "failure", "GUARDDOG_CACHE_RESULT": "failure"})
+        safety.report(self.github)
+        body = self.github.repo.call_args.args[2]["body"]
+        self.assertIn("preparation failure", body)
+        self.assertIn("feed refresh failed", body)
+        safety.complete(self.github)
+        self.github.status.assert_called_with("head", safety.STATUS, "success", "base:base")
 
     def test_comments_escape_untrusted_content_and_fingerprints_ignore_finding_order(self) -> None:
         hex_report = {

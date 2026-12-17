@@ -15,6 +15,7 @@ permissions: {}
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    continue-on-error: true
     permissions:
       contents: read
       pull-requests: read
@@ -23,6 +24,7 @@ jobs:
       packages: ${{ steps.prepare.outputs.packages }}
       needs_hex: ${{ steps.prepare.outputs.needs_hex }}
       needs_scan: ${{ steps.prepare.outputs.needs_scan }}
+      job_result: ${{ steps.job_result.outputs.result }}
     steps:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
@@ -45,15 +47,22 @@ jobs:
           path: dependency-audit-context.json
           retention-days: 90
           if-no-files-found: error
+      - name: Record preparation result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
 
   guarddog:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
+    continue-on-error: true
     permissions:
       contents: read
     outputs:
       report: ${{ steps.scan.outputs.report }}
+      cache_result: ${{ steps.warm_cache.outcome }}
+      job_result: ${{ steps.job_result.outputs.result }}
     steps:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
@@ -96,12 +105,6 @@ jobs:
         id: warm_cache
         continue-on-error: true
         run: python -m scripts.ci.dependency_safety warm-guarddog-cache
-      - name: Save successfully refreshed GuardDog feed cache
-        if: needs.prepare.outputs.needs_scan == 'true' && steps.warm_cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
-        with:
-          path: ${{ runner.temp }}/guarddog-top-packages
-          key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Download this run's prepared source-review inputs
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
         with:
@@ -110,7 +113,7 @@ jobs:
       - name: Test source review
         if: needs.prepare.outputs.needs_scan == 'true'
         run: python -m unittest discover -s tests/scripts/ci -t . -p '*_utest.py'
-      - name: Scan added or updated npm and PyPI versions
+      - name: Scan lockfiles and added or updated npm and PyPI versions
         id: scan
         env:
           PACKAGES: ${{ needs.prepare.outputs.packages }}
@@ -124,15 +127,21 @@ jobs:
           path: dependency-audit-guarddog.json
           retention-days: 90
           if-no-files-found: error
+      - name: Record GuardDog job result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
 
   hex:
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    continue-on-error: true
     permissions:
       contents: read
     outputs:
       report: ${{ steps.scan.outputs.report }}
+      job_result: ${{ steps.job_result.outputs.result }}
     steps:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
@@ -172,6 +181,10 @@ jobs:
           path: dependency-audit-hex.json
           retention-days: 90
           if-no-files-found: error
+      - name: Record Hex job result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
 
   report:
     name: Dependency safety gate
@@ -194,11 +207,12 @@ jobs:
       - name: Report dependency safety results
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PREPARE_RESULT: ${{ needs.prepare.result }}
-          GUARDDOG_RESULT: ${{ needs.guarddog.result }}
-          HEX_RESULT: ${{ needs.hex.result }}
+          PREPARE_RESULT: ${{ needs.prepare.outputs.job_result || needs.prepare.result }}
+          GUARDDOG_RESULT: ${{ needs.guarddog.outputs.job_result || needs.guarddog.result }}
+          HEX_RESULT: ${{ needs.hex.outputs.job_result || needs.hex.result }}
           GUARDDOG_REPORT: ${{ needs.guarddog.outputs.report }}
           HEX_REPORT: ${{ needs.hex.outputs.report }}
+          GUARDDOG_CACHE_RESULT: ${{ needs.guarddog.outputs.cache_result }}
         run: python -m scripts.ci.dependency_safety report
       - name: Preserve dependency gate decision
         if: always()

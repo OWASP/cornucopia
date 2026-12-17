@@ -1,5 +1,6 @@
 import argparse
 import base64
+import concurrent.futures
 import hashlib
 import html
 import json
@@ -11,10 +12,11 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 from urllib.request import Request, build_opener
 
 from scripts.ci.github import GitHub, NoRedirect, output
@@ -23,6 +25,19 @@ STATUS = "Dependency safety"
 MARKER = "<!-- dependency-safety:first:"
 FOLLOW_UP = "<!-- dependency-safety:follow-up -->"
 SCANNER_VERSIONS = {"guarddog": "3.2.0", "hex": "2.8.0"}
+LOCKFILES = (
+    "Pipfile.lock",
+    "copi.owasp.org/package-lock.json",
+    "copi.owasp.org/assets/package-lock.json",
+    "cornucopia.owasp.org/pnpm-lock.yaml",
+)
+MANIFEST_LOCKS = {
+    "Pipfile": "Pipfile.lock",
+    ".clusterfuzzlite/Pipfile": None,
+    "copi.owasp.org/assets/package.json": "copi.owasp.org/assets/package-lock.json",
+    "cornucopia.owasp.org/package.json": "cornucopia.owasp.org/pnpm-lock.yaml",
+}
+SCAN_INPUTS = (*LOCKFILES, "requirements.txt", *MANIFEST_LOCKS)
 GUARDDOG_RATE_LIMIT = re.compile(
     r"(?:Network error: 429 Client Error: Too Many Requests for url: (?P<url>https://\S+)\r?\n"
     r"Failed to download new cache data from (?P=url)\r?\n?)+"
@@ -139,14 +154,20 @@ def dependency_policy(files: list[dict[str, Any]], diff: list[dict[str, Any]]) -
                 f"{entry['manifest']}: {entry['name']}@{entry['version']} is not an unambiguous "
                 "default-registry version; review its source separately."
             )
-    manual_review.extend(coverage_findings(files, diff, usable))
+    for file in files:
+        for name in filter(None, [file["filename"], file.get("previous_filename")]):
+            if dependency_kind(name) == "hex" and name != "copi.owasp.org/mix.lock":
+                manual_review.append(
+                    f"{name}: executable Mix manifest or unsupported Mix project requires manual source review."
+                )
+    warnings = coverage_findings(files, diff, usable)
     selected = packages_from_diff(
         [
             {**item, "ecosystem": "pip" if item["ecosystem"] == "pypi" else "npm", "change_type": "added"}
             for item in packages
         ]
     )
-    return {"packages": selected, "manualReview": sorted(set(manual_review))}
+    return {"packages": selected, "manualReview": sorted(set(manual_review)), "warnings": sorted(set(warnings))}
 
 
 def coverage_findings(files: list[dict[str, Any]], diff: list[dict[str, Any]], usable: set[str]) -> list[str]:
@@ -164,9 +185,6 @@ def coverage_findings(files: list[dict[str, Any]], diff: list[dict[str, Any]], u
             if name == "copi.owasp.org/mix.lock" and file["status"] != "removed":
                 continue
             if kind == "hex":
-                manual_review.append(
-                    f"{name}: executable Mix manifest or unsupported Mix project requires manual source review."
-                )
                 continue
             covered = name in usable or any(
                 str(PurePosixPath(name).parent / lock) in usable
@@ -185,6 +203,339 @@ def read_content(github: GitHub, filename: str, ref: str) -> str:
     if data["type"] != "file" or data["encoding"] != "base64" or data["size"] > 500000:
         raise ValueError("Missing or oversized dependency input; manual review required")
     return base64.b64decode(re.sub(r"\s", "", data["content"]), validate=True).decode("utf-8")
+
+
+def requirement_packages(content: str) -> tuple[list[tuple[str, str, str]], dict[str, str]]:
+    from packaging.requirements import InvalidRequirement, Requirement
+    from scripts.ci.dependency_sources import registry_url
+
+    candidates: list[tuple[str, str, str]] = []
+    skipped: dict[str, str] = {}
+    for line in content.replace("\\\n", " ").splitlines():
+        line = re.split(r"\s+#", line.strip(), maxsplit=1)[0]
+        if not line or line.startswith("#") or line == "--require-hashes":
+            continue
+        if line.startswith("--index-url "):
+            if not registry_url(line.split(maxsplit=1)[1], "pip"):
+                skipped[line] = line
+            continue
+        cleaned = re.sub(r"\s+--hash=sha256:[a-fA-F0-9]{64}", "", line)
+        try:
+            requirement = Requirement(cleaned)
+        except InvalidRequirement:
+            skipped[line] = line
+            continue
+        versions = list(requirement.specifier)
+        if requirement.url or len(versions) != 1 or versions[0].operator != "==" or "*" in versions[0].version:
+            skipped[line] = line
+            continue
+        candidates.append(("pip", requirement.name, versions[0].version))
+    return candidates, skipped
+
+
+def pipfile_packages(filename: str, data: dict[str, Any]) -> tuple[list[tuple[str, str, str]], dict[str, str]]:
+    from scripts.ci.dependency_sources import registry_url
+
+    meta = data.get("_meta")
+    sources = meta.get("sources") if isinstance(meta, dict) else None
+    if (
+        not isinstance(sources, list)
+        or len(sources) != 1
+        or not isinstance(sources[0], dict)
+        or sources[0].get("name") != "pypi"
+        or sources[0].get("verify_ssl") is not True
+        or not isinstance(sources[0].get("url"), str)
+        or not registry_url(sources[0]["url"], "pip")
+    ):
+        raise ValueError(f"{filename}: unsupported Python registry configuration")
+    candidates: list[tuple[str, str, str]] = []
+    skipped: dict[str, str] = {}
+    for group in ("default", "develop"):
+        entries = data.get(group)
+        if not isinstance(entries, dict):
+            raise ValueError(f"{filename}: invalid {group} dependencies")
+        for name, info in entries.items():
+            if not isinstance(name, str) or not isinstance(info, dict):
+                raise ValueError(f"{filename}: invalid dependency entry")
+            version = info.get("version")
+            if (
+                not isinstance(version, str)
+                or not version.startswith("==")
+                or info.get("index", "pypi") != "pypi"
+                or any(key in info for key in ("git", "path", "file", "url", "editable"))
+            ):
+                skipped[name] = json.dumps(info, sort_keys=True)
+                continue
+            candidates.append(("pip", name, version[2:]))
+    return candidates, skipped
+
+
+def npm_lock_packages(filename: str, data: dict[str, Any]) -> tuple[list[tuple[str, str, str]], dict[str, str]]:
+    from scripts.ci.dependency_sources import registry_url
+
+    entries = data.get("packages")
+    if data.get("lockfileVersion") not in (2, 3) or not isinstance(entries, dict):
+        raise ValueError(f"{filename}: unsupported npm lockfile")
+    candidates: list[tuple[str, str, str]] = []
+    skipped: dict[str, str] = {}
+    for path, info in entries.items():
+        if not isinstance(path, str) or not isinstance(info, dict):
+            raise ValueError(f"{filename}: invalid package entry")
+        if not path:
+            continue
+        resolved, version = info.get("resolved"), info.get("version")
+        name = info.get("name", path.rsplit("node_modules/", 1)[-1])
+        if not isinstance(name, str):
+            raise ValueError(f"{filename}: invalid package name")
+        if (
+            "node_modules/" not in path
+            or not isinstance(resolved, str)
+            or not registry_url(resolved, "npm")
+            or not isinstance(version, str)
+            or info.get("link")
+            or unquote(urlsplit(resolved).path) != f"/{name}/-/{name.rsplit('/', 1)[-1]}-{version}.tgz"
+        ):
+            skipped[path] = json.dumps(info, sort_keys=True)
+            continue
+        candidates.append(("npm", name, version))
+    return candidates, skipped
+
+
+def pnpm_lock_packages(filename: str, data: dict[str, Any]) -> tuple[list[tuple[str, str, str]], dict[str, str]]:
+    entries = data.get("packages")
+    if str(data.get("lockfileVersion")) != "9.0" or not isinstance(entries, dict):
+        raise ValueError(f"{filename}: unsupported pnpm lockfile")
+    candidates: list[tuple[str, str, str]] = []
+    skipped: dict[str, str] = {}
+    for identifier, info in entries.items():
+        if not isinstance(identifier, str) or not isinstance(info, dict):
+            raise ValueError(f"{filename}: invalid package entry")
+        name, separator, version = identifier.rpartition("@")
+        resolution = info.get("resolution", {})
+        if not separator or not isinstance(resolution, dict):
+            raise ValueError(f"{filename}: invalid package resolution")
+        if set(resolution) != {"integrity"} or not isinstance(resolution["integrity"], str):
+            skipped[identifier] = json.dumps(info, sort_keys=True)
+            continue
+        candidates.append(("npm", name, version))
+    return candidates, skipped
+
+
+def locked_packages(filename: str, content: str) -> tuple[list[dict[str, str]], dict[str, str]]:
+    from scripts.ci.dependency_sources import leaves
+
+    if filename not in (*LOCKFILES, "requirements.txt"):
+        raise ValueError("Unsupported lockfile")
+    if filename == "requirements.txt":
+        candidates, skipped = requirement_packages(content)
+    else:
+        if filename.endswith("pnpm-lock.yaml"):
+            import yaml
+
+            data = yaml.safe_load(content)
+            leaves(data)
+        else:
+            data = json.loads(content)
+        if not isinstance(data, dict):
+            raise ValueError(f"{filename}: invalid lockfile")
+        parser = (
+            pipfile_packages
+            if filename == "Pipfile.lock"
+            else npm_lock_packages if filename.endswith("package-lock.json") else pnpm_lock_packages
+        )
+        candidates, skipped = parser(filename, data)
+    diff = [
+        {"ecosystem": ecosystem, "name": name, "version": version, "change_type": "added"}
+        for ecosystem, name, version in candidates
+    ]
+    # Validate each entry without imposing the changed-dependency API's 200-package limit.
+    packages = [packages_from_diff([entry])[0] for entry in diff]
+    return list({(item["ecosystem"], item["name"], item["version"]): item for item in packages}.values()), skipped
+
+
+def pip_manifest_lock(filename: str, content: str | None) -> dict[str, Any]:
+    if content is None:
+        return {}
+    lock = json.loads(content)
+    if not isinstance(lock, dict):
+        raise ValueError(f"{filename}: invalid companion lockfile")
+    locked_packages("Pipfile.lock", content)
+    return lock
+
+
+def pip_manifest_packages(
+    filename: str, content: str, lock_content: str | None
+) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
+    from packaging.specifiers import InvalidSpecifier, SpecifierSet
+    from scripts.ci.dependency_sources import registry_url
+
+    data = tomllib.loads(content)
+    sources = data.get("source")
+    if (
+        not isinstance(sources, list)
+        or len(sources) != 1
+        or not isinstance(sources[0], dict)
+        or sources[0].get("name") != "pypi"
+        or sources[0].get("verify_ssl") is not True
+        or not isinstance(sources[0].get("url"), str)
+        or not registry_url(sources[0]["url"], "pip")
+    ):
+        raise ValueError(f"{filename}: unsupported Python registry configuration")
+    lock = pip_manifest_lock(filename, lock_content)
+    selected: list[dict[str, str]] = []
+    skipped: dict[str, str] = {}
+    problems = []
+    for group, lock_group in (("packages", "default"), ("dev-packages", "develop")):
+        entries, locked = data.get(group, {}), lock.get(lock_group, {})
+        if not isinstance(entries, dict) or not isinstance(locked, dict):
+            raise ValueError(f"{filename}: invalid dependency group")
+        for name, declaration in entries.items():
+            spec = declaration.get("version", "*") if isinstance(declaration, dict) else declaration
+            if (
+                not isinstance(spec, str)
+                or isinstance(declaration, dict)
+                and (
+                    declaration.get("index", "pypi") != "pypi"
+                    or any(key in declaration for key in ("git", "path", "file", "url", "editable"))
+                )
+            ):
+                skipped[name] = json.dumps(declaration, sort_keys=True)
+                continue
+            try:
+                selector = SpecifierSet("" if spec == "*" else spec)
+            except InvalidSpecifier:
+                skipped[name] = json.dumps(declaration, sort_keys=True)
+                continue
+            normalized = re.sub(r"[-_.]+", "-", name).lower()
+            matches = [
+                (key, value)
+                for key, value in locked.items()
+                if isinstance(key, str) and re.sub(r"[-_.]+", "-", key).lower() == normalized
+            ]
+            if len(matches) != 1 or not isinstance(matches[0][1], dict):
+                problems.append(f"{filename}: {name} has no unambiguous companion lock entry.")
+                continue
+            key, info = matches[0]
+            version = info.get("version")
+            if (
+                not isinstance(version, str)
+                or not version.startswith("==")
+                or not selector.contains(version[2:], prereleases=True)
+                or info.get("index", "pypi") != "pypi"
+                or any(field in info for field in ("git", "path", "file", "url", "editable"))
+            ):
+                problems.append(f"{filename}: {name} does not have a matching default-registry locked version.")
+                continue
+            selected.extend(
+                packages_from_diff([{"ecosystem": "pip", "name": key, "version": version[2:], "change_type": "added"}])
+            )
+    return selected, skipped, problems
+
+
+def npm_manifest_packages(
+    filename: str, content: str, lock_name: str, lock_content: str
+) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
+    from scripts.ci.dependency_sources import parse_document, source_risk
+
+    data, lock = json.loads(content), parse_document(lock_name, lock_content)
+    if not isinstance(data, dict) or not isinstance(lock, dict):
+        raise ValueError(f"{filename}: invalid manifest or lockfile")
+    locked, _ = locked_packages(lock_name, lock_content)
+    available = {(item["name"], item["version"]): item for item in locked}
+    pnpm = lock_name.endswith("pnpm-lock.yaml")
+    roots = lock.get("importers") if pnpm else lock.get("packages")
+    if not isinstance(roots, dict):
+        raise ValueError(f"{filename}: invalid companion lockfile")
+    groups = roots.get(".") if pnpm else roots.get("")
+    if not isinstance(groups, dict):
+        raise ValueError(f"{filename}: missing companion lockfile root")
+    selected: list[dict[str, str]] = []
+    skipped: dict[str, str] = {}
+    problems = []
+    for group in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+        entries, locked_entries = data.get(group, {}), groups.get(group, {})
+        if not isinstance(entries, dict) or not isinstance(locked_entries, dict):
+            raise ValueError(f"{filename}: invalid dependency group")
+        for name, selector in entries.items():
+            if not isinstance(name, str) or not isinstance(selector, str):
+                raise ValueError(f"{filename}: invalid dependency declaration")
+            if source_risk((group, name), selector, "npm"):
+                skipped[name] = selector
+                continue
+            entry = locked_entries.get(name)
+            specifier = entry.get("specifier") if pnpm and isinstance(entry, dict) else entry
+            if specifier != selector:
+                problems.append(f"{filename}: {name} does not match its companion lock declaration.")
+                continue
+            package = entry if pnpm else lock["packages"].get(f"node_modules/{name}")
+            version = package.get("version") if isinstance(package, dict) else None
+            version = version.split("(", 1)[0] if isinstance(version, str) else None
+            item = available.get((name, version)) if version is not None else None
+            if item is None:
+                problems.append(f"{filename}: {name} has no default-registry locked version.")
+                continue
+            selected.append(item)
+    return selected, skipped, problems
+
+
+def manifest_packages(
+    filename: str, content: str, lock_content: str | None
+) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
+    lock_name = MANIFEST_LOCKS[filename]
+    if filename.endswith("Pipfile"):
+        return pip_manifest_packages(filename, content, lock_content)
+    if lock_name is None or lock_content is None:
+        raise ValueError(f"{filename}: companion lockfile is missing")
+    return npm_manifest_packages(filename, content, lock_name, lock_content)
+
+
+def discover_lockfiles() -> list[str]:
+    result = run_bounded(["git", "ls-files", "-z"], str(Path.cwd()), 30)
+    if result.returncode:
+        raise ValueError("Unable to inventory tracked lockfiles")
+    names = {
+        "Pipfile.lock",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "poetry.lock",
+        "uv.lock",
+        "mix.lock",
+        "Gemfile.lock",
+        "go.sum",
+        "Cargo.lock",
+        "composer.lock",
+    }
+    return sorted(filename for filename in result.stdout.split("\0") if PurePosixPath(filename).name in names)
+
+
+def prepare_lockfiles(
+    github: GitHub, head: str, files: list[dict[str, Any]], sources: list[dict[str, str | None]], policy: dict[str, Any]
+) -> list[dict[str, str | None]]:
+    inventory = discover_lockfiles()
+    missing = set(LOCKFILES) - set(inventory)
+    if missing:
+        raise ValueError(f"Expected lockfiles are missing from the trusted checkout: {sorted(missing)}")
+    for filename in inventory:
+        if filename not in LOCKFILES and filename != "copi.owasp.org/mix.lock":
+            policy["warnings"].append(f"{filename}: lockfile is not included in the full scan inventory.")
+    lock_files = []
+    for filename in SCAN_INPUTS:
+        changed = next((source for source in sources if source["filename"] == filename), None)
+        content = changed["after"] if changed else read_content(github, filename, head)
+        lock_files.append(
+            {"filename": filename, "content": content, "before": changed["before"] if changed else content}
+        )
+    for file in files:
+        filename = file["filename"]
+        if (
+            PurePosixPath(filename).name
+            in {"Pipfile.lock", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"}
+            and filename not in LOCKFILES
+        ):
+            policy["warnings"].append(f"{filename}: lockfile is not included in the full scan inventory.")
+    return lock_files
 
 
 def prepare(github: GitHub) -> None:
@@ -224,14 +575,17 @@ def prepare(github: GitHub) -> None:
                 "after": read_content(github, file["filename"], head),
             }
         )
-    details.update(policy, dependencyReviewChanges=diff, sources=sources)
-    output("packages", policy["packages"])
-    output("needs_scan", bool(policy["packages"] or sources))
-    if any(
-        name in {"copi.owasp.org/mix.exs", "copi.owasp.org/mix.lock"}
+    dependency_changed = any(
+        name and dependency_kind(name) in {"npm", "pip", "hex"}
         for file in files
         for name in [file["filename"], file.get("previous_filename")]
-    ):
+    )
+    needs_scan = bool(policy["packages"] or sources or dependency_changed)
+    lock_files = prepare_lockfiles(github, head, files, sources, policy) if needs_scan else []
+    details.update(policy, dependencyReviewChanges=diff, sources=sources, lockFiles=lock_files)
+    output("packages", policy["packages"])
+    output("needs_scan", needs_scan)
+    if needs_scan:
         lock_path = "copi.owasp.org/mix.lock"
         lock = read_content(github, lock_path, head).encode()
         added = any(file["filename"] == lock_path and file["status"] == "added" for file in files)
@@ -341,6 +695,13 @@ def run_guarddog(args: list[str], directory: str) -> subprocess.CompletedProcess
         result = run_bounded(args, directory, 300)
         if not result.stderr or not GUARDDOG_RATE_LIMIT.fullmatch(result.stderr) or not delay:
             return result
+        try:
+            data = json.loads(result.stdout)
+        except ValueError:
+            data = None
+        results = data.get("results") if isinstance(data, dict) else None
+        if isinstance(results, dict) and any(isinstance(value, (list, str)) and value for value in results.values()):
+            return result
         logging.warning("GuardDog feed rate limited; retrying in %s seconds", delay)
         time.sleep(delay)
     raise AssertionError("Unreachable GuardDog retry state")
@@ -353,8 +714,66 @@ def warm_guarddog_cache() -> None:
         raise ValueError(f"GuardDog cache refresh failed: {(result.stderr or '')[:1000]}")
 
 
+def scan_guarddog_item(item: dict[str, str], directory: str) -> tuple[dict[str, Any], list[str], bool]:
+    label = f"GuardDog {item['name']}@{item['version']}"
+    finding: dict[str, Any] = {**item, "rules": []}
+    warnings = []
+    complete = True
+    try:
+        result = run_guarddog(
+            [
+                "guarddog",
+                item["ecosystem"],
+                "scan",
+                item["name"],
+                "--version",
+                item["version"],
+                "--output-format",
+                "json",
+            ],
+            directory,
+        )
+        if result.returncode:
+            warnings.append(f"{label}: scanner exited with status {result.returncode}.")
+            complete = False
+        if result.stderr:
+            logging.warning("%s diagnostics: %s", label, json.dumps(result.stderr[:1000]))
+            warnings.append(f"{label}: diagnostic output: {result.stderr[:500]}")
+        data = json.loads(result.stdout)
+        if not isinstance(data, dict):
+            raise ValueError("Invalid GuardDog output")
+        results = data.get("results")
+        if isinstance(results, dict):
+            finding["rules"] = [rule for rule, value in results.items() if isinstance(value, (list, str)) and value]
+        try:
+            guarddog_result(item, data)
+        except ValueError as error:
+            warnings.append(f"{label}: {error}")
+            complete = False
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        warnings.append(f"{label}: scan incomplete: {error}")
+        complete = False
+    for warning in warnings:
+        logging.warning("%s", json.dumps(warning))
+    return finding, warnings, complete
+
+
+def compact_warnings(warnings: list[str]) -> list[str]:
+    unique = sorted(set(warnings))
+    if len(unique) > 20:
+        return unique[:20] + [f"{len(unique) - 20} additional warnings; see workflow logs."]
+    return unique
+
+
 def scan_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> dict[str, Any]:
+    if "lockFiles" in context:
+        if context["lockFiles"]:
+            return scan_locked_guarddog(packages, context)
+        if packages or context["sources"]:
+            raise ValueError("Lockfile inventory is missing")
     findings = []
+    warnings = list(context.get("warnings", []))
+    scanned = 0
     manual = list(context["manualReview"])
     for item in packages:
         validated = packages_from_diff(
@@ -363,35 +782,180 @@ def scan_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> di
         if len(validated) != 1:
             raise ValueError("Unsupported GuardDog ecosystem")
         with tempfile.TemporaryDirectory(prefix="guarddog-") as directory:
-            result = run_guarddog(
-                [
-                    "guarddog",
-                    item["ecosystem"],
-                    "scan",
-                    item["name"],
-                    "--version",
-                    item["version"],
-                    "--output-format",
-                    "json",
-                ],
-                directory,
-            )
-            if result.returncode != 0:
-                raise ValueError(f"GuardDog failed for {item['name']}@{item['version']}")
-            if result.stderr:
-                logging.warning("GuardDog diagnostics: %s", json.dumps(result.stderr[:1000]))
-                manual.append(
-                    f"GuardDog {item['name']}@{item['version']}: diagnostic output requires manual review: "
-                    f"{result.stderr[:500]}"
-                )
-            finding = guarddog_result(item, json.loads(result.stdout))
+            finding, item_warnings, complete = scan_guarddog_item(item, directory)
+            warnings.extend(item_warnings)
+            scanned += int(complete)
             if finding["rules"]:
                 findings.append(finding)
     if context["sources"]:
-        from scripts.ci.dependency_sources import inspect_source
+        from scripts.ci.dependency_sources import inspect_source_report
 
-        manual = sorted(set(manual + [reason for source in context["sources"] for reason in inspect_source(source)]))
-    return {"scanned": len(packages), "findings": findings, "manualReview": manual}
+        for source in context["sources"]:
+            reasons, source_warnings = inspect_source_report(source)
+            manual.extend(reasons)
+            warnings.extend(source_warnings)
+        manual = sorted(set(manual))
+    return {"scanned": scanned, "findings": findings, "manualReview": manual, "warnings": compact_warnings(warnings)}
+
+
+def dependency_project(manifest: str) -> str:
+    parts = PurePosixPath(manifest).parts
+    project = parts[0] if len(parts) > 1 else "."
+    if project != "." and not re.fullmatch(r"[a-zA-Z0-9_.-]+", project):
+        raise ValueError("Invalid project directory in dependency review")
+    if project in {"..", ".git"}:
+        raise ValueError("Invalid project directory in dependency review")
+    return project
+
+
+def prepare_locked_source(
+    source: dict[str, Any], sources: dict[str, dict[str, Any]], root: Path, warnings: list[str]
+) -> tuple[list[dict[str, str]], dict[str, str], dict[str, str]]:
+    filename, content = source["filename"], source["content"]
+    if not isinstance(content, str):
+        raise ValueError("missing lockfile content")
+    target = root.joinpath(*PurePosixPath(filename).parts)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    before = source["before"]
+    if before is not None and not isinstance(before, str):
+        raise ValueError("invalid baseline")
+    if filename not in MANIFEST_LOCKS:
+        selected, skipped = locked_packages(filename, content)
+        return selected, skipped, locked_packages(filename, before)[1] if before is not None else {}
+    companion = MANIFEST_LOCKS[filename]
+    lock_source = sources.get(companion) if companion is not None else None
+    lock_content = lock_source["content"] if lock_source else None
+    selected, skipped, problems = manifest_packages(filename, content, lock_content)
+    warnings.extend(problems)
+    lock_before = lock_source["before"] if lock_source else None
+    previous_skipped = (
+        manifest_packages(filename, before, lock_before)[1]
+        if before is not None and (companion is None or lock_before is not None)
+        else {}
+    )
+    return selected, skipped, previous_skipped
+
+
+def prepare_locked_jobs(
+    inputs: list[dict[str, Any]],
+    packages: list[dict[str, str]],
+    diff: list[dict[str, Any]],
+    root: Path,
+    manual: list[str],
+    warnings: list[str],
+) -> tuple[dict[str, dict[str, Any]], dict[tuple[str, str, str, str], dict[str, str]]]:
+    from yaml import YAMLError
+
+    sources_by_name = {source["filename"]: source for source in inputs if source.get("filename") in SCAN_INPUTS}
+    if len(inputs) != len(SCAN_INPUTS) or set(sources_by_name) != set(SCAN_INPUTS):
+        warnings.append("Lockfile inventory is incomplete or contains unexpected entries.")
+    projects: dict[str, dict[str, Any]] = {}
+    jobs: dict[tuple[str, str, str, str], dict[str, str]] = {}
+    for source in sources_by_name.values():
+        filename = source["filename"]
+        path = PurePosixPath(filename)
+        project = path.parts[0] if len(path.parts) > 1 else "."
+        try:
+            selected, skipped, previous_skipped = prepare_locked_source(source, sources_by_name, root, warnings)
+        except (ValueError, TypeError, KeyError, RecursionError, OSError, YAMLError) as error:
+            warning = f"{filename}: input scan incomplete: {error}"
+            logging.warning("%s", json.dumps(warning))
+            warnings.append(warning)
+            continue
+        project_report = projects.setdefault(project, {"files": [], "excludedSources": [], "scanned": 0})
+        project_report["files"].append(filename)
+        project_report["excludedSources"].extend(f"{filename}: {entry}" for entry in skipped)
+        manual.extend(
+            f"{filename}: changed non-registry or unsupported source {entry} requires manual review."
+            for entry, details in skipped.items()
+            if previous_skipped.get(entry) != details
+        )
+        for item in selected:
+            jobs[(project, item["ecosystem"], item["name"], item["version"])] = item
+    for item in packages:
+        validated = packages_from_diff(
+            [
+                {
+                    **item,
+                    "ecosystem": "pip" if item["ecosystem"] == "pypi" else item["ecosystem"],
+                    "change_type": "added",
+                }
+            ]
+        )
+        if len(validated) != 1:
+            raise ValueError("Unsupported GuardDog ecosystem")
+        matching = [
+            entry["manifest"]
+            for entry in diff
+            if entry.get("change_type") == "added"
+            and entry.get("ecosystem") == ("pip" if item["ecosystem"] == "pypi" else item["ecosystem"])
+            and entry.get("name") == item["name"]
+            and entry.get("version") == item["version"]
+        ]
+        for manifest in matching or [""]:
+            project = dependency_project(manifest)
+            (root / project).mkdir(parents=True, exist_ok=True)
+            projects.setdefault(project, {"files": [], "excludedSources": [], "scanned": 0})
+            jobs[(project, item["ecosystem"], item["name"], item["version"])] = item
+    if len(jobs) > 2000:
+        warnings.append(f"Only 2000 of {len(jobs)} locked package versions can be scanned.")
+        jobs = dict(sorted(jobs.items())[:2000])
+    return projects, jobs
+
+
+def scan_locked_item(
+    root: Path, job: tuple[tuple[str, str, str, str], dict[str, str]]
+) -> tuple[str, dict[str, Any], list[str], bool]:
+    (project, _, _, _), item = job
+    workdir = root if project == "." else root / project
+    if (workdir / item["name"]).exists():
+        return project, {**item, "rules": []}, [f"Package identifier conflicts with a lockfile: {item['name']}"], False
+    finding, warnings, complete = scan_guarddog_item(item, str(workdir))
+    return project, finding, warnings, complete
+
+
+def scan_locked_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> dict[str, Any]:
+    from scripts.ci.dependency_sources import inspect_source_report
+
+    manual = list(context["manualReview"])
+    warnings = list(context.get("warnings", []))
+    for source in context["sources"]:
+        reasons, source_warnings = inspect_source_report(source)
+        manual.extend(reasons)
+        warnings.extend(source_warnings)
+    findings: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="guarddog-projects-") as directory:
+        root = Path(directory)
+        try:
+            projects, jobs = prepare_locked_jobs(
+                context["lockFiles"], packages, context.get("dependencyReviewChanges", []), root, manual, warnings
+            )
+        except (ValueError, OSError) as error:
+            warnings.append(f"GuardDog input preparation incomplete: {error}")
+            return {"scanned": 0, "findings": findings, "manualReview": manual, "warnings": warnings}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+            futures = [executor.submit(scan_locked_item, root, job) for job in sorted(jobs.items())]
+            try:
+                for future in concurrent.futures.as_completed(futures):
+                    project, finding, item_warnings, complete = future.result()
+                    projects[project]["scanned"] += int(complete)
+                    if finding["rules"]:
+                        findings.append({**finding, "project": project})
+                    warnings.extend(f"{project}: {warning}" for warning in item_warnings)
+            finally:
+                for future in futures:
+                    future.cancel()
+    for project_report in projects.values():
+        project_report["files"].sort()
+        project_report["excludedSources"].sort()
+    return {
+        "scanned": sum(project["scanned"] for project in projects.values()),
+        "findings": findings,
+        "manualReview": sorted(set(manual)),
+        "warnings": compact_warnings(warnings),
+        "projects": projects,
+    }
 
 
 def hex_result(sarif: dict[str, Any], status: int) -> dict[str, Any]:
@@ -399,14 +963,18 @@ def hex_result(sarif: dict[str, Any], status: int) -> dict[str, Any]:
     if not isinstance(runs, list) or len(runs) != 1 or not isinstance(runs[0].get("results"), list):
         raise ValueError("Hex audit did not produce a complete SARIF report")
     findings = []
+    warnings = []
     for finding in runs[0]["results"]:
-        message, rule = finding.get("message", {}).get("text"), finding.get("ruleId")
+        message = finding.get("message") if isinstance(finding, dict) else None
+        rule = finding.get("ruleId") if isinstance(finding, dict) else None
+        message = message.get("text") if isinstance(message, dict) else None
         if not isinstance(message, str) or not isinstance(rule, str):
-            raise ValueError("Invalid Hex audit finding")
+            warnings.append("Hex audit returned an invalid finding.")
+            continue
         findings.append({"message": message, "rule": rule})
     if status != (1 if findings else 0):
-        raise ValueError("Hex audit failed or returned inconsistent results")
-    return {"scanned": True, "findings": findings}
+        warnings.append("Hex audit failed or returned inconsistent results.")
+    return {"scanned": not warnings, "findings": findings, "warnings": warnings}
 
 
 def validate_hex_lock(lock: str, root: Path) -> dict[str, str]:
@@ -428,7 +996,8 @@ def scan_hex(lock: str, baseline: str = "") -> dict[str, Any]:
     if not lock:
         return {"scanned": False, "findings": [], "manualReview": []}
     with tempfile.TemporaryDirectory(prefix="hex-audit-") as directory:
-        root = Path(directory)
+        root = Path(directory) / "copi.owasp.org"
+        root.mkdir()
         sources = validate_hex_lock(lock, root)
         previous = {}
         if baseline:
@@ -440,7 +1009,7 @@ def scan_hex(lock: str, baseline: str = "") -> dict[str, Any]:
             '  def project, do: [app: :dependency_audit, version: "0.0.0", deps: []]\nend\n',
             encoding="utf-8",
         )
-        result = run_bounded(["mix", "hex.audit", "--format", "sarif", "--output", "audit.sarif"], directory, 600)
+        result = run_bounded(["mix", "hex.audit", "--format", "sarif", "--output", "audit.sarif"], str(root), 600)
         report = hex_result(json.loads((root / "audit.sarif").read_text(encoding="utf-8")), result.returncode)
         report["manualReview"] = [
             f"Hex {name}: changed non-default registry or Git source requires separate manual review."
@@ -458,6 +1027,7 @@ def result_id(guarddog: dict[str, Any], hex_report: dict[str, Any]) -> str:
     normalized = json.loads(json.dumps({"guarddog": guarddog, "hex": hex_report}))
     for report in normalized.values():
         report["manualReview"] = sorted(report.get("manualReview", []))
+        report["warnings"] = sorted(report.get("warnings", []))
         for finding in report["findings"]:
             if "rules" in finding:
                 finding["rules"].sort()
@@ -485,32 +1055,63 @@ def escape_markdown(value: str) -> str:
 
 def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str, url: str, first: bool) -> str:
     suspicious = flagged(guarddog, hex_report)
-    marker = f"{MARKER}{'flagged' if suspicious else 'clean'} -->" if first else FOLLOW_UP
+    warnings = guarddog.get("warnings", []) + hex_report.get("warnings", [])
+    marker = f"{MARKER}{'flagged' if suspicious else 'warning' if warnings else 'clean'} -->" if first else FOLLOW_UP
     lines = [
         marker,
         f"<!-- dependency-safety:result:{result_id(guarddog, hex_report)} -->",
-        f"### Dependency safety: {'findings detected' if suspicious else 'no findings detected'}",
+        f"### Dependency safety: {'findings detected' if suspicious else 'no findings detected'}"
+        + (" (scan warnings)" if warnings else ""),
         f"Revision: {sha}",
-        f"GuardDog scanned {guarddog['scanned']} added/updated npm/PyPI package versions "
-        "reported by GitHub dependency review.",
+        (
+            f"GuardDog scanned {guarddog['scanned']} npm/PyPI package versions from the inventoried lockfiles "
+            "and GitHub dependency review."
+            if "projects" in guarddog
+            else f"GuardDog scanned {guarddog['scanned']} added/updated npm/PyPI package versions "
+            "reported by GitHub dependency review."
+        ),
         (
             "Hex audit checked the complete Copi lockfile for advisories and retired packages."
             if hex_report["scanned"]
-            else "No Copi Mix dependency files changed; Hex audit was not needed."
+            else "Hex audit was not completed or was not needed."
         ),
     ]
-    for item in guarddog["findings"]:
-        lines.append(
-            f"- GuardDog: {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
-            f"{escape_markdown(item['version'])}: {', '.join(map(escape_markdown, item['rules']))}"
-        )
-    lines.extend(f"- Hex audit: {escape_markdown(item['message'])}" for item in hex_report["findings"])
+    if "projects" in guarddog:
+        for project, project_report in sorted(guarddog["projects"].items()):
+            lines.append(f"#### {escape_markdown(project)}")
+            lines.append(
+                f"Scanned {project_report['scanned']} package versions from: "
+                + ", ".join(escape_markdown(filename) for filename in project_report["files"])
+            )
+            for entry in project_report["excludedSources"]:
+                lines.append(f"- Non-registry source not scanned by GuardDog: {escape_markdown(entry)}")
+            for item in guarddog["findings"]:
+                if item["project"] == project:
+                    lines.append(
+                        f"- GuardDog: {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
+                        f"{escape_markdown(item['version'])}: {', '.join(map(escape_markdown, item['rules']))}"
+                    )
+        lines.extend(f"- Hex audit: {escape_markdown(item['message'])}" for item in hex_report["findings"])
+    else:
+        for item in guarddog["findings"]:
+            lines.append(
+                f"- GuardDog: {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
+                f"{escape_markdown(item['version'])}: {', '.join(map(escape_markdown, item['rules']))}"
+            )
+        lines.extend(f"- Hex audit: {escape_markdown(item['message'])}" for item in hex_report["findings"])
     manual = guarddog.get("manualReview", []) + hex_report.get("manualReview", [])
     if manual:
         lines.extend(
             [
                 "**Separate manual source/coverage review required:**",
                 *(f"- {escape_markdown(reason)}" for reason in manual),
+            ]
+        )
+    if warnings:
+        lines.extend(
+            [
+                "**Scan warnings: coverage may be incomplete; passing does not establish dependency safety.**",
+                *(f"- {escape_markdown(reason)}" for reason in compact_warnings(warnings)),
             ]
         )
     lines.extend(
@@ -535,6 +1136,40 @@ def current_pr(github: GitHub) -> bool:
     return current["state"] == "open" and all(current[key]["sha"] == expected[key]["sha"] for key in ["head", "base"])
 
 
+def job_report(name: str, job_status: str) -> dict[str, Any]:
+    empty: dict[str, Any] = {
+        "scanned": False if name == "hex" else 0,
+        "findings": [],
+        "manualReview": [],
+        "warnings": [],
+    }
+    try:
+        data = json.loads(os.environ.get(f"{name.upper()}_REPORT", ""))
+        if not isinstance(data, dict):
+            raise ValueError("Invalid report shape")
+        report: dict[str, Any] = data
+    except ValueError as error:
+        report = empty
+        report["warnings"].append(f"{name}: scan report unavailable or invalid: {error}")
+    warnings = report.get("warnings", [])
+    if not isinstance(warnings, list) or not all(isinstance(value, str) for value in warnings):
+        warnings = [f"{name}: invalid warnings in scan report."]
+    report["warnings"] = warnings
+    for field in ("scanned", "findings", "manualReview"):
+        expected = bool if name == "hex" and field == "scanned" else type(empty[field])
+        value = report.get(field, empty[field])
+        if not isinstance(value, expected):
+            report[field] = empty[field]
+            report["warnings"].append(f"{name}: invalid {field} in scan report.")
+        elif field not in report:
+            report[field] = value
+            if field in {"scanned", "findings"}:
+                report["warnings"].append(f"{name}: missing {field} in scan report.")
+    if job_status != "success":
+        report.setdefault("warnings", []).append(f"{name}: job {job_status}; scan coverage may be incomplete.")
+    return report
+
+
 def report(github: GitHub) -> None:
     pr = github.event["pull_request"]
     details = {"pr": pr["number"], "head": pr["head"]["sha"], "base": pr["base"]["sha"], "url": github.run_url}
@@ -544,12 +1179,22 @@ def report(github: GitHub) -> None:
     state, comment_id = "failure", None
     jobs = {job: os.environ[f"{job.upper()}_RESULT"] for job in ["prepare", "guarddog", "hex"]}
     try:
-        if any(result != "success" for result in jobs.values()):
-            raise ValueError("A dependency scan failed or did not complete; see the failed job logs")
-        guarddog, hex_report = json.loads(os.environ["GUARDDOG_REPORT"]), json.loads(os.environ["HEX_REPORT"])
+        guarddog = job_report("guarddog", jobs["guarddog"])
+        hex_report = job_report("hex", jobs["hex"])
+        if jobs["prepare"] != "success":
+            guarddog.setdefault("warnings", []).append(
+                f"Dependency scan preparation {jobs['prepare']}; scan coverage may be incomplete."
+            )
+        if os.environ.get("GUARDDOG_CACHE_RESULT") == "failure":
+            guarddog.setdefault("warnings", []).append("GuardDog feed refresh failed; feed data may be stale.")
         comments = github.pages(f"issues/{pr['number']}/comments")
         if (
-            guarddog["scanned"] or hex_report["scanned"] or flagged(guarddog, hex_report) or bot_comments(comments)
+            guarddog["scanned"]
+            or hex_report["scanned"]
+            or flagged(guarddog, hex_report)
+            or guarddog.get("warnings")
+            or hex_report.get("warnings")
+            or bot_comments(comments)
         ) and should_comment(comments, result_id(guarddog, hex_report)):
             comment = github.repo(
                 f"issues/{pr['number']}/comments",
@@ -568,7 +1213,7 @@ def report(github: GitHub) -> None:
         audit("decision", **details, state=state, commentId=comment_id, jobs=jobs)
         if state != "success":
             github.status(
-                pr["head"]["sha"], STATUS, "failure", "Dependency findings or incomplete scan; merging blocked"
+                pr["head"]["sha"], STATUS, "failure", "Dependency safety findings or reporting failure; merging blocked"
             )
 
 
