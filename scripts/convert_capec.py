@@ -33,12 +33,11 @@ def create_capec_pages(
     asvs_version: str,
 ) -> None:
     patterns = data["Attack_Pattern_Catalog"]["Attack_Patterns"]
-    directory = Path(__file__).parent.resolve()
     pages = 0
     for i in patterns["Attack_Pattern"]:
         pages += 1
         name = str(i["_ID"])
-        capec_path = directory / convert_vars.args.output_path / name
+        capec_path = Path(convert_vars.args.output_path) / name
         create_folder(capec_path)
         filepath = capec_path / "index.md"
         f = open(filepath, "w", encoding="utf-8")
@@ -62,7 +61,7 @@ def create_capec_pages(
         pages += 1
         logging.info("Processing CAPEC category with ID %s", str(i["_ID"]))
         name = str(i["_ID"])
-        capec_path = directory / convert_vars.args.output_path / name
+        capec_path = Path(convert_vars.args.output_path) / name
         create_folder(capec_path)
         filepath = capec_path / "index.md"
         f = open(filepath, "w", encoding="utf-8")
