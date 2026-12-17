@@ -118,8 +118,120 @@ class DependencyPolicyTest(unittest.TestCase):
         )
         self.assertEqual(safety.dependency_policy([], [{**entry, "change_type": "removed"}])["packages"], [])
 
+    def test_actions_do_not_require_unsupported_ecosystem_review(self) -> None:
+        filename = ".github/workflows/zap-nightly-scan.yml"
+        files = [{"filename": filename, "status": "modified"}]
+        action = {"change_type": "added", "ecosystem": "actions", "manifest": filename}
+        policy = safety.dependency_policy(files, [action])
+        self.assertEqual(policy["manualReview"], [])
+        self.assertEqual(policy["warnings"], [])
+
 
 class ScannerTest(unittest.TestCase):
+    @patch.object(safety, "run_guarddog")
+    def test_changed_github_actions_are_scanned_at_their_exact_refs(self, run: Mock) -> None:
+        sha = "a" * 40
+        old = "b" * 40
+        before = f"jobs:\n  build:\n    steps:\n      - uses: owner/repo@{old}\n      - uses: other/repo@{old}\n"
+        after = (
+            f"jobs:\n  reuse:\n    uses: owner/repo/.github/workflows/build.yml@{sha}\n"
+            f"  build:\n    steps:\n      - uses: owner/repo/subdir@{sha}\n      - uses: other/repo@{old}\n"
+        )
+        context = {
+            "manualReview": [],
+            "sources": [],
+            "workflowSources": [{"filename": ".github/workflows/build.yml", "before": before, "after": after}],
+            "dependencyReviewChanges": [
+                {"ecosystem": "actions", "change_type": "added", "name": "owner/repo", "version": sha}
+            ],
+        }
+        data = {"package": "owner/repo", "issues": 1, "results": {"malicious-code": ["finding"]}, "errors": {}}
+        run.return_value = subprocess.CompletedProcess([], 0, json.dumps(data), "")
+        report = safety.scan_guarddog([], context)
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(
+            run.call_args.args[0],
+            ["guarddog", "github_action", "scan", "owner/repo", "--version", sha, "--output-format", "json"],
+        )
+        self.assertEqual(report["scanned"], 1)
+        self.assertTrue(safety.flagged(report, NO_HEX))
+        self.assertEqual(report["findings"][0]["rules"], ["malicious-code"])
+
+    @patch.object(safety, "run_guarddog")
+    def test_action_findings_survive_scanner_errors_and_mixed_project_reporting(self, run: Mock) -> None:
+        data = {"package": "owner/repo", "issues": 1, "results": {"malicious-code": ["finding"]}, "errors": {"x": "y"}}
+        run.return_value = subprocess.CompletedProcess([], 1, json.dumps(data), "network error")
+        context = {
+            "dependencyReviewChanges": [
+                {"ecosystem": "actions", "change_type": "added", "name": "owner/repo", "version": "a" * 40}
+            ]
+        }
+        report: dict[str, Any] = {
+            "scanned": 1,
+            "findings": [{**PACKAGE, "rules": ["typosquatting"], "project": "site"}],
+            "manualReview": [],
+            "warnings": [],
+            "projects": {"site": {"files": ["site/package.json"], "excludedSources": [], "scanned": 1}},
+        }
+        result = safety.scan_guarddog_actions(report, context)
+        self.assertEqual(result["scanned"], 1)
+        self.assertTrue(result["warnings"])
+        self.assertEqual(result["findings"][1]["project"], ".github")
+        self.assertTrue(safety.flagged(result, NO_HEX))
+        body = safety.comment_body(result, NO_HEX, "head", "https://example.test", True)
+        self.assertIn("malicious", body)
+        self.assertIn("typosquatting", body)
+
+    def test_invalid_workflow_inputs_warn_without_hiding_other_references(self) -> None:
+        context = {
+            "workflowSources": [
+                {"filename": ".github/workflows/invalid.yml", "before": None, "after": "jobs: ["},
+                {"filename": ".github/workflows/valid.yml", "before": None, "after": "jobs:\n  x:\n    uses: a/b@v1"},
+            ]
+        }
+        actions, warnings, _ = safety.action_scan_inputs(context)
+        self.assertEqual(actions[0]["name"], "a/b")
+        self.assertTrue(any("invalid.yml" in warning and "incomplete" in warning for warning in warnings))
+
+    def test_incomplete_action_inputs_and_scan_limit_are_reported(self) -> None:
+        context = {
+            "workflowSources": [
+                {"filename": ".github/workflows/missing.yml", "before": None, "after": None},
+                {"filename": ".github/workflows/invalid.yml", "before": None, "after": "jobs:\n  x:\n    uses: 42"},
+            ],
+            "dependencyReviewChanges": [
+                {"ecosystem": "actions", "change_type": "added", "name": "a/b", "version": None},
+                *[
+                    {"ecosystem": "actions", "change_type": "added", "name": f"a/repo{index}", "version": "a" * 40}
+                    for index in range(201)
+                ],
+            ],
+        }
+        actions, warnings, _ = safety.action_scan_inputs(context)
+        self.assertEqual(len(actions), 200)
+        self.assertTrue(any("Only 200 of 201" in warning for warning in warnings))
+        self.assertTrue(any("invalid name or version" in warning for warning in warnings))
+        self.assertEqual(sum("incomplete" in warning for warning in warnings), 2)
+
+    def test_action_inputs_warn_on_invalid_references_and_scan_mutable_refs(self) -> None:
+        context = {
+            "workflowSources": [
+                {
+                    "filename": ".github/workflows/build.yml",
+                    "before": "jobs: {}",
+                    "after": (
+                        "jobs:\n  build:\n    steps:\n      - uses: owner/repo@v1\n"
+                        "      - uses: docker://example/image:latest\n      - uses: ./local/action\n"
+                        "      - uses: owner/repo@../../bad\n"
+                    ),
+                }
+            ]
+        }
+        actions, warnings, _ = safety.action_scan_inputs(context)
+        self.assertEqual(actions, [{"ecosystem": "github_action", "name": "owner/repo", "version": "v1"}])
+        self.assertTrue(any("mutable ref" in warning for warning in warnings))
+        self.assertEqual(sum("not scanned" in warning for warning in warnings), 3)
+
     def lockfile_inputs(self) -> list[dict[str, str]]:
         documents = {
             "Pipfile.lock": json.dumps(
@@ -427,6 +539,16 @@ class ScannerTest(unittest.TestCase):
         self.assertEqual(warning["if"], "steps.refresh.outcome == 'failure'")
         self.assertIn("::warning::", warning["run"])
 
+    def test_hex_job_uses_supported_runner_and_reports_missing_artifacts_as_warnings(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        workflow = yaml.safe_load(
+            (root / ".github" / "workflows" / "dependency-safety.yml").read_text(encoding="utf-8")
+        )
+        job = workflow["jobs"]["hex"]
+        self.assertEqual(job["runs-on"], "ubuntu-24.04")
+        preserve = next(step for step in job["steps"] if step.get("name") == "Preserve Hex result")
+        self.assertEqual(preserve["with"]["if-no-files-found"], "warn")
+
     @patch.object(safety, "run_bounded")
     def test_guarddog_isolated_arguments_metadata_findings_and_source_review(self, run: Mock) -> None:
         directories = []
@@ -641,6 +763,33 @@ class ReleaseAgeTest(unittest.TestCase):
 
 class PreparationTest(unittest.TestCase):
     @patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request_target"})
+    @patch.object(safety, "prepare_lockfiles")
+    @patch.object(safety, "audit")
+    @patch.object(safety, "output")
+    def test_action_only_change_prepares_workflow_without_registry_or_hex(
+        self, output: Mock, audit: Mock, prepare_lockfiles: Mock
+    ) -> None:
+        github = github_fixture()
+        github.pages.return_value = [{"filename": ".github/workflows/build.yml", "status": "modified"}]
+        content = "jobs:\n  build:\n    steps:\n      - uses: owner/repo@v1\n"
+        github.repo.side_effect = lambda endpoint: (
+            []
+            if endpoint.startswith("dependency-graph")
+            else {
+                "type": "file",
+                "encoding": "base64",
+                "size": len(content),
+                "content": base64.b64encode(content.encode()).decode(),
+            }
+        )
+        safety.prepare(github)
+        output.assert_any_call("needs_scan", True)
+        self.assertNotIn(("needs_hex", True), [call.args for call in output.call_args_list])
+        prepare_lockfiles.assert_not_called()
+        self.assertEqual(audit.call_args.kwargs["workflowSources"][0]["after"], content)
+        self.assertEqual(audit.call_args.kwargs["lockFiles"], [])
+
+    @patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request_target"})
     @patch.object(safety, "audit")
     @patch.object(safety, "output")
     def test_prepared_inputs_bind_sources_and_hex_baseline_to_the_revisions(self, output: Mock, audit: Mock) -> None:
@@ -793,6 +942,25 @@ class ReportingTest(unittest.TestCase):
             safety.report(self.github)
         with self.assertRaisesRegex(ValueError, "changed before"):
             safety.complete(self.github)
+
+    def test_unscannable_actions_warn_without_blocking_the_gate(self) -> None:
+        context = {
+            "manualReview": [],
+            "sources": [],
+            "workflowSources": [
+                {
+                    "filename": ".github/workflows/build.yml",
+                    "before": "jobs: {}",
+                    "after": "jobs:\n  x:\n    uses: ./local",
+                }
+            ],
+        }
+        os.environ["GUARDDOG_REPORT"] = json.dumps(safety.scan_guarddog([], context))
+        safety.report(self.github)
+        body = self.github.repo.call_args.args[2]["body"]
+        self.assertIn("not scanned", body)
+        safety.complete(self.github)
+        self.github.status.assert_called_with("head", safety.STATUS, "success", "base:base")
 
     def test_failed_jobs_preserve_reported_findings_and_cache_warnings(self) -> None:
         os.environ.update(

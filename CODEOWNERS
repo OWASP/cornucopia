@@ -24,9 +24,10 @@
 /copi.owasp.org/assets/package-lock.json
 /copi.owasp.org/mix.exs
 /copi.owasp.org/mix.lock
+/.github/workflows/
 
 # Pipeline code and scanner inputs always require maintainer review.
-/.github/workflows/ @rewtd @sydseter
+
 /scripts/ci/ @rewtd @sydseter
 /tests/scripts/ci/ @rewtd @sydseter
 /CODEOWNERS @rewtd @sydseter

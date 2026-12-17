@@ -50,7 +50,7 @@ It is language, platform, and technology agnostic. Visit: https://cornucopia.owa
 
 ### Dependabot automation
 
-Allow GitHub Actions to create and approve pull requests in repository settings. The nightly Dependabot workflow runs at 02:00 UTC and approves eligible patches only when the PR is at least 24 hours old, has no merge conflicts, and has a successful matching build. Added/updated npm and PyPI versions must also have been published at least 24 hours earlier. The exact npm version's publication time and the latest upload time among a PyPI version's distribution files are checked directly with the default registries. Missing/invalid dates and registry failures prevent approval. This package-age policy applies to automatic approval, not manual merges, and does not cover Hex releases. PRs that are not ready are checked again the next night.
+Allow GitHub Actions to create and approve pull requests in repository settings. The nightly Dependabot workflow runs at 00:00, 02:00 and 04:00 UTC and approves eligible patches only when the PR is at least 24 hours old, has no merge conflicts, and has a successful matching build. GitHub may delay scheduled runs. Added/updated npm and PyPI versions must also have been published at least 24 hours earlier. The exact npm version's publication time and the latest upload time among a PyPI version's distribution files are checked directly with the default registries. Missing/invalid dates and registry failures prevent approval. This package-age policy applies to automatic approval, not manual merges, and does not cover Hex releases. PRs that are not ready are checked again at the next scheduled run.
 
 Eligibility is recorded on PR events. Existing PRs without an eligibility result need a new PR event, such as a rebase or edit; a failed eligibility run must be rerun or retriggered.
 
@@ -86,9 +86,14 @@ Changed dependency files with no usable added-version coverage produce warnings,
 scan coverage. Recognized manifest/lockfile pairs may share coverage within their project; this is not proof of
 complete dependency-graph coverage. New/changed Git, local, alias, patched and custom-registry declarations are
 reviewed separately rather than silently scanned as public-registry packages. Registry configuration changes,
-unsupported dependency additions and executable Mix manifest changes also require manual review.
+unsupported non-Actions dependency additions and executable Mix manifest changes also require manual review.
+GuardDog also scans added or changed remote GitHub Actions and reusable workflow references found in changed
+workflows or dependency review. Subdirectory references are scanned as their entire repository at the specified
+ref. Local actions, Docker references, invalid inputs and scanner failures produce non-blocking warnings; mutable
+refs can change after scanning. The separate Actions allowlist and SHA-pinning policy still applies.
 Hex 2.8.0 audits the complete Copi lockfile when dependency files change, checking known advisories and retired
-packages. PR project code and dependency install scripts are not executed; only a validated literal Hex lockfile is used.
+packages. The Hex job uses Ubuntu 24.04 for compatibility with its pinned setup action. PR project code and dependency
+install scripts are not executed; only a validated literal Hex lockfile is used.
 New/changed non-default Hex sources are compared with the base lockfile and require separate review; an unchanged
 Git entry is not treated as a newly introduced source. Neither scanner guarantees that a package is safe, and Hex
 audit is not a detector for previously unknown malware. Unknown malware, unreported dependencies, compromised

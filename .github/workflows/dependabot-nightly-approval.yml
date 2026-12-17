@@ -2,7 +2,7 @@ name: Dependabot nightly approval
 
 on:
   schedule:
-    - cron: '0 2 * * *'
+    - cron: '0 0,2,4 * * *'
 
 permissions: {}
 

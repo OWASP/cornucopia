@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import Mock, patch
 
+import yaml
+
 from scripts.ci import dependabot
 from scripts.ci.github import GitHub
 
@@ -30,6 +32,11 @@ NOW = datetime(2026, 1, 3, tzinfo=timezone.utc)
 
 
 class DependabotTest(unittest.TestCase):
+    def test_nightly_approval_runs_three_times_two_hours_apart(self) -> None:
+        workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-nightly-approval.yml"
+        schedule = yaml.safe_load(workflow.read_text(encoding="utf-8"))[True]["schedule"]
+        self.assertEqual(schedule, [{"cron": "0 0,2,4 * * *"}])
+
     def setUp(self) -> None:
         info = patch("scripts.ci.dependabot.logging.info")
         info.start()

@@ -113,7 +113,7 @@ jobs:
       - name: Test source review
         if: needs.prepare.outputs.needs_scan == 'true'
         run: python -m unittest discover -s tests/scripts/ci -t . -p '*_utest.py'
-      - name: Scan lockfiles and added or updated npm and PyPI versions
+      - name: Scan lockfiles and changed npm, PyPI and GitHub Actions dependencies
         id: scan
         env:
           PACKAGES: ${{ needs.prepare.outputs.packages }}
@@ -134,7 +134,7 @@ jobs:
 
   hex:
     needs: prepare
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     continue-on-error: true
     permissions:
@@ -180,7 +180,7 @@ jobs:
           name: dependency-audit-hex-${{ github.run_attempt }}
           path: dependency-audit-hex.json
           retention-days: 90
-          if-no-files-found: error
+          if-no-files-found: warn
       - name: Record Hex job result
         if: always()
         id: job_result

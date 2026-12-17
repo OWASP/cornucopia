@@ -134,10 +134,16 @@ def dependency_kind(filename: str) -> str | None:
     return None
 
 
+def added_action_manifests(diff: list[dict[str, Any]]) -> set[str]:
+    return {entry["manifest"] for entry in diff if entry["change_type"] == "added" and entry["ecosystem"] == "actions"}
+
+
 def dependency_policy(files: list[dict[str, Any]], diff: list[dict[str, Any]]) -> dict[str, Any]:
-    packages, manual_review, usable = [], [], set()
+    packages, usable = [], added_action_manifests(diff)
+    manual_review: list[str] = []
+    warnings: list[str] = []
     for entry in diff:
-        if entry["change_type"] != "added":
+        if entry["change_type"] != "added" or entry["ecosystem"] == "actions":
             continue
         if entry["ecosystem"] == "hex" and entry["manifest"] == "copi.owasp.org/mix.lock":
             continue
@@ -160,7 +166,7 @@ def dependency_policy(files: list[dict[str, Any]], diff: list[dict[str, Any]]) -
                 manual_review.append(
                     f"{name}: executable Mix manifest or unsupported Mix project requires manual source review."
                 )
-    warnings = coverage_findings(files, diff, usable)
+    warnings.extend(coverage_findings(files, diff, usable))
     selected = packages_from_diff(
         [
             {**item, "ecosystem": "pip" if item["ecosystem"] == "pypi" else "npm", "change_type": "added"}
@@ -552,19 +558,31 @@ def prepare(github: GitHub) -> None:
         "event": os.environ["GITHUB_EVENT_NAME"],
     }
     audit("context", **details)
-    github.status(head, STATUS, "pending", "Checking npm, PyPI and Hex dependencies")
+    github.status(head, STATUS, "pending", "Checking npm, PyPI, Hex and Actions dependencies")
     files = github.pages(f"pulls/{pr['number']}/files")
     if len(files) != pr["changed_files"]:
         raise ValueError("Incomplete pull request file list")
     diff = github.repo(f"dependency-graph/compare/{base}...{head}")
     policy = dependency_policy(files, diff)
     sources: list[dict[str, str | None]] = []
+    workflows: list[dict[str, str | None]] = []
     for file in files:
-        if dependency_kind(file["filename"]) not in {"npm", "pip"} or file["status"] == "removed":
+        name = PurePosixPath(file["filename"])
+        is_workflow = (
+            len(name.parts) == 3
+            and name.parts[:2] == (".github", "workflows")
+            and name.suffix
+            in {
+                ".yml",
+                ".yaml",
+            }
+        )
+        if (dependency_kind(file["filename"]) not in {"npm", "pip"} and not is_workflow) or file["status"] == "removed":
             continue
-        if len(sources) >= 50:
+        target = workflows if is_workflow else sources
+        if len(target) >= 50:
             raise ValueError("Too many dependency files; manual review required")
-        sources.append(
+        target.append(
             {
                 "filename": file["filename"],
                 "before": (
@@ -580,12 +598,19 @@ def prepare(github: GitHub) -> None:
         for file in files
         for name in [file["filename"], file.get("previous_filename")]
     )
-    needs_scan = bool(policy["packages"] or sources or dependency_changed)
-    lock_files = prepare_lockfiles(github, head, files, sources, policy) if needs_scan else []
-    details.update(policy, dependencyReviewChanges=diff, sources=sources, lockFiles=lock_files)
+    needs_registry_scan = bool(policy["packages"] or sources or dependency_changed)
+    needs_scan = (
+        needs_registry_scan
+        or bool(workflows)
+        or any(entry.get("ecosystem") == "actions" and entry.get("change_type") == "added" for entry in diff)
+    )
+    lock_files = prepare_lockfiles(github, head, files, sources, policy) if needs_registry_scan else []
+    details.update(
+        policy, dependencyReviewChanges=diff, sources=sources, workflowSources=workflows, lockFiles=lock_files
+    )
     output("packages", policy["packages"])
     output("needs_scan", needs_scan)
-    if needs_scan:
+    if needs_registry_scan:
         lock_path = "copi.owasp.org/mix.lock"
         lock = read_content(github, lock_path, head).encode()
         added = any(file["filename"] == lock_path and file["status"] == "added" for file in files)
@@ -765,10 +790,126 @@ def compact_warnings(warnings: list[str]) -> list[str]:
     return unique
 
 
+def workflow_action_refs(content: str) -> set[str]:
+    import yaml
+
+    data = yaml.safe_load(content)
+    if not isinstance(data, dict) or not isinstance(data.get("jobs"), dict):
+        raise ValueError("Invalid workflow jobs")
+    refs: set[str] = set()
+    for job in data["jobs"].values():
+        if not isinstance(job, dict) or not isinstance(job.get("steps", []), list):
+            raise ValueError("Invalid workflow job")
+        for item in [job, *job.get("steps", [])]:
+            if not isinstance(item, dict):
+                raise ValueError("Invalid workflow step")
+            value = item.get("uses")
+            if value is not None:
+                if not isinstance(value, str):
+                    raise ValueError("Invalid action reference")
+                refs.add(value)
+    return refs
+
+
+def action_target(reference: str) -> dict[str, str]:
+    name, separator, version = reference.rpartition("@")
+    parts = name.split("/")
+    if (
+        not separator
+        or len(name) > 214
+        or len(parts) < 2
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", parts[0])
+        or any(not re.fullmatch(r"[A-Za-z0-9_.-]+", part) or part in {".", ".."} for part in parts[1:])
+        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}", version)
+        or ".." in version
+        or "//" in version
+        or version.endswith(("/", ".", ".lock"))
+    ):
+        raise ValueError("not a supported GitHub action reference")
+    return {"ecosystem": "github_action", "name": "/".join(parts[:2]), "version": version}
+
+
+def changed_workflow_action_refs(sources: list[dict[str, Any]]) -> tuple[set[str], list[str], list[str]]:
+    if not sources:
+        return set(), [], []
+    import yaml
+
+    references: set[str] = set()
+    warnings: list[str] = []
+    filenames: list[str] = []
+    for source in sources:
+        filename, before, after = source["filename"], source["before"], source["after"]
+        filenames.append(filename)
+        try:
+            if not isinstance(after, str) or (before is not None and not isinstance(before, str)):
+                raise ValueError("Missing workflow content")
+            previous: set[str] = workflow_action_refs(before) if before is not None else set()
+            references.update(workflow_action_refs(after) - previous)
+        except (ValueError, TypeError, yaml.YAMLError) as error:
+            warnings.append(f"{filename}: GitHub Actions scan inputs are incomplete: {str(error)[:500]}")
+    return references, warnings, filenames
+
+
+def action_scan_inputs(context: dict[str, Any]) -> tuple[list[dict[str, str]], list[str], list[str]]:
+    references, warnings, filenames = changed_workflow_action_refs(context.get("workflowSources", []))
+    for entry in context.get("dependencyReviewChanges", []):
+        if entry.get("ecosystem") == "actions" and entry.get("change_type") == "added":
+            name, version = entry.get("name"), entry.get("version")
+            if isinstance(entry.get("manifest"), str):
+                filenames.append(entry["manifest"])
+            if isinstance(name, str) and isinstance(version, str):
+                references.add(f"{name}@{version}")
+            else:
+                warnings.append("GitHub Actions dependency review returned an invalid name or version.")
+    actions: dict[tuple[str, str], dict[str, str]] = {}
+    for reference in sorted(references):
+        try:
+            item = action_target(reference)
+        except ValueError as error:
+            warnings.append(f"GitHub Action {reference[:214]}: {error}; not scanned.")
+            continue
+        if not re.fullmatch(r"[0-9a-fA-F]{40}", item["version"]):
+            warnings.append(f"GitHub Action {reference[:214]} uses a mutable ref; its scan may not match execution.")
+        actions[(item["name"].lower(), item["version"])] = item
+    if len(actions) > 200:
+        warnings.append(f"Only 200 of {len(actions)} changed GitHub Actions can be scanned.")
+    return list(actions.values())[:200], warnings, sorted(set(filenames))
+
+
+def scan_guarddog_actions(report: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    actions, warnings, filenames = action_scan_inputs(context)
+    for warning in warnings:
+        logging.warning("%s", json.dumps(warning))
+    report["warnings"] = compact_warnings(report.get("warnings", []) + warnings)
+    if not actions:
+        return report
+
+    def scan(item: dict[str, str]) -> tuple[dict[str, Any], list[str], bool]:
+        with tempfile.TemporaryDirectory(prefix="guarddog-action-") as directory:
+            return scan_guarddog_item(item, directory)
+
+    project = None
+    if "projects" in report:
+        project = report["projects"].setdefault(".github", {"files": [], "excludedSources": [], "scanned": 0})
+        project["files"] = sorted(set(project["files"] + filenames))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(scan, item) for item in actions]
+        for future in concurrent.futures.as_completed(futures):
+            finding, item_warnings, complete = future.result()
+            report["scanned"] += int(complete)
+            if project is not None:
+                project["scanned"] += int(complete)
+            if finding["rules"]:
+                report["findings"].append({**finding, "project": ".github"} if project is not None else finding)
+            warnings.extend(item_warnings)
+    report["warnings"] = compact_warnings(report["warnings"] + warnings)
+    return report
+
+
 def scan_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> dict[str, Any]:
     if "lockFiles" in context:
         if context["lockFiles"]:
-            return scan_locked_guarddog(packages, context)
+            return scan_guarddog_actions(scan_locked_guarddog(packages, context), context)
         if packages or context["sources"]:
             raise ValueError("Lockfile inventory is missing")
     findings = []
@@ -795,7 +936,10 @@ def scan_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> di
             manual.extend(reasons)
             warnings.extend(source_warnings)
         manual = sorted(set(manual))
-    return {"scanned": scanned, "findings": findings, "manualReview": manual, "warnings": compact_warnings(warnings)}
+    return scan_guarddog_actions(
+        {"scanned": scanned, "findings": findings, "manualReview": manual, "warnings": compact_warnings(warnings)},
+        context,
+    )
 
 
 def dependency_project(manifest: str) -> str:
@@ -1064,11 +1208,11 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
         + (" (scan warnings)" if warnings else ""),
         f"Revision: {sha}",
         (
-            f"GuardDog scanned {guarddog['scanned']} npm/PyPI package versions from the inventoried lockfiles "
-            "and GitHub dependency review."
+            f"GuardDog scanned {guarddog['scanned']} npm/PyPI versions and GitHub Actions references "
+            "from inventoried lockfiles, changed workflows and GitHub dependency review."
             if "projects" in guarddog
-            else f"GuardDog scanned {guarddog['scanned']} added/updated npm/PyPI package versions "
-            "reported by GitHub dependency review."
+            else f"GuardDog scanned {guarddog['scanned']} added/updated npm/PyPI versions "
+            "and GitHub Actions references."
         ),
         (
             "Hex audit checked the complete Copi lockfile for advisories and retired packages."
@@ -1080,7 +1224,7 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
         for project, project_report in sorted(guarddog["projects"].items()):
             lines.append(f"#### {escape_markdown(project)}")
             lines.append(
-                f"Scanned {project_report['scanned']} package versions from: "
+                f"Scanned {project_report['scanned']} package versions or Actions references from: "
                 + ", ".join(escape_markdown(filename) for filename in project_report["files"])
             )
             for entry in project_report["excludedSources"]:
