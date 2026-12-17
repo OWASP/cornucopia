@@ -119,6 +119,8 @@ The trusted `master` push and daily cache workflow seeds GuardDog's bundled feed
 diagnostic-free refresh in a version-specific Actions cache. PR scans restore that cache and refresh it locally
 before processing dependency inputs; they do not write shared caches. All workflows able to write to the
 default-branch cache scope must remain trusted. Recognized feed rate limits are retried twice with bounded delays.
+If the trusted refresh fails, its workflow emits a warning and saves no new cache; the existing cache or bundled
+feed data remains available and may be stale.
 Other diagnostics, or a rate limit that persists after retrying, do not block the gate. If cache refresh fails,
 the scan continues with available feed data, which may be stale.
 Source-review findings keep this check failed: a label, ordinary approval or comment does not automatically clear

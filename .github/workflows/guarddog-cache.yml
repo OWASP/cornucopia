@@ -49,14 +49,17 @@ jobs:
           restore-keys: |
             guarddog-feeds-v1-${{ hashFiles('scripts/ci/guarddog-requirements.txt') }}-
       - name: Refresh feed data
+        id: refresh
+        continue-on-error: true
         run: python -m scripts.ci.dependency_safety warm-guarddog-cache
       - name: Save refreshed feed cache
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.refresh.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         with:
           path: ${{ runner.temp }}/guarddog-top-packages
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Verify cache is available
+        if: steps.refresh.outcome == 'success'
         id: verify_cache
         uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
         with:
@@ -64,3 +67,8 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
           lookup-only: true
           fail-on-cache-miss: true
+      - name: Warn about unsuccessful feed refresh
+        if: steps.refresh.outcome == 'failure'
+        run: |
+          echo "::warning::GuardDog feed refresh failed; no new cache was saved. Existing or bundled feed data may be stale."
+          echo "GuardDog feed refresh failed. No new cache was saved; existing or bundled feed data may be stale." >> "$GITHUB_STEP_SUMMARY"

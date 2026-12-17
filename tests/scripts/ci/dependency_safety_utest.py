@@ -417,7 +417,15 @@ class ScannerTest(unittest.TestCase):
         save = next(index for index, step in enumerate(cache_steps) if step.get("name") == "Save refreshed feed cache")
         self.assertEqual(steps[warm - 1]["with"]["key"], restore["with"]["key"])
         self.assertIn("warm-guarddog-cache", cache_steps[save - 1]["run"])
+        self.assertTrue(cache_steps[save - 1]["continue-on-error"])
+        self.assertEqual(
+            cache_steps[save]["if"], "steps.refresh.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'"
+        )
+        self.assertEqual(cache_steps[save + 1]["if"], "steps.refresh.outcome == 'success'")
         self.assertEqual(cache_steps[save + 1]["with"]["fail-on-cache-miss"], True)
+        warning = next(step for step in cache_steps if step.get("name") == "Warn about unsuccessful feed refresh")
+        self.assertEqual(warning["if"], "steps.refresh.outcome == 'failure'")
+        self.assertIn("::warning::", warning["run"])
 
     @patch.object(safety, "run_bounded")
     def test_guarddog_isolated_arguments_metadata_findings_and_source_review(self, run: Mock) -> None:
