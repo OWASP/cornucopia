@@ -22,11 +22,29 @@
         permissions:
           contents: write
         runs-on: ubuntu-latest
+        outputs:
+          tag_name: ${{ steps.prepare_tag.outputs.tag_name }}
+          commit_sha: ${{ steps.prepare_tag.outputs.commit_sha }}
+          release_id: ${{ steps.prepare_tag.outputs.release_id }}
+          uploaded_release_id: ${{ steps.release.outputs.id }}
+          assets: ${{ steps.release.outputs.assets }}
         steps:
+          - name: Observe runner network activity
+            uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+            with:
+              egress-policy: audit
           - name: Checkout repository
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:
               lfs: true
+              persist-credentials: false
+          - name: Prepare unique pre-release draft
+            id: prepare_tag
+            env:
+              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              EVENT_NAME: ${{ github.event_name }}
+              EVENT_REF: ${{ github.ref }}
+            run: python -m scripts.ci.release prepare-prerelease
           # Set the pip environment up
           - name: Get Python
             uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
@@ -41,12 +59,12 @@
               pipenv install --ignore-pipfile --dev
           # Run the tests
           - name: Run unit tests
-            run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_utest.py"
+            run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_utest.py"
           - name: Run integration
-            run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_itest.py"
+            run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_itest.py"
           # Test coverage reports
           - name: Check test coverage - run tests
-            run: pipenv run coverage run -m unittest discover -s "tests/scripts" -p "*_*test.py"
+            run: pipenv run coverage run -m unittest discover -s "tests/scripts" -t . -p "*_*test.py"
           - name: Check test coverage - generate xml
             run: |
               mkdir -p converter/coverage
@@ -200,16 +218,20 @@
               
               EOF
               cat translation_check_report.md >> release_body.md
-          - name: Delete existing release and tag
-            run: gh release delete "pre-release" --cleanup-tag -y
+          - name: Verify the prepared draft before uploading
+            run: python -m scripts.ci.release verify
             env:
-              GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-            continue-on-error: true
+              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              TAG_NAME: ${{ steps.prepare_tag.outputs.tag_name }}
+              COMMIT_SHA: ${{ steps.prepare_tag.outputs.commit_sha }}
+              RELEASE_ID: ${{ steps.prepare_tag.outputs.release_id }}
           - uses: softprops/action-gh-release@a06a81a03ee405af7f2048a818ed3f03bbf83c7b # v2.5.0
-            name: "Create pre-release"
+            name: Upload assets to the pre-release draft
+            id: release
             with:
-              draft: false
-              tag_name: pre-release
+              draft: true
+              fail_on_unmatched_files: true
+              tag_name: ${{ steps.prepare_tag.outputs.tag_name }}
               prerelease: true
               name: Latest pre-release
               body_path: release_body.md
@@ -263,9 +285,9 @@
                 output/owasp_cornucopia_webapp_3.0_guide_bridge_hi.pdf
                 output/owasp_cornucopia_webapp_3.0_guide_bridge_uk.pdf
                 output/owasp_cornucopia_webapp_3.0_guide_bridge_fa.pdf
-                resources/case/owasp_cornucopia_webapp*\3.0_case_*.pdf
-                resources/case/owasp_cornucopia_mobileapp*\2.0_case_*.pdf
-                resources/case/owasp_cornucopia_companion*\1.0_case_*.pdf
+                resources/case/owasp_cornucopia_webapp_3.0_case_*.pdf
+                resources/case/owasp_cornucopia_mobileapp_2.0_case_*.pdf
+                resources/case/owasp_cornucopia_companion_1.0_case_*.pdf
                 output/owasp_cornucopia_companion_1.0_en.zip
                 output/owasp_cornucopia_companion_1.0_fa.zip
       sbom:
@@ -276,4 +298,33 @@
         permissions:
           contents: write
         with:
-          tag_name: pre-release
+          tag_name: ${{ needs.pre-release.outputs.tag_name }}
+          commit_sha: ${{ needs.pre-release.outputs.commit_sha }}
+          release_id: ${{ needs.pre-release.outputs.release_id }}
+          uploaded_release_id: ${{ needs.pre-release.outputs.uploaded_release_id }}
+      publish-release:
+        needs: [hardening, pre-release, sbom]
+        name: Publish Pre-release
+        runs-on: ubuntu-latest
+        permissions:
+          contents: write
+        steps:
+          - name: Observe runner network activity
+            uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+            with:
+              egress-policy: audit
+          - name: Checkout trusted release helpers
+            uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+            with:
+              ref: ${{ github.workflow_sha }}
+              sparse-checkout: scripts/ci
+              persist-credentials: false
+          - name: Publish pre-release after all assets are uploaded
+            env:
+              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              TAG_NAME: ${{ needs.pre-release.outputs.tag_name }}
+              COMMIT_SHA: ${{ needs.pre-release.outputs.commit_sha }}
+              RELEASE_ID: ${{ needs.pre-release.outputs.release_id }}
+              UPLOADED_RELEASE_ID: ${{ needs.pre-release.outputs.uploaded_release_id }}
+              UPLOADED_ASSETS: ${{ needs.pre-release.outputs.assets }}
+            run: python -m scripts.ci.release publish

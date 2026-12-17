@@ -10,6 +10,10 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+  - package-ecosystem: "pip"
+    directory: "/scripts/ci"
+    schedule:
+      interval: "daily"
   # Maintain dependencies for npm for cornucopia.owasp.org
   - package-ecosystem: "npm"
     directory: "cornucopia.owasp.org"

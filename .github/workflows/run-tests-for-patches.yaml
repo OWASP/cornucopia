@@ -1,10 +1,6 @@
 name: Run tests status check.
-# Runs tests when updating patches or the ci pipeline
 on:
-  # Triggers the workflow on push or pull request events but only for the main branch
-  pull_request:
-    branches:
-      - master
+  pull_request: {}
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 permissions:
@@ -22,6 +18,10 @@ jobs:
     needs: hardening
     uses: ./.github/workflows/build-website.yml
   call-run-build-copi-tests:
-    name: Build and run COPI Tests
+    name: Build and run COPI build tests
     needs: hardening
     uses: ./.github/workflows/copi-build.yml
+  call-run-smoke-tests:
+    name: Smoke Tests
+    needs: hardening
+    uses: ./.github/workflows/smoke-tests.yaml
