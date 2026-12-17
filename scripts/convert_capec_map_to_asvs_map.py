@@ -200,6 +200,17 @@ def save_yaml_file(filepath: Path, data: Dict[str, Any]) -> bool:
         return False
 
 
+def resolve_output_directory(output_path: Path) -> Path:
+    """Resolve the output directory, treating non-existent non-YAML paths as directories."""
+    if output_path.is_dir():
+        return output_path.resolve()
+    if output_path.is_file() or output_path.suffix.lower() in {".yaml", ".yml"}:
+        return output_path.parent.resolve()
+    directory = output_path.resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
 def set_logging() -> None:
     """Configure logging based on debug flag."""
     logging.basicConfig(
@@ -302,10 +313,7 @@ def main() -> None:
     logging.debug(" --- args = %s", str(convert_vars.args))
 
     # Resolve paths
-    if not Path(convert_vars.args.output_path).is_dir():
-        directory = Path(convert_vars.args.output_path).parent.resolve()
-    else:
-        directory = Path(convert_vars.args.output_path).resolve()
+    directory = resolve_output_directory(Path(convert_vars.args.output_path))
 
     if convert_vars.args.input_path:
         input_path = Path(convert_vars.args.input_path).resolve()
