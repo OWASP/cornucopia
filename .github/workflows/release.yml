@@ -7,27 +7,77 @@
           - "v*"
     permissions:
       contents: read
+    concurrency:
+      group: release-${{ github.ref_name }}
+      cancel-in-progress: false
     jobs:
       hardening:
         name: Harden runner
         uses: ./.github/workflows/hardening.yaml
+      prepare-release:
+        name: Prepare release tag and draft
+        needs: hardening
+        permissions:
+          contents: write
+        runs-on: ubuntu-latest
+        outputs:
+          tag_name: ${{ steps.release_tag.outputs.tag_name }}
+          commit_sha: ${{ steps.release_tag.outputs.commit_sha }}
+          release_id: ${{ steps.release_tag.outputs.release_id }}
+        steps:
+          - name: Observe runner network activity
+            uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+            with:
+              egress-policy: audit
+          - name: Checkout trusted release helpers
+            uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+            with:
+              ref: ${{ github.workflow_sha }}
+              sparse-checkout: scripts/ci
+              persist-credentials: false
+          - name: Prepare tag and find or create its draft
+            id: release_tag
+            env:
+              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              EVENT_NAME: ${{ github.event_name }}
+              EVENT_REF: ${{ github.ref }}
+              PUSH_TAG: ${{ github.ref_name }}
+            run: python -m scripts.ci.release prepare
       pdf-decks:
         name: Build PDF card decks
-        needs: hardening
+        needs: [hardening, prepare-release]
         uses: ./.github/workflows/pdf-decks.yaml
         permissions:
           contents: read
+        with:
+          commit_sha: ${{ needs.prepare-release.outputs.commit_sha }}
       tagged-release:
         name: "Tagged Release"
-        needs: [hardening, pdf-decks]
+        needs: [hardening, prepare-release, pdf-decks]
         permissions:
           contents: write
-        runs-on: "ubuntu-latest"
+        runs-on: ubuntu-latest
+        outputs:
+          assets: ${{ steps.release.outputs.assets }}
+          release_id: ${{ steps.release.outputs.id }}
         steps:
+          - name: Observe runner network activity
+            uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+            with:
+              egress-policy: audit
           - name: Checkout repository
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:
+              ref: ${{ needs.prepare-release.outputs.commit_sha }}
               lfs: true
+              persist-credentials: false
+          - name: Checkout trusted release helpers
+            uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+            with:
+              ref: ${{ github.workflow_sha }}
+              path: .release-tools
+              sparse-checkout: scripts/ci
+              persist-credentials: false
           # Set the pip environment up
           - name: Get Python
             uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
@@ -42,9 +92,9 @@
               pipenv install --ignore-pipfile --dev
           # Run the tests
           - name: Run unit tests
-            run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_utest.py"
+            run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_utest.py"
           - name: Run integration
-            run: pipenv run python -m unittest discover -s "tests/scripts" -p "*_itest.py"
+            run: pipenv run python -m unittest discover -s "tests/scripts" -t . -p "*_itest.py"
           - name: Download PDF card decks
             uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
             with:
@@ -111,7 +161,7 @@
               pipenv run python scripts/convert.py -l all -lt cards -t tarot -v 3.0 -e webapp
               pipenv run python scripts/convert.py -l all -lt cards -t bridge -v 2.0 -e mobileapp
               pipenv run python scripts/convert.py -l all -lt cards -t tarot -v 2.0 -e mobileapp
-              pipenv run python scripts/convert.py -l all -lt guide -t all -v 3.0 -e webapp
+              pipenv run python scripts/convert.py -l all -lt guide -t all -v 3.0 -e webapp --pdf
               pipenv run python scripts/convert.py -l all -lt all -t all -v 1.0 -e companion
 
               cp output/owasp_cornucopia_mobileapp_2.0_cards_bridge_en.idml output/owasp_cornucopia_mobileapp_2.0_cards_tarot_en.idml output/cornucopia_mobileapp/
@@ -146,11 +196,21 @@
               zip -r output/owasp_cornucopia_webapp_3.0_ru.zip output/cornucopia_webapp/Links/* output/cornucopia_webapp/Fonts/* output/cornucopia_webapp/owasp_cornucopia_webapp_3.0_cards_bridge_ru.idml output/cornucopia_webapp/owasp_cornucopia_webapp_3.0_cards_tarot_ru.idml ./resources/templates/owasp_cornucopia_webapp_scoresheet.pdf $(ls pdf_decks/*webapp*ru*.pdf 2>/dev/null || true)
               zip -r output/owasp_cornucopia_webapp_3.0_it.zip output/cornucopia_webapp/Links/* output/cornucopia_webapp/Fonts/* output/cornucopia_webapp/owasp_cornucopia_webapp_3.0_cards_bridge_it.idml output/cornucopia_webapp/owasp_cornucopia_webapp_3.0_cards_tarot_it.idml ./resources/templates/owasp_cornucopia_webapp_scoresheet.pdf $(ls pdf_decks/*webapp*it*.pdf 2>/dev/null || true)
               zip -r output/owasp_cornucopia_companion_1.0_en.zip output/cornucopia_companion/Links/* output/cornucopia_companion/Fonts/* output/cornucopia_companion/owasp_cornucopia_companion_1.0_cards_tarot_en.idml output/cornucopia_companion/owasp_cornucopia_companion_1.0_leaflet_tarot_en.idml $(ls pdf_decks/*companion*en*.pdf 2>/dev/null || true)
-          - name: Create release
+          - name: Verify the prepared draft before uploading
+            working-directory: .release-tools
+            env:
+              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
+              COMMIT_SHA: ${{ needs.prepare-release.outputs.commit_sha }}
+              RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+            run: python -m scripts.ci.release verify
+          - name: Upload assets to the draft
+            id: release
             uses: softprops/action-gh-release@a06a81a03ee405af7f2048a818ed3f03bbf83c7b # v2.5.0
             with:
-              draft: false
-              prerelease: false
+              draft: true
+              fail_on_unmatched_files: true
+              tag_name: ${{ needs.prepare-release.outputs.tag_name }}
               files: |
                 CHANGELOG.md
                 LICENSE.md
@@ -200,15 +260,44 @@
                 output/owasp_cornucopia_webapp_3.0_guide_bridge_hi.pdf
                 output/owasp_cornucopia_webapp_3.0_guide_bridge_uk.pdf
                 output/owasp_cornucopia_webapp_3.0_guide_bridge_fa.pdf
-                resources/case/owasp_cornucopia_webapp*\3.0_case_*.pdf
-                resources/case/owasp_cornucopia_mobileapp*\2.0_case_*.pdf
-                resources/case/owasp_cornucopia_companion*\1.0_case_*.pdf
+                resources/case/owasp_cornucopia_webapp_3.0_case_*.pdf
+                resources/case/owasp_cornucopia_mobileapp_2.0_case_*.pdf
+                resources/case/owasp_cornucopia_companion_1.0_case_*.pdf
       sbom:
-        needs: [hardening, tagged-release]
+        needs: [hardening, prepare-release, tagged-release]
         name: SBOM
         uses: ./.github/workflows/sbom-generate.yml
         secrets: inherit
         permissions:
           contents: write
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ needs.prepare-release.outputs.tag_name }}
+          commit_sha: ${{ needs.prepare-release.outputs.commit_sha }}
+          release_id: ${{ needs.prepare-release.outputs.release_id }}
+          uploaded_release_id: ${{ needs.tagged-release.outputs.release_id }}
+      publish-release:
+        needs: [hardening, prepare-release, tagged-release, sbom]
+        name: Publish Release
+        runs-on: ubuntu-latest
+        permissions:
+          contents: write
+        steps:
+          - name: Observe runner network activity
+            uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+            with:
+              egress-policy: audit
+          - name: Checkout trusted release helpers
+            uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+            with:
+              ref: ${{ github.workflow_sha }}
+              sparse-checkout: scripts/ci
+              persist-credentials: false
+          - name: Publish release after all assets are uploaded
+            env:
+              GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              TAG_NAME: ${{ needs.prepare-release.outputs.tag_name }}
+              COMMIT_SHA: ${{ needs.prepare-release.outputs.commit_sha }}
+              RELEASE_ID: ${{ needs.prepare-release.outputs.release_id }}
+              UPLOADED_RELEASE_ID: ${{ needs.tagged-release.outputs.release_id }}
+              UPLOADED_ASSETS: ${{ needs.tagged-release.outputs.assets }}
+            run: python -m scripts.ci.release publish

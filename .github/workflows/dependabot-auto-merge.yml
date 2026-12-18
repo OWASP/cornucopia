@@ -1,0 +1,93 @@
+name: Dependabot approval eligibility
+
+on:
+  pull_request_target:
+    branches:
+      - master
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+      - edited
+
+concurrency:
+  group: dependabot-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  start-policy:
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - run: python -m scripts.ci.dependabot start-policy
+
+  dependabot-metadata:
+    needs: start-policy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      updated_dependencies: ${{ steps.metadata.outputs.updated-dependencies-json }}
+      files_allowed: ${{ steps.file_policy.outputs.files_allowed }}
+      files_sha: ${{ steps.file_policy.outputs.files_sha }}
+    steps:
+      - uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Fetch Dependabot update metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check changed files against the dependency-file allowlist
+        id: file_policy
+        run: python -m scripts.ci.dependabot file-policy
+
+  record-policy:
+    needs: [start-policy, dependabot-metadata]
+    if: always() && needs.start-policy.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Record eligibility for this revision
+        env:
+          METADATA_RESULT: ${{ needs.dependabot-metadata.result }}
+          UPDATED_DEPENDENCIES: ${{ needs.dependabot-metadata.outputs.updated_dependencies }}
+          FILES_ALLOWED: ${{ needs.dependabot-metadata.outputs.files_allowed }}
+          FILES_SHA: ${{ needs.dependabot-metadata.outputs.files_sha }}
+        run: python -m scripts.ci.dependabot record-policy

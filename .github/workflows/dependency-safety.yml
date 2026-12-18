@@ -1,0 +1,242 @@
+name: Dependency safety
+run-name: Dependency safety PR ${{ github.event.pull_request.number }} ${{ github.event.pull_request.head.sha }} ${{ github.event.pull_request.base.sha }}
+
+on:
+  pull_request_target:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+
+concurrency:
+  group: dependency-safety-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    outputs:
+      packages: ${{ steps.prepare.outputs.packages }}
+      needs_hex: ${{ steps.prepare.outputs.needs_hex }}
+      needs_scan: ${{ steps.prepare.outputs.needs_scan }}
+      job_result: ${{ steps.job_result.outputs.result }}
+    steps:
+      - name: Observe runner network activity
+        uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Prepare dependency scan inputs
+        id: prepare
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: prepare
+      - name: Preserve dependency inputs and revision evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: dependency-audit-context-${{ github.run_attempt }}
+          path: dependency-audit-context.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Record preparation result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
+
+  guarddog:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      cache_result: ${{ steps.warm_cache.outcome }}
+      job_result: ${{ steps.job_result.outputs.result }}
+    steps:
+      - name: Observe runner network activity
+        uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        if: needs.prepare.outputs.needs_scan == 'true'
+        with:
+          python-version: '3.12'
+      - name: Install scanner, not project dependencies
+        if: needs.prepare.outputs.needs_scan == 'true'
+        run: >-
+          python -m pip install --require-hashes --only-binary=:all:
+          --index-url https://pypi.org/simple -r scripts/ci/guarddog-requirements.txt
+      - name: Seed bundled GuardDog cache and set cache date
+        if: needs.prepare.outputs.needs_scan == 'true'
+        id: cache_date
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: seed-guarddog-cache
+      - name: Restore trusted GuardDog feed cache
+        if: needs.prepare.outputs.needs_scan == 'true'
+        id: cache
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ runner.temp }}/guarddog-top-packages
+          key: guarddog-feeds-v1-${{ hashFiles('scripts/ci/guarddog-requirements.txt') }}-${{ steps.cache_date.outputs.date }}
+          restore-keys: |
+            guarddog-feeds-v1-${{ hashFiles('scripts/ci/guarddog-requirements.txt') }}-
+      - name: Refresh GuardDog feed cache before scanning PR data
+        if: needs.prepare.outputs.needs_scan == 'true'
+        id: warm_cache
+        continue-on-error: true
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: warm-guarddog-cache
+      - name: Download this run's prepared source-review inputs
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: dependency-audit-context-${{ github.run_attempt }}
+          path: dependency-inputs
+      - name: Test source review
+        if: needs.prepare.outputs.needs_scan == 'true'
+        run: python -m unittest discover -s tests/scripts/ci -t . -p '*_utest.py'
+      - name: Scan lockfiles and changed npm, PyPI and GitHub Actions dependencies
+        id: scan
+        env:
+          PACKAGES: ${{ needs.prepare.outputs.packages }}
+          DEPENDENCY_CONTEXT: dependency-inputs/dependency-audit-context.json
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: guarddog
+      - name: Preserve GuardDog result
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: dependency-audit-guarddog-${{ github.run_attempt }}
+          path: dependency-audit-guarddog.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Record GuardDog job result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
+
+  hex:
+    needs: prepare
+    if: needs.prepare.outputs.needs_hex == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.scan.outputs.report }}
+      job_result: ${{ steps.job_result.outputs.result }}
+    steps:
+      - name: Observe runner network activity
+        uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: erlef/setup-beam@e6d7c94229049569db56a7ad5a540c051a010af9 # v1.20.4
+        if: needs.prepare.outputs.needs_hex == 'true'
+        with:
+          elixir-version: '1.18.2'
+          otp-version: '27.3.3'
+      - name: Install Hex
+        if: needs.prepare.outputs.needs_hex == 'true'
+        run: |
+          python -m unittest discover -s tests/scripts/ci -t . -p '*_itest.py'
+          mix local.hex 2.8.0 --force
+      - name: Download this run's prepared Hex inputs
+        if: needs.prepare.outputs.needs_hex == 'true'
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: dependency-audit-context-${{ github.run_attempt }}
+          path: dependency-inputs
+      - name: Audit locked Hex dependencies without loading PR code
+        id: scan
+        env:
+          NEEDS_HEX: ${{ needs.prepare.outputs.needs_hex }}
+          DEPENDENCY_CONTEXT: dependency-inputs/dependency-audit-context.json
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: hex
+      - name: Preserve Hex result
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: dependency-audit-hex-${{ github.run_attempt }}
+          path: dependency-audit-hex.json
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Record Hex job result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
+
+  report:
+    name: Dependency safety gate
+    needs: [prepare, guarddog, hex]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Observe runner network activity
+        uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Download this run's GuardDog risk evidence
+        continue-on-error: true
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: dependency-audit-guarddog-${{ github.run_attempt }}
+          path: dependency-results
+      - name: Report dependency safety results
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PREPARE_RESULT: ${{ needs.prepare.outputs.job_result || needs.prepare.result }}
+          GUARDDOG_RESULT: ${{ needs.guarddog.outputs.job_result || needs.guarddog.result }}
+          HEX_RESULT: ${{ (needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false' && 'success') || needs.hex.outputs.job_result || needs.hex.result }}
+          GUARDDOG_REPORT_PATH: dependency-results/dependency-audit-guarddog.json
+          HEX_REPORT: ${{ (needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false' && '{"scanned":false,"findings":[],"manualReview":[]}') || needs.hex.outputs.report }}
+          GUARDDOG_CACHE_RESULT: ${{ needs.guarddog.outputs.cache_result }}
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: report
+      - name: Preserve dependency gate decision
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: dependency-audit-decision-${{ github.run_attempt }}
+          path: dependency-audit-decision.json
+          retention-days: 90
+          if-no-files-found: error
+      - name: Mark clean scans successful only after preserving audit evidence
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: complete

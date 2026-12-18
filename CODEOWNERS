@@ -11,3 +11,23 @@
 /source/ @rewtd @sydseter
 
 /cornucopia.owasp.org @rewtd @sydseter
+
+# Dependency files do not require a code owner review.
+/requirements.txt
+/Pipfile
+/Pipfile.lock
+/.clusterfuzzlite/Pipfile
+/cornucopia.owasp.org/package.json
+/cornucopia.owasp.org/pnpm-lock.yaml
+/copi.owasp.org/package-lock.json
+/copi.owasp.org/assets/package.json
+/copi.owasp.org/assets/package-lock.json
+/copi.owasp.org/mix.exs
+/copi.owasp.org/mix.lock
+/.github/workflows/
+
+# Pipeline code and scanner inputs always require maintainer review.
+
+/scripts/ci/ @rewtd @sydseter
+/tests/scripts/ci/ @rewtd @sydseter
+/CODEOWNERS @rewtd @sydseter
