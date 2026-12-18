@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte';
-    import { readTranslation } from "$lib/stores/stores";
+    import { readTranslation } from "#lib/stores/stores.ts";
 
     type AsvsRequirement = {
         section_id: string;

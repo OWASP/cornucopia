@@ -1,7 +1,7 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
-    import { Text } from "$lib/utils/text";
+    import { Text } from "#lib/utils/text.ts";
     import type { Blogpost } from "../../domain/blogpost/blogpost";
 
     interface Props {
@@ -27,10 +27,8 @@
                     <a
                         title={`OWASP Cornucopia new post titled: ${Text.Format(tag)}`}
                         class="tag"
-                        href={resolve('/news')}
-                    >
-                        {Text.Format(tag)}
-                    </a>
+                        href={resolve('news')}
+                    >{Text.Format(tag)}</a>
                 {/each}
             </div>
         </div>

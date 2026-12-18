@@ -1,5 +1,5 @@
-import en from '$lib/translations/en/index.js';
-import type { PageMetadata } from '$lib/types/metadata.js';
+import en from '#lib/translations/en/index.js';
+import type { PageMetadata } from '#lib/types/metadata.js';
 
 type TranslationRecord = Record<string, unknown>;
 

@@ -1,7 +1,7 @@
-import { LocalCache } from "$lib/utils/cache.js";
+import { LocalCache } from "#lib/utils/cache.js";
 import { getBlogpostByTitle } from "../../../domain/blogpost/blogpostController.js";
-import { Text } from "$lib/utils/text.js";
-import type { PageMetadata } from "$lib/types/metadata.js";
+import { Text } from "#lib/utils/text.js";
+import type { PageMetadata } from "#lib/types/metadata.js";
 
 export async function load({ params })
 {

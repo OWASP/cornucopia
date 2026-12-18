@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
-import config from './svelte.config.js';
+
+import { svelteKitConfig } from './vite.config';
 
 describe('asset cache migration', () => {
 	it('uses a fresh namespace instead of reusing assets cached with HTML MIME metadata', () => {
-		expect(config.kit.appDir).toBe('_app-v2');
+		expect(svelteKitConfig.appDir).toBe('_app-v2');
 	});
 
 	it('versions static stylesheet URLs outside the generated asset namespace', () => {
@@ -14,7 +15,7 @@ describe('asset cache migration', () => {
 	});
 });
 
-describe('svelte.config.js prerender error handling', () => {
+describe('SvelteKit prerender error handling', () => {
 	let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 
 	beforeEach(() => {
@@ -25,7 +26,7 @@ describe('svelte.config.js prerender error handling', () => {
 		consoleErrorSpy.mockRestore();
 	});
 
-	const { handleHttpError, handleMissingId } = config.kit.prerender;
+	const { handleHttpError, handleMissingId } = svelteKitConfig.prerender;
 
 	describe('handleHttpError', () => {
 		it('throws Prerender SSR failure for HTTP 500 errors', () => {

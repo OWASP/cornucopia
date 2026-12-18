@@ -1,7 +1,7 @@
 import fs from 'fs';
 import * as yaml from "js-yaml";
 import path from "path";
-import { FileSystemHelper } from "$lib/filesystem/fileSystemHelper";
+import { FileSystemHelper } from "#lib/filesystem/fileSystemHelper.ts";
 const __dirname = path.resolve(path.dirname(''));
 
 type CacheEntry<T> = { edition: string; version: string; data: T };

@@ -1,4 +1,4 @@
-import {data} from '$lib/devguide'
+import {data} from '#lib/devguide.js'
 
 export class DevGuideMapping {
 

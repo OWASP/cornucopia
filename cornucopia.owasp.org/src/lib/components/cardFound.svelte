@@ -1,17 +1,17 @@
 <script lang="ts">
-  import { Text } from "$lib/utils/text";
+  import { Text } from "#lib/utils/text.ts";
   import Explanation from "./explanation.svelte";
-  import CardBrowser from "$lib/components/cardBrowser.svelte";
+  import CardBrowser from "#lib/components/cardBrowser.svelte";
   import type { Card } from "$domain/card/card";
-  import ViewSourceOnGithub from "$lib/components/viewSourceOnGithub.svelte";
+  import ViewSourceOnGithub from "#lib/components/viewSourceOnGithub.svelte";
   import type { Route } from "$domain/routes/route";
   import { MappingController } from "$domain/mapping/mappingController";
   import Taxonomy from "./Taxonomy.svelte";
-  import LanguagePicker from "$lib/components/languagePicker.svelte";
-  import { readTranslation } from "$lib/stores/stores";
+  import LanguagePicker from "#lib/components/languagePicker.svelte";
+  import { readTranslation } from "#lib/stores/stores.ts";
   import Concept from './concept.svelte';
-  import type { CardImage } from "$lib/services/cardImagesService";
-  import type { SuitStyling } from "$lib/services/suitStylingService";
+  import type { CardImage } from "#lib/services/cardImagesService.ts";
+  import type { SuitStyling } from "#lib/services/suitStylingService.ts";
 
   interface Props {
     mappingData: any;

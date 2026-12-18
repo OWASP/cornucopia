@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { SuitController } from './suitController';
-import { DeckService } from '$lib/services/deckService';
+import { DeckService } from '#lib/services/deckService.ts';
 import type { Card } from '$domain/card/card';
 
-vi.mock('$lib/services/deckService');
+vi.mock('#lib/services/deckService.ts');
 
 describe('SuitController tests', () => {
     beforeEach(() => {

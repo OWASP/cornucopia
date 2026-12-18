@@ -1,5 +1,5 @@
 import { createMobileMappingHandler } from '../../../mobileMapping.server';
-import { MasweService } from '$lib/services/masweService';
+import { MasweService } from '#lib/services/masweService.ts';
 
 export const prerender = true;
 

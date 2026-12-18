@@ -1,4 +1,4 @@
-import { decks } from '$lib/config';
+import { decks } from '#lib/config.js';
 
 
 export interface DeckVersionConfig {

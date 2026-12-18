@@ -1,6 +1,6 @@
 import type { Suit } from "./suit";
 import type { Card } from "$domain/card/card";
-import { DeckService } from "$lib/services/deckService";
+import { DeckService } from "#lib/services/deckService.ts";
 
 export class SuitController {
 

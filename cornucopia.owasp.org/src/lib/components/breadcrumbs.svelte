@@ -1,14 +1,14 @@
 <script lang="ts">
     import { run } from 'svelte/legacy';
 
-    import { page } from "$app/stores";
+    import { page } from '$app/state';
     import { resolve } from "$app/paths";
-    import { Text } from "$lib/utils/text";
+    import { Text } from "#lib/utils/text.ts";
 
     let parts : string[] = $state();
 
     run(() => {
-        parts = $page.url.pathname.split('/');
+        parts = page.url.pathname.split('/');
     });
 
     function generateHref(index : number, _input : string) : string
@@ -31,7 +31,7 @@
     
 </script>
 
-{#if $page.url.pathname != '/' && $page.status < 400 }
+{#if page.url.pathname != '/' && page.status < 400}
     <p id="breadcrumbs">
         {#each parts as part,index (index)}
             {#if index != 0}

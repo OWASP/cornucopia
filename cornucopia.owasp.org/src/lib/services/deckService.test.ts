@@ -3,12 +3,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DeckService } from './deckService';
 import type { Card } from '$domain/card/card';
 import fs from 'fs';
-import { FileSystemHelper } from '$lib/filesystem/fileSystemHelper';
+import { FileSystemHelper } from '#lib/filesystem/fileSystemHelper.ts';
 import { MappingService } from './mappingService';
 import { DeckConfigService } from './deckConfigService';
 
 vi.mock('fs');
-vi.mock('$lib/filesystem/fileSystemHelper');
+vi.mock('#lib/filesystem/fileSystemHelper.ts');
 vi.mock('./mappingService');
 vi.mock('./deckConfigService');
 

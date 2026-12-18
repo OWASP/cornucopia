@@ -1,9 +1,11 @@
+<svelte:options runes={true} />
+
 <script lang="ts">
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
-    import { page } from "$app/stores";
+    import { page } from '$app/state';
     import { AddLink, type Link } from "./utils";
-    import { readTranslation } from "$lib/stores/stores";
+    import { readTranslation } from "#lib/stores/stores.ts";
 
     let t = readTranslation();
 
@@ -35,7 +37,7 @@
     }
 
     function isActive(href: string): boolean {
-        const path = $page.url.pathname;
+        const path = page.url.pathname;
         if (href === "/") return path === "/";
         return path === href || path.startsWith(href + "/");
     }
@@ -530,14 +532,14 @@
         }
 
         .dropdown-item {
-        display: block;
-        color: #fff;
-        text-decoration: none;
-        font-size: 0.95rem;
-        font-weight: bold;
-        padding: 0.4rem 1.25rem;
-        transition: background 0.15s;
-        white-space: nowrap;
-    }
+            display: block;
+            color: #fff;
+            text-decoration: none;
+            font-size: 0.95rem;
+            font-weight: bold;
+            padding: 0.4rem 1.25rem;
+            transition: background 0.15s;
+            white-space: nowrap;
+        }
     }
 </style>

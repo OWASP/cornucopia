@@ -1,7 +1,7 @@
 <script lang="ts">
     import { resolve } from "$app/paths";
     import { goto } from "$app/navigation";
-    import { readTranslation } from "$lib/stores/stores";
+    import { readTranslation } from "#lib/stores/stores.ts";
 
     interface Props {
         attacks: Array<{ name: string; url: string }>;
@@ -15,8 +15,8 @@
     <p>
         <a
             title={attack.name}
-            href={resolve('/taxonomy/attacks')}
-            on:click|preventDefault={() => goto(resolve('/taxonomy/attacks/' + attack.url))}
+            href={resolve('taxonomy/attacks')}
+            on:click|preventDefault={() => goto(resolve('taxonomy/attacks/' + attack.url))}
         >
             {attack.name}
         </a>

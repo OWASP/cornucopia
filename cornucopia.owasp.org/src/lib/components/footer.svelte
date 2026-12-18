@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from "svelte";
-    import { renderers } from '$lib/components/renderers/renderers';
+    import { renderers } from '#lib/components/renderers/renderers.ts';
     import SvelteMarkdown from "svelte-markdown";
     import { resolve } from "$app/paths";
 
@@ -20,15 +20,12 @@
         if(hours < 1)
         {
             let minutes = Math.ceil(hours * 60);
-            timeAgo = ', or ' + minutes + ' minutes ago'
-        }
-        else if(hours > 1 && hours < 2)
-        {
-            timeAgo = ', or 1 hour ago'
-        }
-        else
-        {
-            timeAgo = ', or ' + Math.ceil(hours) + ' hours ago'
+
+            timeAgo = ', or ' + minutes + ' minutes ago';
+        } else if (hours > 1 && hours < 2) {
+            timeAgo = ', or 1 hour ago';
+        } else {
+            timeAgo = ', or ' + Math.ceil(hours) + ' hours ago';
         }
     }
 
@@ -52,22 +49,50 @@
         <div class="box">
             <p class="title">OWASP Cornucopia</p>
             {#if content != ''}
-                <SvelteMarkdown {renderers} source={content}></SvelteMarkdown>
+                <SvelteMarkdown renderers={renderers} source={content} />
             {/if}
         </div>
     </div>
     <p class="footer">OWASP and the OWASP logo are trademarks of the <a class="link-with-external-indicator" rel="noopener" href="https://owasp.org/">OWASP Foundation</a></p>
     <p class="footer">Last update was {getCurrentDate()}{timeAgo}</p>
-    <p class="footer"><a href={resolve('/about#License')}>Licensing information</a> | <a href={resolve('/about#Acknowledgements')}>Acknowledgements</a> | <a href={resolve('/questionsandanswers')}>Q & A</a> | <a href={resolve('/roadmap')}>Roadmap</a></p>
+
     <p class="footer">
-        <a title="OWASP Foundation" class="link-with-external-indicator" rel="noopener" href="https://owasp.org/">© OWASP Foundation</a> 
-        <span> {new Date().getFullYear()} </span>
-        <a title="OWASP Cornucopia - RSS" class="link-with-external-indicator" href={resolve('/rss.xml')}><img class="rss" src="/images/rss.svg" alt="rss" /></a>
-        <span> | </span>
-        <a title="OWASP Cornucopia - Sitemap" class="link-with-external-indicator" href="https://cornucopia.owasp.org/sitemap.xml">Sitemap</a>
+        <a href={resolve('about#License')}>Licensing information</a>
+        |
+        <a href={resolve('about#Acknowledgements')}>Acknowledgements</a>
+        |
+        <a href={resolve('questionsandanswers')}>Q & A</a>
+        |
+        <a href={resolve('roadmap')}>Roadmap</a>
+    </p>
+
+    <p class="footer">
+        <a
+            title="OWASP Foundation"
+            class="link-with-external-indicator"
+            rel="noopener"
+            href="https://owasp.org/"
+        >© OWASP Foundation</a>
+
+        <span>{new Date().getFullYear()}</span>
+
+        <a
+            title="OWASP Cornucopia - RSS"
+            class="link-with-external-indicator"
+            href={resolve('rss.xml')}
+        >
+            <img class="rss" src="/images/rss.svg" alt="rss" />
+        </a>
+
+        <span>|</span>
+
+        <a
+            title="OWASP Cornucopia - Sitemap"
+            class="link-with-external-indicator"
+            href="https://cornucopia.owasp.org/sitemap.xml"
+        >Sitemap</a>
     </p>
 </footer>
-
 
 <style>
     .footer

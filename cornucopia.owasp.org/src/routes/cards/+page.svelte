@@ -1,13 +1,13 @@
 <script lang="ts">
-    import Metadata from "$lib/components/metadata.svelte";
+    import Metadata from "#lib/components/metadata.svelte";
     import SvelteMarkdown from 'svelte-markdown';
-    import { renderersForGeneralUse } from '$lib/components/renderers/renderers';
+    import { renderersForGeneralUse } from '#lib/components/renderers/renderers.ts';
     import type { PageData } from "./$types";
-    import CardPreview from "$lib/components/cardPreview.svelte";
-    import {Text} from "$lib/utils/text.js"
+    import CardPreview from "#lib/components/cardPreview.svelte";
+    import {Text} from "#lib/utils/text.js"
     import type { Card } from "../../domain/card/card.js";
     import { MappingController } from "../../domain/mapping/mappingController.js";
-    import { readLang, readTranslation } from '$lib/stores/stores';
+    import { readLang, readTranslation } from '#lib/stores/stores.ts';
     import type { Suit } from "../../domain/suit/suit.js";
     import { SvelteMap } from 'svelte/reactivity';
 

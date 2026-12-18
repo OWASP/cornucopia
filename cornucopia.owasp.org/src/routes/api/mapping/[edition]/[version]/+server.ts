@@ -1,6 +1,6 @@
-import { json, error, type RequestHandler } from '@sveltejs/kit';
-import { DeckService } from '$lib/services/deckService';
-import { MappingService } from '$lib/services/mappingService';
+import { error, type RequestHandler } from '@sveltejs/kit';
+import { DeckService } from '#lib/services/deckService.ts';
+import { MappingService } from '#lib/services/mappingService.ts';
 
 export const prerender = true;
 
@@ -60,5 +60,5 @@ export const GET: RequestHandler = ({ params }) => {
         throw error(500, 'No mapping data found.');
     }
 
-    return json(toApiResponse(data));
+    return Response.json(toApiResponse(data));
 };

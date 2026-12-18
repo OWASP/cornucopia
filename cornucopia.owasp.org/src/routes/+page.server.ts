@@ -1,6 +1,6 @@
-import { getPageMetadata } from '$lib/utils/pageMetadata.js';
-import { DeckService } from "$lib/services/deckService";
-import { MappingService } from "$lib/services/mappingService";
+import { getPageMetadata } from '#lib/utils/pageMetadata.js';
+import { DeckService } from "#lib/services/deckService.ts";
+import { MappingService } from "#lib/services/mappingService.ts";
 import { SuitController } from "../domain/suit/suitController";
 
 export function load(_event)

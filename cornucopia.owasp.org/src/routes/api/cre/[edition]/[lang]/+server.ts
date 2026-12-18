@@ -1,8 +1,8 @@
-import { DeckService } from '$lib/services/deckService';
+import { DeckService } from '#lib/services/deckService.ts';
 import { CreController } from '$domain/cre/creController';
-import { json, error, type RequestHandler } from '@sveltejs/kit';
+import { error, type RequestHandler } from '@sveltejs/kit';
 import { MappingController } from '$domain/mapping/mappingController';
-import { MappingService } from '$lib/services/mappingService';
+import { MappingService } from '#lib/services/mappingService.ts';
 // Header options
 export const prerender = true;
 const _responseInit: ResponseInit = {
@@ -27,5 +27,5 @@ export const GET: RequestHandler = ({ url }) => {
   if (!cards) error(500, "No cards retrieved.")
   const mappings = new MappingService().getCardMappingForLatestEdtions();
   if (!mappings) error(500, "No mappings retrieved.")
-  return json((new CreController(cards, new MappingController(mappings.get(edition)))).getCreMapping(edition, lang));
+  return Response.json((new CreController(cards, new MappingController(mappings.get(edition)))).getCreMapping(edition, lang));
 };

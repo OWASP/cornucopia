@@ -1,8 +1,8 @@
-import { FileSystemHelper } from "$lib/filesystem/fileSystemHelper";
+import { FileSystemHelper } from "#lib/filesystem/fileSystemHelper.ts";
 import fs from 'fs'
 import fm from "front-matter"
 import type { Blogpost } from "./blogpost";
-import { LocalCacheSync } from "$lib/utils/cache";
+import { LocalCacheSync } from "#lib/utils/cache.ts";
 
 export function getBlogposts() : Blogpost[]
 {

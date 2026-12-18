@@ -1,9 +1,9 @@
 <script>
-    import { Text } from '$lib/utils/text';
+    import { Text } from '#lib/utils/text.ts';
     import { resolve } from '$app/paths';
     import SvelteMarkdown from 'svelte-markdown'
-    import { renderers }  from '$lib/components/renderers/renderers';
-    import ViewSourceOnGithub from "$lib/components/viewSourceOnGithub.svelte"
+    import { renderers }  from '#lib/components/renderers/renderers.ts';
+    import ViewSourceOnGithub from "#lib/components/viewSourceOnGithub.svelte"
     /** @type {{data: any}} */
     let { data } = $props();
 </script>

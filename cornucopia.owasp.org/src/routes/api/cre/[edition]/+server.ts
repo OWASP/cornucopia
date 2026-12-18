@@ -1,5 +1,5 @@
-import { DeckService } from '$lib/services/deckService';
-import { json, error, type RequestHandler } from '@sveltejs/kit';
+import { DeckService } from '#lib/services/deckService.ts';
+import { error, type RequestHandler } from '@sveltejs/kit';
 import { CreController } from '$domain/cre/creController';
 
 export const prerender = false;
@@ -13,7 +13,7 @@ export const GET: RequestHandler = ({ url }) => {
     throw error(404, 'Edition not found. Only: ' + DeckService.getLatestEditions().join(', ') + ' are supported.');
   }
 
-  return json(
+  return Response.json(
     {
       meta: {
         edition: CreController.getEditionName(edition),

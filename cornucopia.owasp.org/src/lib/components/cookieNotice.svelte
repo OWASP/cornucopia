@@ -1,19 +1,15 @@
 <script lang="ts">
-    import { browser } from "$app/environment";
+    import { browser } from '$app/env';
 
     let noticeAccepted : boolean = $state(false);
     const key : string = 'notice-accepted';
     const value : string = 'true';
 
+    if (browser) {
+        let storage: boolean = localStorage.getItem(key) == value;
 
-    if (browser)
-    {
-        let storage : boolean =  localStorage.getItem(key) == value;
-        if(storage)
-            noticeAccepted = true;
-    }
-    else
-    {
+        if (storage) noticeAccepted = true;
+    } else {
         noticeAccepted = true;
     }
 

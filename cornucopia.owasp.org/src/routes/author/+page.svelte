@@ -1,8 +1,8 @@
 <script>
-    import Metadata from "$lib/components/metadata.svelte";
-    import Author from "$lib/components/author.svelte";
+    import Metadata from "#lib/components/metadata.svelte";
+    import Author from "#lib/components/author.svelte";
 
-    import {readTranslation} from "$lib/stores/stores";
+    import {readTranslation} from "#lib/stores/stores.ts";
     let t = readTranslation();
     /** @type {{data: any}} */
     let { data } = $props();

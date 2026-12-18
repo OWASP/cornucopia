@@ -1,5 +1,5 @@
 import { createMobileMappingHandler } from '../../../mobileMapping.server';
-import { MastgService } from '$lib/services/mastgService';
+import { MastgService } from '#lib/services/mastgService.ts';
 
 export const prerender = true;
 

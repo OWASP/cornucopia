@@ -1,6 +1,6 @@
 <script lang="ts">
-    import type { PageMetadata } from "$lib/types/metadata.js";
-    import { generateStructuredData, serializeJsonLd } from "$lib/utils/structuredData.js";
+    import type { PageMetadata } from "#lib/types/metadata.js";
+    import { generateStructuredData, serializeJsonLd } from "#lib/utils/structuredData.js";
 
     interface Props {
         metadata: PageMetadata;

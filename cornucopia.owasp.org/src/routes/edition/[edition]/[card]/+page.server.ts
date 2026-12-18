@@ -1,13 +1,13 @@
-import { FileSystemHelper } from "$lib/filesystem/fileSystemHelper";
+import { FileSystemHelper } from "#lib/filesystem/fileSystemHelper.ts";
 import { error } from '@sveltejs/kit';
-import { DeckService } from "$lib/services/deckService";
+import { DeckService } from "#lib/services/deckService.ts";
 import type { Route } from "$domain/routes/route";
-import { MappingService } from "$lib/services/mappingService";
-import { CapecService } from "$lib/services/capecService";
-import { DeckConfigService } from "$lib/services/deckConfigService";
-import { getCardImagesByEdition, getSuitStylingByEdition } from "$lib/services/cardAppearanceLoader";
-import { Text } from "$lib/utils/text.js";
-import type { PageMetadata } from "$lib/types/metadata.js";
+import { MappingService } from "#lib/services/mappingService.ts";
+import { CapecService } from "#lib/services/capecService.ts";
+import { DeckConfigService } from "#lib/services/deckConfigService.ts";
+import { getCardImagesByEdition, getSuitStylingByEdition } from "#lib/services/cardAppearanceLoader.ts";
+import { Text } from "#lib/utils/text.js";
+import type { PageMetadata } from "#lib/types/metadata.js";
 import type { PageServerLoad } from './$types';
 
 export const load = (({ params }) => {

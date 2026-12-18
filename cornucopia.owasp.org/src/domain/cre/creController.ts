@@ -1,6 +1,6 @@
 import type { Card } from "../card/card";
 import type { MappingController } from "../mapping/mappingController";
-import { DeckConfigService } from "$lib/services/deckConfigService";
+import { DeckConfigService } from "#lib/services/deckConfigService.ts";
 
 export type Cre =
     {

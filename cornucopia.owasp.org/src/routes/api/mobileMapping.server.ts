@@ -1,5 +1,5 @@
-import { error, json, type RequestHandler } from '@sveltejs/kit';
-import { DeckService } from '$lib/services/deckService';
+import { error, type RequestHandler } from '@sveltejs/kit';
+import { DeckService } from '#lib/services/deckService.ts';
 
 interface MobileMappingApiOptions {
     component: 'mastg' | 'maswe';
@@ -30,7 +30,7 @@ export function createMobileMappingHandler({
             throw error(500, missingDataMessage);
         }
 
-        return json({
+        return Response.json({
             meta: {
                 edition,
                 component,

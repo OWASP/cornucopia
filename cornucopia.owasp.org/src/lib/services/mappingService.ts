@@ -1,7 +1,7 @@
 import fs from 'fs'
 import * as yaml from "js-yaml";
 import path from "path";
-import { DeckService } from "$lib/services/deckService";
+import { DeckService } from "#lib/services/deckService.ts";
 const __dirname = path.resolve(path.dirname(''));
 export class MappingService {
     private static mappings: object[] = [];

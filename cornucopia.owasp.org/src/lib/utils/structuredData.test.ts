@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { PageMetadata } from '$lib/types/metadata.js';
+import type { PageMetadata } from '#lib/types/metadata.js';
 import {
     generateStructuredData,
     serializeJsonLd,

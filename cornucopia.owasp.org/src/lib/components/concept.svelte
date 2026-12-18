@@ -1,8 +1,8 @@
 <script lang="ts">
     import SvelteMarkdown from "svelte-markdown";
-    import { renderersForGeneralUse } from '$lib/components/renderers/renderers';
+    import { renderersForGeneralUse } from '#lib/components/renderers/renderers.ts';
     import type { Card } from "../../domain/card/card";
-    import { contentLang, getDirection } from "$lib/utils/direction";
+    import { contentLang, getDirection } from "#lib/utils/direction.ts";
     interface Props {
         card: Card;
     }

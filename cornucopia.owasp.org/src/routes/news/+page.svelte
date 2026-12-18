@@ -1,11 +1,11 @@
 <script>
 
-    import { Text } from "$lib/utils/text";
-    import Metadata from "$lib/components/metadata.svelte";
+    import { Text } from "#lib/utils/text.ts";
+    import Metadata from "#lib/components/metadata.svelte";
     import { resolve } from "$app/paths";
 
 
-    import { readLang, readTranslation } from "$lib/stores/stores";
+    import { readLang, readTranslation } from "#lib/stores/stores.ts";
 
     /** @type {{data: any}} */
     let { data } = $props();
@@ -17,14 +17,8 @@
     function _getExcerpt(markdown) {
         if (!markdown) return "";
 
-        return (
-            markdown
-                .replace(/!\[.*?\]\(.*?\)/g, "") // remove images
-                .replace(/[#*_>`]/g, "")
-                .replace(/\n+/g, " ")
-                .trim()
-                .slice(0, 160) + "..."
-        );
+        return markdown.replace(/!\[.*?\]\(.*?\)/g, "").// remove images
+        replace(/[#*_>`]/g, "").replace(/\n+/g, " ").trim().slice(0, 160) + "...";
     }
     let groupedList = $derived(
         Object.entries(
@@ -90,10 +84,8 @@
         {$t("news.p2")}:
         <a
             title="OWASP Cornucopia news author: {$t('news.author.h1')}"
-            href={resolve('/author')}
-        >
-            {$t("news.author.h1")}
-        </a>
+            href={resolve('author')}
+        >{$t("news.author.h1")}</a>
     </p>
 </div>
 

@@ -1,7 +1,7 @@
 <script>
     import SvelteMarkdown from 'svelte-markdown'
-    import { renderers } from '$lib/components/renderers/renderers';
-    import {readLang, readTranslation} from "$lib/stores/stores";
+    import { renderers } from '#lib/components/renderers/renderers.ts';
+    import {readLang, readTranslation} from "#lib/stores/stores.ts";
 
     /** @type {{data: any}} */
     let { data } = $props();

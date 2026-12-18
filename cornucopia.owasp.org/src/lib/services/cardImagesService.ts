@@ -1,4 +1,4 @@
-import { YamlDataLoader } from "$lib/services/yamlDataLoader";
+import { YamlDataLoader } from "#lib/services/yamlDataLoader.ts";
 
 export type CardImage = { image: string };
 

@@ -1,5 +1,5 @@
-import { FileSystemHelper } from '$lib/filesystem/fileSystemHelper';
-import { Text } from '$lib/utils/text.js';
+import { FileSystemHelper } from '#lib/filesystem/fileSystemHelper.ts';
+import { Text } from '#lib/utils/text.js';
 
 export const prerender = true;
 

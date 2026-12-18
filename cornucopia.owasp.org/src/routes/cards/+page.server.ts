@@ -1,10 +1,10 @@
-import { getPageMetadata } from '$lib/utils/pageMetadata.js';
-import { DeckService } from '$lib/services/deckService';
+import { getPageMetadata } from '#lib/utils/pageMetadata.js';
+import { DeckService } from '#lib/services/deckService.ts';
 import { SuitController } from '../../domain/suit/suitController';
-import { FileSystemHelper } from '$lib/filesystem/fileSystemHelper';
-import { MappingService } from '$lib/services/mappingService';
-import { DeckConfigService } from '$lib/services/deckConfigService';
-import { getCardImagesByEdition, getSuitStylingByEdition } from '$lib/services/cardAppearanceLoader';
+import { FileSystemHelper } from '#lib/filesystem/fileSystemHelper.ts';
+import { MappingService } from '#lib/services/mappingService.ts';
+import { DeckConfigService } from '#lib/services/deckConfigService.ts';
+import { getCardImagesByEdition, getSuitStylingByEdition } from '#lib/services/cardAppearanceLoader.ts';
 
 export const load = ((_event) => {
   const deckService = new DeckService();

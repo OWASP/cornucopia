@@ -3,7 +3,7 @@ import { DeckConfigService } from './deckConfigService';
 
 const deckYaml = vi.hoisted(() => ({ value: '', reads: 0 }));
 
-vi.mock('$lib/config', async () => {
+vi.mock('#lib/config.js', async () => {
     const yaml = await import('js-yaml');
     return {
         get decks() {

@@ -1,4 +1,4 @@
-import { FileSystemHelper } from "$lib/filesystem/fileSystemHelper.js";
+import { FileSystemHelper } from "#lib/filesystem/fileSystemHelper.js";
 
 
 export async function load({ params: _params }) {

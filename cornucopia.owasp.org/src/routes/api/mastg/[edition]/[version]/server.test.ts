@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { GET } from './+server';
-import { DeckService } from '$lib/services/deckService';
-import { MastgService } from '$lib/services/mastgService';
+import { DeckService } from '#lib/services/deckService.ts';
+import { MastgService } from '#lib/services/mastgService.ts';
 
 describe('GET /api/mastg/[edition]/[version]', () => {
     beforeEach(() => {
