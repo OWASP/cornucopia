@@ -62,6 +62,11 @@ Eligibility is recorded on PR events. Existing PRs without an eligibility result
 An ineligible update receives a successful status stating that it is not eligible for automatic approval; the
 nightly workflow will not approve it. A successful eligibility status alone does not bypass other required checks.
 
+The Dependabot conflict-rebase workflow runs hourly from 00:00 through 06:00 UTC, inclusive. It comments
+`@dependabot rebase` only on open, non-draft Dependabot PRs targeting master from this repository when GitHub
+confirms merge conflicts. Clean, blocked, or unknown mergeability states do not trigger a comment.
+GitHub may delay scheduled runs.
+
 Auto-merge still relies on branch protection for required checks; other optional workflows do not block it.
 
 GitHub blocks `pull_request_target` by default on public repositories. An administrator must configure an

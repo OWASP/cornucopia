@@ -139,6 +139,23 @@ def discover(github: GitHub) -> None:
     output("has_candidates", bool(candidates))
 
 
+def rebase_conflicts(github: GitHub) -> None:
+    for candidate in github.pages("pulls?state=open&base=master"):
+        if not eligible(candidate, github.repository):
+            continue
+        number = candidate["number"]
+        pr = github.pull_request(number)
+        if (
+            not eligible(pr, github.repository)
+            or pr.get("mergeable") is not False
+            or pr.get("mergeable_state") != "dirty"
+        ):
+            logging.info("PR %s: merge conflicts are not confirmed; no rebase requested", number)
+            continue
+        github.repo(f"issues/{number}/comments", "POST", {"body": "@dependabot rebase"})
+        logging.info("PR %s: requested Dependabot rebase for confirmed merge conflicts", number)
+
+
 def latest_status(statuses: list[dict[str, Any]], context: str) -> dict[str, Any] | None:
     matching = [status for status in statuses if status["context"] == context]
     return max(matching, key=lambda status: status["id"]) if matching else None
@@ -301,7 +318,9 @@ def approve(github: GitHub, number: int, now: datetime | None = None) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["start-policy", "file-policy", "record-policy", "discover", "approve"])
+    parser.add_argument(
+        "command", choices=["start-policy", "file-policy", "record-policy", "discover", "rebase-conflicts", "approve"]
+    )
     args = parser.parse_args()
     handlers: list[logging.Handler] = [logging.StreamHandler()]
     if args.command == "approve":
@@ -319,6 +338,7 @@ def main() -> None:
                 "file-policy": file_policy,
                 "record-policy": record_policy,
                 "discover": discover,
+                "rebase-conflicts": rebase_conflicts,
             }[args.command](github)
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
         logging.exception("Dependabot policy evaluation failed; no further approval attempted")

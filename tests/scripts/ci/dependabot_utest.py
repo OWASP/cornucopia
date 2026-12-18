@@ -37,6 +37,16 @@ class DependabotTest(unittest.TestCase):
         schedule = yaml.safe_load(workflow.read_text(encoding="utf-8"))[True]["schedule"]
         self.assertEqual(schedule, [{"cron": "0 0,2,4 * * *"}])
 
+    def test_conflict_rebase_workflow_runs_hourly_midnight_through_six_utc(self) -> None:
+        workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-rebase-conflicts.yml"
+        config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        self.assertEqual(config[True], {"schedule": [{"cron": "0 0-6 * * *"}]})
+        job = config["jobs"]["rebase-conflicts"]
+        self.assertEqual(job["permissions"], {"contents": "read", "pull-requests": "write"})
+        self.assertEqual(job["steps"][-1]["run"], "python -m scripts.ci.dependabot rebase-conflicts")
+        self.assertEqual(job["steps"][1]["with"]["ref"], "${{ github.sha }}")
+        self.assertFalse(job["steps"][1]["with"]["persist-credentials"])
+
     def setUp(self) -> None:
         info = patch("scripts.ci.dependabot.logging.info")
         info.start()
@@ -238,6 +248,51 @@ class DependabotTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             dependabot.discover(self.github)
 
+    def test_conflict_rebase_comments_only_on_confirmed_conflicting_dependabot_prs(self) -> None:
+        self.github.pages.side_effect = None
+        self.github.pages.return_value = [PR, {**PR, "user": {"login": "contributor"}}]
+        for mergeable, state, comment in [
+            (False, "dirty", True),
+            (True, "clean", False),
+            (False, "blocked", False),
+            (None, "unknown", False),
+            (None, "dirty", False),
+            (True, "dirty", False),
+        ]:
+            with self.subTest(mergeable=mergeable, state=state):
+                self.github.repo.reset_mock()
+                self.github.pull_request.reset_mock()
+                self.github.pull_request.return_value = {**PR, "mergeable": mergeable, "mergeable_state": state}
+                dependabot.rebase_conflicts(self.github)
+                self.github.pull_request.assert_called_once_with(1)
+                if comment:
+                    self.github.repo.assert_called_once_with(
+                        "issues/1/comments", "POST", {"body": "@dependabot rebase"}
+                    )
+                else:
+                    self.github.repo.assert_not_called()
+
+    def test_conflict_rebase_rechecks_pr_eligibility_and_surfaces_api_errors(self) -> None:
+        self.github.pages.side_effect = None
+        self.github.pages.return_value = [PR]
+        changes: list[dict[str, Any]] = [
+            {"state": "closed"},
+            {"draft": True},
+            {"user": {"login": "contributor"}},
+            {"base": {**PR["base"], "ref": "other"}},
+            {"head": {**PR["head"], "repo": {"full_name": "fork/repo"}}},
+        ]
+        for change in changes:
+            with self.subTest(change=change):
+                self.github.repo.reset_mock()
+                self.github.pull_request.return_value = {**PR, "mergeable": False, "mergeable_state": "dirty", **change}
+                dependabot.rebase_conflicts(self.github)
+                self.github.repo.assert_not_called()
+        self.github.pull_request.return_value = {**PR, "mergeable": False, "mergeable_state": "dirty"}
+        self.github.repo.side_effect = RuntimeError("GitHub unavailable")
+        with self.assertRaisesRegex(RuntimeError, "GitHub unavailable"):
+            dependabot.rebase_conflicts(self.github)
+
     @patch("scripts.ci.dependabot.subprocess.run")
     @patch("scripts.ci.dependency_safety.check_release_ages", return_value=[])
     def test_approval_is_bound_to_current_successful_evidence(self, ages: Mock, run: Mock) -> None:
@@ -335,7 +390,7 @@ class DependabotTest(unittest.TestCase):
 
     @patch("scripts.ci.dependabot.GitHub")
     def test_cli_dispatches_trusted_commands_and_retains_approval_logs(self, constructor: Mock) -> None:
-        for command in ["start-policy", "file-policy", "record-policy", "discover"]:
+        for command in ["start-policy", "file-policy", "record-policy", "discover", "rebase-conflicts"]:
             name = command.replace("-", "_")
             with patch("sys.argv", ["dependabot", command]), patch.object(dependabot, name) as target:
                 dependabot.main()
