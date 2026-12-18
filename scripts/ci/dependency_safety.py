@@ -3,6 +3,7 @@ import base64
 import concurrent.futures
 import hashlib
 import html
+import importlib.util
 import json
 import logging
 import math
@@ -760,6 +761,23 @@ def run_guarddog(args: list[str], directory: str) -> subprocess.CompletedProcess
     raise AssertionError("Unreachable GuardDog retry state")
 
 
+def seed_guarddog_cache() -> None:
+    spec = importlib.util.find_spec("guarddog")
+    if spec is None or spec.origin is None:
+        raise ValueError("GuardDog must be installed before seeding its feed cache")
+    source = Path(spec.origin).parent / "analyzer" / "metadata" / "resources"
+    feeds = sorted(source.glob("top_*_packages.json"))
+    if not feeds:
+        raise ValueError("GuardDog bundled feed data is missing")
+    cache = Path(os.environ["RUNNER_TEMP"]) / "guarddog-top-packages"
+    cache.mkdir(parents=True, exist_ok=True)
+    for feed in feeds:
+        shutil.copyfile(feed, cache / feed.name)
+    with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as handle:
+        handle.write(f"GUARDDOG_TOP_PACKAGES_CACHE_LOCATION={cache}\n")
+    output("date", datetime.now(timezone.utc).date().isoformat())
+
+
 def warm_guarddog_cache() -> None:
     with tempfile.TemporaryDirectory(prefix="guarddog-cache-") as directory:
         result = run_guarddog([sys.executable, "-c", "import guarddog.analyzer.metadata"], directory)
@@ -1476,10 +1494,13 @@ def complete(github: GitHub) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["prepare", "guarddog", "warm-guarddog-cache", "hex", "report", "complete"])
+    parser.add_argument(
+        "command",
+        choices=["prepare", "guarddog", "seed-guarddog-cache", "warm-guarddog-cache", "hex", "report", "complete"],
+    )
     command = parser.parse_args().command
-    if command == "warm-guarddog-cache":
-        warm_guarddog_cache()
+    if command in {"seed-guarddog-cache", "warm-guarddog-cache"}:
+        {"seed-guarddog-cache": seed_guarddog_cache, "warm-guarddog-cache": warm_guarddog_cache}[command]()
         return
     if command in {"prepare", "report", "complete"}:
         {"prepare": prepare, "report": report, "complete": complete}[command](GitHub())

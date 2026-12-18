@@ -38,7 +38,9 @@ jobs:
         id: prepare
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python -m scripts.ci.dependency_safety prepare
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: prepare
       - name: Preserve dependency inputs and revision evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -83,13 +85,9 @@ jobs:
       - name: Seed bundled GuardDog cache and set cache date
         if: needs.prepare.outputs.needs_scan == 'true'
         id: cache_date
-        run: |
-          source_dir="$(python -c 'import importlib.util; from pathlib import Path; print(Path(importlib.util.find_spec("guarddog").origin).parent / "analyzer" / "metadata" / "resources")')"
-          cache_dir="$RUNNER_TEMP/guarddog-top-packages"
-          echo "GUARDDOG_TOP_PACKAGES_CACHE_LOCATION=$cache_dir" >> "$GITHUB_ENV"
-          mkdir -p "$cache_dir"
-          cp "$source_dir"/top_*_packages.json "$cache_dir/"
-          echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: seed-guarddog-cache
       - name: Restore trusted GuardDog feed cache
         if: needs.prepare.outputs.needs_scan == 'true'
         id: cache
@@ -103,7 +101,9 @@ jobs:
         if: needs.prepare.outputs.needs_scan == 'true'
         id: warm_cache
         continue-on-error: true
-        run: python -m scripts.ci.dependency_safety warm-guarddog-cache
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: warm-guarddog-cache
       - name: Download this run's prepared source-review inputs
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
         with:
@@ -117,7 +117,9 @@ jobs:
         env:
           PACKAGES: ${{ needs.prepare.outputs.packages }}
           DEPENDENCY_CONTEXT: dependency-inputs/dependency-audit-context.json
-        run: python -m scripts.ci.dependency_safety guarddog
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: guarddog
       - name: Preserve GuardDog result
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -171,7 +173,9 @@ jobs:
         env:
           NEEDS_HEX: ${{ needs.prepare.outputs.needs_hex }}
           DEPENDENCY_CONTEXT: dependency-inputs/dependency-audit-context.json
-        run: python -m scripts.ci.dependency_safety hex
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: hex
       - name: Preserve Hex result
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -218,7 +222,9 @@ jobs:
           GUARDDOG_REPORT_PATH: dependency-results/dependency-audit-guarddog.json
           HEX_REPORT: ${{ needs.hex.outputs.report }}
           GUARDDOG_CACHE_RESULT: ${{ needs.guarddog.outputs.cache_result }}
-        run: python -m scripts.ci.dependency_safety report
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: report
       - name: Preserve dependency gate decision
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -230,4 +236,6 @@ jobs:
       - name: Mark clean scans successful only after preserving audit evidence
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python -m scripts.ci.dependency_safety complete
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: complete

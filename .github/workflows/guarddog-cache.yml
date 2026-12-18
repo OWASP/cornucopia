@@ -33,13 +33,9 @@ jobs:
           --index-url https://pypi.org/simple -r scripts/ci/guarddog-requirements.txt
       - name: Seed bundled feed data and set cache date
         id: cache_date
-        run: |
-          source_dir="$(python -c 'import importlib.util; from pathlib import Path; print(Path(importlib.util.find_spec("guarddog").origin).parent / "analyzer" / "metadata" / "resources")')"
-          cache_dir="$RUNNER_TEMP/guarddog-top-packages"
-          echo "GUARDDOG_TOP_PACKAGES_CACHE_LOCATION=$cache_dir" >> "$GITHUB_ENV"
-          mkdir -p "$cache_dir"
-          cp "$source_dir"/top_*_packages.json "$cache_dir/"
-          echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: seed-guarddog-cache
       - name: Restore feed cache
         id: cache
         uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
@@ -51,7 +47,9 @@ jobs:
       - name: Refresh feed data
         id: refresh
         continue-on-error: true
-        run: python -m scripts.ci.dependency_safety warm-guarddog-cache
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: warm-guarddog-cache
       - name: Save refreshed feed cache
         if: steps.refresh.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3

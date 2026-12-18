@@ -3,6 +3,10 @@
 ## Pipeline helpers
 
 The added Dependabot, dependency-safety and release-control logic calls Python modules in [ci](ci), not PR-controlled scripts.
+Dependency-safety workflows invoke those helpers through the local
+[dependency-safety composite Action](../.github/actions/dependency-safety/README.md).
+The wrapper preserves command outputs and inherits environment variables; callers still manage trusted checkouts,
+scanner installation, permissions, caches, and artifact uploads.
 Trusted preparation/reporting jobs use the base revision; nightly approval uses the scheduled workflow revision.
 Release preparation/verification/publication use the workflow's source SHA. Only version-tag pushes trigger
 releases; manual dispatch is not supported, and helpers reject non-tag events before making API calls.

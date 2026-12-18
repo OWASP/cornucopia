@@ -2,6 +2,7 @@ import base64
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -133,6 +134,94 @@ class DependencyPolicyTest(unittest.TestCase):
 
 
 class ScannerTest(unittest.TestCase):
+    def test_composite_action_preserves_commands_outputs_and_trusted_workflow_boundaries(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        action = yaml.safe_load(
+            (root / ".github" / "actions" / "dependency-safety" / "action.yml").read_text(encoding="utf-8")
+        )
+        self.assertTrue(action["inputs"]["command"]["required"])
+        self.assertEqual(action["runs"]["using"], "composite")
+        step = action["runs"]["steps"][0]
+        self.assertEqual(step["env"]["DEPENDENCY_SAFETY_COMMAND"], "${{ inputs.command }}")
+        self.assertIn('python -m scripts.ci.dependency_safety "$DEPENDENCY_SAFETY_COMMAND"', step["run"])
+        self.assertNotIn("${{", step["run"])
+        self.assertEqual(step["shell"], "bash")
+        self.assertEqual(step["working-directory"], "${{ github.workspace }}")
+        for name in ["date", "packages", "needs_hex", "needs_scan", "report"]:
+            self.assertEqual(action["outputs"][name]["value"], "${{ steps.command.outputs." + name + " }}")
+        workflow = yaml.safe_load(
+            (root / ".github" / "workflows" / "dependency-safety.yml").read_text(encoding="utf-8")
+        )
+        commands: list[str] = []
+        for job in workflow["jobs"].values():
+            checkout = next(item for item in job["steps"] if item.get("uses", "").startswith("actions/checkout@"))
+            self.assertEqual(checkout["with"]["ref"], "${{ github.event.pull_request.base.sha }}")
+            self.assertFalse(checkout["with"]["persist-credentials"])
+            commands.extend(
+                item["with"]["command"]
+                for item in job["steps"]
+                if item.get("uses") == "./.github/actions/dependency-safety"
+            )
+        self.assertEqual(
+            commands, ["prepare", "seed-guarddog-cache", "warm-guarddog-cache", "guarddog", "hex", "report", "complete"]
+        )
+        steps = workflow["jobs"]["report"]["steps"]
+        complete = next(index for index, item in enumerate(steps) if item.get("with", {}).get("command") == "complete")
+        self.assertEqual(steps[complete - 1]["name"], "Preserve dependency gate decision")
+        self.assertNotIn("continue-on-error", steps[complete - 1])
+
+    def test_action_rejects_injection_inputs_before_invoking_python(self) -> None:
+        bash = (
+            str(Path(os.environ.get("ProgramFiles", "")) / "Git" / "bin" / "bash.exe")
+            if os.name == "nt"
+            else shutil.which("bash")
+        )
+        if bash is None or not Path(bash).is_file():
+            self.skipTest("Bash is required to execute the composite Action script")
+        root = Path(__file__).resolve().parents[3]
+        action = yaml.safe_load(
+            (root / ".github" / "actions" / "dependency-safety" / "action.yml").read_text(encoding="utf-8")
+        )
+        script = 'python() { printf "%s\\n" "$@" > invocation.txt; }\n' + action["runs"]["steps"][0]["run"]
+        allowed = ["prepare", "guarddog", "seed-guarddog-cache", "warm-guarddog-cache", "hex", "report", "complete"]
+        rejected = [
+            "",
+            "--help",
+            "unknown",
+            "prepare guarddog",
+            " prepare",
+            "prepare ",
+            "prepare; touch injected",
+            "$(touch injected)",
+            "`touch injected`",
+            'prepare"; touch injected; #',
+            "prepare\n touch injected\n::error::forged",
+            "prepare\r\n::error::forged",
+        ]
+        for command in allowed + rejected:
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as directory:
+                result = subprocess.run(
+                    [bash, "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+                    cwd=directory,
+                    env={**os.environ, "DEPENDENCY_SAFETY_COMMAND": command},
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=False,
+                )
+                invocation = Path(directory) / "invocation.txt"
+                self.assertFalse((Path(directory) / "injected").exists())
+                if command in allowed:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(
+                        invocation.read_text(encoding="utf-8"), f"-m\nscripts.ci.dependency_safety\n{command}\n"
+                    )
+                else:
+                    self.assertEqual(result.returncode, 2)
+                    self.assertFalse(invocation.exists())
+                    self.assertEqual(result.stderr, "::error::Unsupported dependency-safety command\n")
+                    self.assertEqual(result.stdout, "")
+
     @patch.object(safety, "run_guarddog")
     def test_native_package_risk_score_controls_blocking_not_rule_matches(self, run: Mock) -> None:
         rules = {"capability-network-outbound": ["match"], "threat-runtime-obfuscation-unicode": ["match"]}
@@ -574,6 +663,48 @@ class ScannerTest(unittest.TestCase):
         self.assertEqual(run.call_count, 3)
         self.assertEqual(sleep.call_count, 2)
 
+    @patch("scripts.ci.dependency_safety.importlib.util.find_spec")
+    def test_cache_seeding_copies_only_bundled_feeds_and_exports_utc_date(self, find_spec: Mock) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            resources = root / "guarddog" / "analyzer" / "metadata" / "resources"
+            resources.mkdir(parents=True)
+            (resources / "top_npm_packages.json").write_text('["npm"]', encoding="utf-8")
+            (resources / "top_pypi_packages.json").write_text('["pypi"]', encoding="utf-8")
+            (resources / "other.json").write_text("[]", encoding="utf-8")
+            find_spec.return_value = Mock(origin=str(root / "guarddog" / "__init__.py"))
+            cache = root / "guarddog-top-packages"
+            cache.mkdir()
+            (cache / "top_npm_packages.json").write_text("stale", encoding="utf-8")
+            now = datetime(2026, 12, 18, 23, 59, tzinfo=timezone.utc)
+            with patch.dict(
+                os.environ,
+                {"RUNNER_TEMP": directory, "GITHUB_ENV": str(root / "env"), "GITHUB_OUTPUT": str(root / "outputs")},
+            ), patch.object(safety, "datetime") as clock, patch.object(
+                sys, "argv", ["dependency_safety", "seed-guarddog-cache"]
+            ):
+                clock.now.return_value = now
+                safety.main()
+            clock.now.assert_called_once_with(timezone.utc)
+            self.assertEqual((cache / "top_npm_packages.json").read_text(encoding="utf-8"), '["npm"]')
+            self.assertEqual((cache / "top_pypi_packages.json").read_text(encoding="utf-8"), '["pypi"]')
+            self.assertFalse((cache / "other.json").exists())
+            self.assertEqual(
+                (root / "env").read_text(encoding="utf-8"), f"GUARDDOG_TOP_PACKAGES_CACHE_LOCATION={cache}\n"
+            )
+            self.assertEqual((root / "outputs").read_text(encoding="utf-8"), "date=2026-12-18\n")
+
+    @patch("scripts.ci.dependency_safety.importlib.util.find_spec")
+    def test_cache_seeding_rejects_missing_guarddog_or_bundled_feeds(self, find_spec: Mock) -> None:
+        for spec in [None, Mock(origin=None)]:
+            find_spec.return_value = spec
+            with self.subTest(spec=spec), self.assertRaisesRegex(ValueError, "GuardDog must be installed"):
+                safety.seed_guarddog_cache()
+        with tempfile.TemporaryDirectory() as directory:
+            find_spec.return_value = Mock(origin=str(Path(directory) / "__init__.py"))
+            with self.assertRaisesRegex(ValueError, "bundled feed data is missing"):
+                safety.seed_guarddog_cache()
+
     @patch.object(safety, "run_guarddog")
     def test_cache_warming_fails_on_scanner_errors_or_diagnostics(self, run: Mock) -> None:
         run.return_value = subprocess.CompletedProcess([], 0, "", "")
@@ -624,9 +755,13 @@ class ScannerTest(unittest.TestCase):
         self.assertEqual(job["if"], "github.ref == 'refs/heads/master'")
         cache_steps = job["steps"]
         restore = next(step for step in cache_steps if step.get("id") == "cache")
+        for workflow_steps in [steps, cache_steps]:
+            seed = next(index for index, step in enumerate(workflow_steps) if step.get("id") == "cache_date")
+            self.assertEqual(workflow_steps[seed]["with"]["command"], "seed-guarddog-cache")
+            self.assertEqual(workflow_steps[seed + 1]["id"], "cache")
         save = next(index for index, step in enumerate(cache_steps) if step.get("name") == "Save refreshed feed cache")
         self.assertEqual(steps[warm - 1]["with"]["key"], restore["with"]["key"])
-        self.assertIn("warm-guarddog-cache", cache_steps[save - 1]["run"])
+        self.assertEqual(cache_steps[save - 1]["with"]["command"], "warm-guarddog-cache")
         self.assertTrue(cache_steps[save - 1]["continue-on-error"])
         self.assertEqual(
             cache_steps[save]["if"], "steps.refresh.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'"

@@ -34,6 +34,19 @@ APPROVED_ACTIONS = {
 
 
 def validate_use(value: str, root: Path) -> None:
+    if value == "./.github/actions/dependency-safety":
+        metadata = root / ".github/actions/dependency-safety/action.yml"
+        if not metadata.is_file():
+            raise ValueError(f"Missing local Action: {value}")
+        action = yaml.safe_load(metadata.read_text(encoding="utf-8"))
+        if action["runs"]["using"] != "composite":
+            raise ValueError(f"Local Action must be composite: {value}")
+        for step in action["runs"]["steps"]:
+            if "uses" in step:
+                if step["uses"].startswith("./"):
+                    raise ValueError("Nested local Actions require explicit policy review")
+                validate_use(step["uses"], root)
+        return
     if value.startswith("./.github/workflows/"):
         target = (root / value).resolve()
         if not target.is_relative_to((root / ".github/workflows").resolve()) or not target.is_file():

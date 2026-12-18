@@ -1,0 +1,43 @@
+name: Dependency safety command
+description: Run a dependency-safety helper from the trusted repository checkout.
+
+inputs:
+  command:
+    description: 'Helper command: prepare, guarddog, seed-guarddog-cache, warm-guarddog-cache, hex, report, or complete.'
+    required: true
+
+outputs:
+  date:
+    description: UTC date used for the GuardDog feed cache key.
+    value: ${{ steps.command.outputs.date }}
+  packages:
+    description: JSON array of dependency versions selected for scanning.
+    value: ${{ steps.command.outputs.packages }}
+  needs_hex:
+    description: Whether a Hex scan is needed.
+    value: ${{ steps.command.outputs.needs_hex }}
+  needs_scan:
+    description: Whether a GuardDog scan is needed.
+    value: ${{ steps.command.outputs.needs_scan }}
+  report:
+    description: JSON Hex scan report.
+    value: ${{ steps.command.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run dependency-safety command
+      id: command
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        DEPENDENCY_SAFETY_COMMAND: ${{ inputs.command }}
+      run: |
+        case "$DEPENDENCY_SAFETY_COMMAND" in
+          prepare|guarddog|seed-guarddog-cache|warm-guarddog-cache|hex|report|complete) ;;
+          *)
+            echo "::error::Unsupported dependency-safety command" >&2
+            exit 2
+            ;;
+        esac
+        python -m scripts.ci.dependency_safety "$DEPENDENCY_SAFETY_COMMAND"
