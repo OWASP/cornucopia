@@ -135,6 +135,7 @@ jobs:
 
   hex:
     needs: prepare
+    if: needs.prepare.outputs.needs_hex == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     continue-on-error: true
@@ -218,9 +219,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PREPARE_RESULT: ${{ needs.prepare.outputs.job_result || needs.prepare.result }}
           GUARDDOG_RESULT: ${{ needs.guarddog.outputs.job_result || needs.guarddog.result }}
-          HEX_RESULT: ${{ needs.hex.outputs.job_result || needs.hex.result }}
+          HEX_RESULT: ${{ (needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false' && 'success') || needs.hex.outputs.job_result || needs.hex.result }}
           GUARDDOG_REPORT_PATH: dependency-results/dependency-audit-guarddog.json
-          HEX_REPORT: ${{ needs.hex.outputs.report }}
+          HEX_REPORT: ${{ (needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false' && '{"scanned":false,"findings":[],"manualReview":[]}') || needs.hex.outputs.report }}
           GUARDDOG_CACHE_RESULT: ${{ needs.guarddog.outputs.cache_result }}
         uses: ./.github/actions/dependency-safety
         with:

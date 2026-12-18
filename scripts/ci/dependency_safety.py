@@ -567,6 +567,14 @@ def prepare(github: GitHub) -> None:
         raise ValueError("Incomplete pull request file list")
     diff = github.repo(f"dependency-graph/compare/{base}...{head}")
     policy = dependency_policy(files, diff)
+    lock_path = "copi.owasp.org/mix.lock"
+    hex_lock = next((file for file in files if file["filename"] == lock_path and file["status"] != "removed"), None)
+    if any(
+        (file["filename"] == lock_path and file["status"] == "removed")
+        or (file.get("previous_filename") == lock_path and file["filename"] != lock_path)
+        for file in files
+    ):
+        policy["manualReview"].append(f"{lock_path}: removed or moved lockfile requires manual review.")
     sources: list[dict[str, str | None]] = []
     workflows: list[dict[str, str | None]] = []
     for file in files:
@@ -613,15 +621,17 @@ def prepare(github: GitHub) -> None:
     )
     output("packages", policy["packages"])
     output("needs_scan", needs_scan)
-    if needs_registry_scan:
-        lock_path = "copi.owasp.org/mix.lock"
+    output("needs_hex", hex_lock is not None)
+    if hex_lock is not None:
         lock = read_content(github, lock_path, head).encode()
-        added = any(file["filename"] == lock_path and file["status"] == "added" for file in files)
-        baseline = "%{}" if added else read_content(github, lock_path, base)
+        baseline = (
+            "%{}"
+            if hex_lock["status"] == "added"
+            else read_content(github, hex_lock.get("previous_filename") or lock_path, base)
+        )
         details["hexLockSha256"] = hashlib.sha256(lock).hexdigest()
         details["hexLock"] = base64.b64encode(lock).decode()
         details["hexBaseline"] = base64.b64encode(baseline.encode()).decode()
-        output("needs_hex", True)
     audit("context", **details)
 
 

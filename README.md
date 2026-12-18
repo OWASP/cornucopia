@@ -112,8 +112,10 @@ GuardDog also scans added or changed remote GitHub Actions and reusable workflow
 workflows or dependency review. Subdirectory references are scanned as their entire repository at the specified
 ref. Local actions, Docker references, invalid inputs and scanner failures produce non-blocking warnings; mutable
 refs can change after scanning. The separate Actions allowlist and SHA-pinning policy still applies.
-Hex 2.8.0 audits the complete Copi lockfile when dependency files change, checking known advisories and retired
-packages. The Hex job uses Ubuntu 24.04 for compatibility with its pinned setup action. PR project code and dependency
+Hex 2.8.0 audits the complete Copi lockfile only when that lockfile is added or changed, checking known advisories
+and retired packages. Other dependency changes, including changes to the Mix manifest without a lockfile change,
+do not run Hex; executable Mix manifest changes still require manual review. Removed or moved Copi lockfiles also
+require manual review. The Hex job uses Ubuntu 24.04 for compatibility with its pinned setup action. PR project code and dependency
 install scripts are not executed; only a validated literal Hex lockfile is used.
 New/changed non-default Hex sources are compared with the base lockfile and require separate review; an unchanged
 Git entry is not treated as a newly introduced source. Neither scanner guarantees that a package is safe, and Hex
