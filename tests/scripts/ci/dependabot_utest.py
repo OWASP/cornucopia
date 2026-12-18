@@ -32,15 +32,28 @@ NOW = datetime(2026, 1, 3, tzinfo=timezone.utc)
 
 
 class DependabotTest(unittest.TestCase):
-    def test_nightly_approval_runs_three_times_two_hours_apart(self) -> None:
+    def test_approval_runs_on_completed_gate_workflows_and_nightly(self) -> None:
         workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-nightly-approval.yml"
-        schedule = yaml.safe_load(workflow.read_text(encoding="utf-8"))[True]["schedule"]
-        self.assertEqual(schedule, [{"cron": "0 0,2,4 * * *"}])
+        config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        self.assertEqual(config[True]["schedule"], [{"cron": "0 0,2,4 * * *"}])
+        self.assertEqual(
+            config[True]["workflow_run"],
+            {
+                "workflows": ["Dependabot approval eligibility", "Dependency safety", "Run tests status check."],
+                "types": ["completed"],
+            },
+        )
+        for job in config["jobs"].values():
+            checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@"))
+            self.assertEqual(checkout["with"]["ref"], "${{ github.sha }}")
+            self.assertFalse(checkout["with"]["persist-credentials"])
 
-    def test_conflict_rebase_workflow_runs_hourly_midnight_through_six_utc(self) -> None:
+    def test_conflict_rebase_workflow_runs_on_events_and_every_two_hours(self) -> None:
         workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-rebase-conflicts.yml"
         config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
-        self.assertEqual(config[True], {"schedule": [{"cron": "0 0-6 * * *"}]})
+        self.assertEqual(config[True]["schedule"], [{"cron": "0 */2 * * *"}])
+        self.assertEqual(config[True]["push"], {"branches": ["master"]})
+        self.assertEqual(config[True]["pull_request_target"]["branches"], ["master"])
         job = config["jobs"]["rebase-conflicts"]
         self.assertEqual(job["permissions"], {"contents": "read", "pull-requests": "write"})
         self.assertEqual(job["steps"][-1]["run"], "python -m scripts.ci.dependabot rebase-conflicts")
@@ -248,9 +261,62 @@ class DependabotTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             dependabot.discover(self.github)
 
+    @patch.object(dependabot, "output")
+    def test_discovery_targets_current_head_for_completed_workflow(self, output: Mock) -> None:
+        self.github.pages.side_effect = None
+        self.github.pages.return_value = [PR, {**PR, "number": 2, "head": {**PR["head"], "sha": "other"}}]
+        run = {
+            "event": "pull_request",
+            "head_sha": "head",
+            "head_branch": "dependabot/example",
+            "head_repository": {"full_name": "owner/repo"},
+        }
+        self.github.event = {"workflow_run": run}
+        dependabot.discover(self.github)
+        output.assert_any_call("pull_requests", [1])
+        changes: list[dict[str, Any]] = [
+            {"head_sha": "old"},
+            {"head_branch": "different"},
+            {"event": "push"},
+            {"head_repository": {"full_name": "fork/repo"}},
+        ]
+        for change in changes:
+            with self.subTest(change=change):
+                output.reset_mock()
+                self.github.event = {"workflow_run": {**run, **change}}
+                dependabot.discover(self.github)
+                output.assert_any_call("pull_requests", [])
+                output.assert_any_call("has_candidates", False)
+
+    @patch("scripts.ci.dependabot.subprocess.run")
+    @patch.object(dependabot, "output")
+    def test_completed_workflow_discovers_and_approves_a_new_ready_pr(self, output: Mock, run: Mock) -> None:
+        self.github.event = {
+            "workflow_run": {
+                "event": "pull_request_target",
+                "head_sha": "head",
+                "head_branch": "dependabot/example",
+                "head_repository": {"full_name": "owner/repo"},
+            }
+        }
+        self.github.pull_request.return_value["created_at"] = NOW.isoformat()
+        original_pages = self.github.pages.side_effect
+        self.github.pages.side_effect = lambda endpoint: (
+            [PR] if endpoint == "pulls?state=open&base=master" else original_pages(endpoint)
+        )
+        dependabot.discover(self.github)
+        self.assertEqual(output.call_args_list[0].args, ("pull_requests", [1]))
+        dependabot.approve(self.github, output.call_args_list[0].args[1][0], NOW)
+        self.github.repo.assert_any_call("pulls/1/reviews", "POST", {"commit_id": "head", "event": "APPROVE"})
+        run.assert_called_once()
+
     def test_conflict_rebase_comments_only_on_confirmed_conflicting_dependabot_prs(self) -> None:
+        self.github.event = {}
         self.github.pages.side_effect = None
         self.github.pages.return_value = [PR, {**PR, "user": {"login": "contributor"}}]
+        self.github.repo.side_effect = lambda endpoint, *args: (
+            {"behind_by": 2} if endpoint.startswith("compare/") else {}
+        )
         for mergeable, state, comment in [
             (False, "dirty", True),
             (True, "clean", False),
@@ -264,15 +330,15 @@ class DependabotTest(unittest.TestCase):
                 self.github.pull_request.reset_mock()
                 self.github.pull_request.return_value = {**PR, "mergeable": mergeable, "mergeable_state": state}
                 dependabot.rebase_conflicts(self.github)
-                self.github.pull_request.assert_called_once_with(1)
+                self.assertEqual(self.github.pull_request.call_count, 2 if comment else 1)
                 if comment:
-                    self.github.repo.assert_called_once_with(
-                        "issues/1/comments", "POST", {"body": "@dependabot rebase"}
-                    )
+                    self.github.repo.assert_any_call("compare/base...head")
+                    self.github.repo.assert_any_call("issues/1/comments", "POST", {"body": "@dependabot rebase"})
                 else:
                     self.github.repo.assert_not_called()
 
     def test_conflict_rebase_rechecks_pr_eligibility_and_surfaces_api_errors(self) -> None:
+        self.github.event = {}
         self.github.pages.side_effect = None
         self.github.pages.return_value = [PR]
         changes: list[dict[str, Any]] = [
@@ -293,9 +359,44 @@ class DependabotTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "GitHub unavailable"):
             dependabot.rebase_conflicts(self.github)
 
+    def test_rebase_requires_behind_and_unchanged_conflicting_revision(self) -> None:
+        self.github.event = {"pull_request": PR}
+        self.github.pages.side_effect = None
+        conflict = {**PR, "mergeable": False, "mergeable_state": "dirty"}
+        self.github.pull_request.return_value = conflict
+        for comparison in [{"behind_by": 0}, {"behind_by": 1}]:
+            with self.subTest(comparison=comparison):
+                self.github.repo.reset_mock()
+                self.github.repo.side_effect = None
+                self.github.repo.return_value = comparison
+                self.github.pull_request.side_effect = (
+                    [conflict, {**conflict, "head": {**PR["head"], "sha": "new"}}]
+                    if comparison["behind_by"] == 1
+                    else None
+                )
+                dependabot.rebase_conflicts(self.github)
+                self.assertFalse(any(call.args[1:2] == ("POST",) for call in self.github.repo.call_args_list))
+        self.github.pull_request.side_effect = None
+        for invalid_comparison in [None, {}, {"behind_by": True}, {"behind_by": -1}]:
+            self.github.repo.return_value = invalid_comparison
+            with self.subTest(comparison=invalid_comparison), self.assertRaisesRegex(
+                ValueError, "invalid branch comparison"
+            ):
+                dependabot.rebase_conflicts(self.github)
+
+    def test_pull_request_event_requests_rebase_only_for_that_conflicting_pr(self) -> None:
+        self.github.event = {"pull_request": PR}
+        self.github.pull_request.return_value = {**PR, "mergeable": False, "mergeable_state": "dirty"}
+        self.github.repo.side_effect = lambda endpoint, *args: (
+            {"behind_by": 1} if endpoint.startswith("compare/") else {}
+        )
+        dependabot.rebase_conflicts(self.github)
+        self.github.pages.assert_not_called()
+        self.github.repo.assert_any_call("issues/1/comments", "POST", {"body": "@dependabot rebase"})
+
     @patch("scripts.ci.dependabot.subprocess.run")
-    @patch("scripts.ci.dependency_safety.check_release_ages", return_value=[])
-    def test_approval_is_bound_to_current_successful_evidence(self, ages: Mock, run: Mock) -> None:
+    def test_approval_is_bound_to_current_successful_evidence(self, run: Mock) -> None:
+        self.github.pull_request.return_value["created_at"] = NOW.isoformat()
         dependabot.approve(self.github, 1, NOW)
         self.github.repo.assert_any_call("pulls/1/reviews", "POST", {"commit_id": "head", "event": "APPROVE"})
         run.assert_called_once_with(["gh", "pr", "merge", "--auto", "https://github.com/owner/repo/pull/1"], check=True)
@@ -335,11 +436,9 @@ class DependabotTest(unittest.TestCase):
         run.assert_not_called()
 
     @patch("scripts.ci.dependabot.subprocess.run")
-    @patch("scripts.ci.dependency_safety.check_release_ages", return_value=[])
-    def test_every_gate_rejects_unready_stale_or_untrusted_evidence(self, ages: Mock, run: Mock) -> None:
+    def test_every_gate_rejects_unready_stale_or_untrusted_evidence(self, run: Mock) -> None:
         mutations: list[tuple[dict[str, Any], str, Any]] = [
             (self.github.pull_request.return_value, "draft", True),
-            (self.github.pull_request.return_value, "created_at", "2026-01-02T23:59:59Z"),
             (self.github.pull_request.return_value, "mergeable", None),
             (self.policy, "state", "pending"),
             (self.policy, "creator", {"login": "someone-else"}),
@@ -363,10 +462,6 @@ class DependabotTest(unittest.TestCase):
                     run.assert_not_called()
                 finally:
                     target[key] = previous
-        ages.return_value = [{"ready": False}]
-        dependabot.approve(self.github, 1, NOW)
-        run.assert_not_called()
-        ages.return_value = []
         self.github.pull_request.side_effect = [PR, {**PR, "merge_commit_sha": "changed"}]
         dependabot.approve(self.github, 1, NOW)
         run.assert_not_called()

@@ -50,7 +50,15 @@ It is language, platform, and technology agnostic. Visit: https://cornucopia.owa
 
 ### Dependabot automation
 
-Allow GitHub Actions to create and approve pull requests in repository settings. The nightly Dependabot workflow runs at 00:00, 02:00 and 04:00 UTC and approves eligible dependency updates only when the PR is at least 24 hours old, has no merge conflicts, and has a successful matching build. GitHub may delay scheduled runs. Added/updated npm and PyPI versions must also have been published at least 24 hours earlier. The exact npm version's publication time and the latest upload time among a PyPI version's distribution files are checked directly with the default registries. Missing/invalid dates and registry failures prevent approval. This package-age policy applies to automatic approval, not manual merges, and does not cover Hex releases. PRs that are not ready are checked again at the next scheduled run.
+Allow GitHub Actions to create and approve pull requests in repository settings. Dependabot approval is
+reevaluated when the eligibility, dependency-safety, or PR build workflow finishes. Eligible updates are approved
+only after all three provide successful evidence for the current revision and mergeability is confirmed; auto-merge
+remains subject to branch protection. The workflow also retries open Dependabot PRs at 00:00, 02:00 and 04:00 UTC.
+GitHub may delay or omit events and scheduled runs.
+
+There is no additional PR-age or package-release-age delay before approval. The daily Dependabot update schedule is
+not a release cooldown, and this repository does not configure one. Newly published versions can therefore be
+approved as soon as the checks pass.
 
 Automatic approval requires the leftmost numeric version component to remain unchanged for every updated
 dependency, including grouped updates; semantic versioning is not required. For example, `3.19` to `3.22`,
@@ -60,12 +68,12 @@ approval. The dependency-file allowlist, dependency-safety gate, and all other a
 
 Eligibility is recorded on PR events. Existing PRs without an eligibility result need a new PR event, such as a rebase or edit; a failed eligibility run must be rerun or retriggered.
 An ineligible update receives a successful status stating that it is not eligible for automatic approval; the
-nightly workflow will not approve it. A successful eligibility status alone does not bypass other required checks.
+approval workflow will not approve it. A successful eligibility status alone does not bypass other required checks.
 
-The Dependabot conflict-rebase workflow runs hourly from 00:00 through 06:00 UTC, inclusive. It comments
+The Dependabot conflict-rebase workflow checks PR events, pushes to master, and every two hours UTC. It comments
 `@dependabot rebase` only on open, non-draft Dependabot PRs targeting master from this repository when GitHub
-confirms merge conflicts. Clean, blocked, or unknown mergeability states do not trigger a comment.
-GitHub may delay scheduled runs.
+confirms both a merge conflict and that the branch is behind master. Clean, blocked, or unknown mergeability
+states do not trigger a comment. A remaining conflict may receive another request on a later run.
 
 Auto-merge still relies on branch protection for required checks; other optional workflows do not block it.
 
@@ -116,7 +124,7 @@ registry package does not scan modifications made by local patches. Manifest sou
 separately; the registry scan uses locked versions rather than resolving every possible manifest version.
 Full scans can take substantially longer and make more registry and WHOIS requests than changed-version scans.
 
-Detected findings and source-review findings block nightly Dependabot approval. Scanner errors and incomplete
+Detected findings and source-review findings block automatic Dependabot approval. Scanner errors and incomplete
 scans do not block it, so a successful check can have reduced or no scan coverage. To also block manual merges and previously
 enabled auto-merge, require the **Dependency safety** commit status (source: GitHub Actions) in branch protection
 or a ruleset. Enable Actions PR write permissions for the comments. Existing PRs need a new PR event to start scanning;

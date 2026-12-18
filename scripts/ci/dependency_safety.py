@@ -1298,6 +1298,25 @@ def hex_finding_line(item: dict[str, Any]) -> str:
     return f"- Hex audit{severity}: {escape_markdown(item['message'])}"
 
 
+def guarddog_score_alert(displayed: list[dict[str, Any]], total: int) -> list[str]:
+    if not displayed:
+        return []
+    alert = [
+        "> [!WARNING]",
+        f"> **GuardDog blocking risk scores** (threshold: {GUARDDOG_BLOCKING_SCORE:.1f}/10):",
+        ">",
+    ]
+    for item in displayed:
+        project = f" ({escape_markdown(item['project'])})" if item.get("project") else ""
+        alert.append(
+            f"> - {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
+            f"{escape_markdown(item['version'])}{project}: **{item['risk_score']['score']}/10**"
+        )
+    if total > len(displayed):
+        alert.append(f"> - {total - len(displayed)} additional blocking packages are in the audit artifact.")
+    return ["\n".join(alert)]
+
+
 def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str, url: str, first: bool) -> str:
     suspicious = flagged(guarddog, hex_report)
     blocking = [finding for finding in guarddog["findings"] if blocking_guarddog_finding(finding)]
@@ -1330,6 +1349,7 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
         ),
         "Hex critical advisories and retired packages block merging; other advisories are reported for review.",
     ]
+    lines[4:4] = guarddog_score_alert(displayed, len(blocking))
     if "projects" in guarddog:
         for project, project_report in sorted(guarddog["projects"].items()):
             lines.append(f"#### {escape_markdown(project)}")

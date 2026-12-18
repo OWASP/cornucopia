@@ -130,8 +130,26 @@ def record_policy(github: GitHub) -> None:
 
 
 def discover(github: GitHub) -> None:
+    event_run = github.event.get("workflow_run")
+    if event_run is not None and (
+        not isinstance(event_run, dict)
+        or event_run.get("event") not in {"pull_request", "pull_request_target"}
+        or not isinstance(event_run.get("head_sha"), str)
+        or not isinstance(event_run.get("head_branch"), str)
+        or (event_run.get("head_repository") or {}).get("full_name", "").lower() != github.repository.lower()
+    ):
+        logging.info("Completed workflow is not associated with a same-repository pull request")
+        output("pull_requests", [])
+        output("has_candidates", False)
+        return
     candidates = [
-        pr["number"] for pr in github.pages("pulls?state=open&base=master") if eligible(pr, github.repository)
+        pr["number"]
+        for pr in github.pages("pulls?state=open&base=master")
+        if eligible(pr, github.repository)
+        and (
+            event_run is None
+            or (pr["head"]["sha"] == event_run["head_sha"] and pr["head"]["ref"] == event_run["head_branch"])
+        )
     ]
     if len(candidates) > 256:
         raise ValueError("Too many pull requests for a single matrix; no approvals attempted")
@@ -140,7 +158,9 @@ def discover(github: GitHub) -> None:
 
 
 def rebase_conflicts(github: GitHub) -> None:
-    for candidate in github.pages("pulls?state=open&base=master"):
+    event_pr = github.event.get("pull_request")
+    candidates = [event_pr] if event_pr is not None else github.pages("pulls?state=open&base=master")
+    for candidate in candidates:
         if not eligible(candidate, github.repository):
             continue
         number = candidate["number"]
@@ -151,6 +171,23 @@ def rebase_conflicts(github: GitHub) -> None:
             or pr.get("mergeable_state") != "dirty"
         ):
             logging.info("PR %s: merge conflicts are not confirmed; no rebase requested", number)
+            continue
+        head, base, _ = revision(pr)
+        comparison = github.repo(f"compare/{base}...{head}")
+        behind = comparison.get("behind_by") if isinstance(comparison, dict) else None
+        if not isinstance(behind, int) or isinstance(behind, bool) or behind < 0:
+            raise ValueError(f"PR {number}: invalid branch comparison")
+        if behind == 0:
+            logging.info("PR %s: branch is not behind master; no rebase requested", number)
+            continue
+        current = github.pull_request(number)
+        if (
+            not eligible(current, github.repository)
+            or current.get("mergeable") is not False
+            or current.get("mergeable_state") != "dirty"
+            or revision(current)[:2] != (head, base)
+        ):
+            logging.info("PR %s: revision or conflict state changed; no rebase requested", number)
             continue
         github.repo(f"issues/{number}/comments", "POST", {"body": "@dependabot rebase"})
         logging.info("PR %s: requested Dependabot rebase for confirmed merge conflicts", number)
@@ -198,7 +235,7 @@ def patch_evidence(github: GitHub, pr: dict[str, Any], statuses: list[dict[str, 
         or policy["creator"]["login"] != "github-actions[bot]"
         or not re.fullmatch(r"files-sha256:[0-9a-f]{64}", policy["description"] or "")
     ):
-        logging.info("Approval eligibility is not confirmed; retrying next night")
+        logging.info("Approval eligibility is not confirmed; waiting for a later evaluation")
         return False
     run = evidence_run(github, policy)
     if not (
@@ -244,17 +281,14 @@ def safety_evidence(github: GitHub, pr: dict[str, Any], statuses: list[dict[str,
 
 
 def approve(github: GitHub, number: int, now: datetime | None = None) -> None:
-    from scripts.ci.dependency_safety import check_release_ages, packages_from_diff
-
     now = now or datetime.now(timezone.utc)
     logging.info("UTC=%s repository=%s pr=%s run=%s", now.isoformat(), github.repository, number, github.run_id)
     pr = github.pull_request(number)
     if not eligible(pr, github.repository):
         logging.info("Pull request is no longer eligible")
         return
-    created = datetime.fromisoformat(pr["created_at"].replace("Z", "+00:00"))
-    if (now - created).total_seconds() < 86400 or pr["mergeable"] is not True:
-        logging.info("PR age is less than 24 hours or mergeability is not confirmed; retrying next night")
+    if pr["mergeable"] is not True:
+        logging.info("Mergeability is not confirmed; waiting for a later evaluation")
         return
     head, base, merge = revision(pr)
     logging.info(
@@ -272,14 +306,9 @@ def approve(github: GitHub, number: int, now: datetime | None = None) -> None:
         f"actions/workflows/run-tests-for-patches.yaml/runs?event=pull_request&head_sha={head}&per_page=100"
     )
     if not matching_build(runs, pr, github.repository):
-        logging.info("The latest matching build is not successful; retrying next night")
+        logging.info("The latest matching build is not successful; waiting for a later evaluation")
         return
     if not safety_evidence(github, pr, statuses):
-        return
-    ages = check_release_ages(packages_from_diff(github.repo(f"dependency-graph/compare/{base}...{head}")), now=now)
-    logging.info("Package release ages: %s", json.dumps(ages, sort_keys=True))
-    if any(not item["ready"] for item in ages):
-        logging.info("A package release is less than 24 hours old; retrying next night")
         return
     review = github.review_state(number)
     if review["reviewDecision"] == "CHANGES_REQUESTED":
@@ -304,7 +333,7 @@ def approve(github: GitHub, number: int, now: datetime | None = None) -> None:
         or current["mergeable"] is not True
         or revision(current) != (head, base, merge)
     ):
-        logging.info("Pull request changed or is not mergeable; retrying next night")
+        logging.info("Pull request changed or is not mergeable; waiting for a later evaluation")
         return
     if not already_approved:
         github.repo(f"pulls/{number}/reviews", "POST", {"commit_id": head, "event": "APPROVE"})

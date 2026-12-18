@@ -134,6 +134,26 @@ class DependencyPolicyTest(unittest.TestCase):
 
 
 class ScannerTest(unittest.TestCase):
+    def test_blocking_guarddog_scores_have_a_prominent_alert(self) -> None:
+        report = {
+            **CLEAN,
+            "findings": [
+                {**PACKAGE, "name": "softprops/action-gh-release", "risk_score": {"score": 8.8}, "rules": ["threat"]},
+                {**PACKAGE, "name": "another", "project": "test.project", "risk_score": {"score": 5.0}, "rules": []},
+                {**PACKAGE, "name": "informational", "risk_score": {"score": 4.9}, "rules": []},
+            ],
+        }
+        body = safety.comment_body(report, NO_HEX, "sha", "https://example.test", True)
+        alert = body.split("> [!WARNING]\n", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("softprops/action\\-gh\\-release", alert)
+        self.assertIn("**8.8/10**", alert)
+        self.assertIn("another", alert)
+        self.assertIn("(test\\.project)", alert)
+        self.assertIn("**5.0/10**", alert)
+        self.assertNotIn("informational", alert)
+        self.assertIn("not proof of malware", body)
+        self.assertNotIn("> [!WARNING]", safety.comment_body(CLEAN, NO_HEX, "sha", "https://example.test", True))
+
     def test_composite_action_preserves_commands_outputs_and_trusted_workflow_boundaries(self) -> None:
         root = Path(__file__).resolve().parents[3]
         action = yaml.safe_load(
@@ -1240,6 +1260,9 @@ class ReportingTest(unittest.TestCase):
             safety.report(self.github)
         body = self.github.repo.call_args.args[2]["body"]
         self.assertIn("950 additional blocking packages", body)
+        alert = body.split("> [!WARNING]\n", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(alert.count("**5.0/10**"), 50)
+        self.assertIn("950 additional blocking packages", alert)
         self.assertEqual(body.count("risk score 5.0/10"), 50)
         self.assertLess(len(body), 60000)
 
