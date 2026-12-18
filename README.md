@@ -94,14 +94,14 @@ hard-coded in the Python workflow policy.
 ### Dependency safety
 
 The Dependency safety workflow runs for pull requests to `master`, without changing existing CI path filters.
-When dependency files change, the workflow inventories tracked lockfiles and scans the complete root `Pipfile.lock`
-and `requirements.txt`, both Copi npm lockfiles, and the website pnpm lockfile. It also checks the root and
-ClusterFuzzLite Pipfiles and the Copi and website package manifests, resolving their registry dependencies from
-their companion lockfiles. A manifest dependency without a usable lock produces a coverage warning. GuardDog 3.2.0 cannot directly
-verify these lockfile and Pipfile formats, so the workflow extracts exact registry versions and scans them
-individually in isolated temporary project directories. Results are grouped by top-level directory. Added/updated npm and PyPI versions
-supplied by GitHub's dependency review API are also scanned if absent from the inventoried inputs.
-Identical package versions within a directory are scanned once.
+When dependency files change, the workflow compares inventoried lockfiles and manifests at the PR base and head
+and scans only added or updated npm/PyPI versions, including transitive versions. It compares the root
+`Pipfile.lock` and `requirements.txt`, both Copi npm lockfiles, the website pnpm lockfile, the root and
+ClusterFuzzLite Pipfiles, and Copi and website package manifests against their companion locks. GuardDog 3.2.0
+cannot directly verify these formats, so it scans exact registry versions individually in isolated temporary
+project directories. Results are grouped by top-level directory. Added/updated versions from GitHub dependency
+review are also scanned. Identical versions within a project are scanned once.
+Invalid or missing baselines produce coverage warnings rather than guessing which versions were added.
 Enable the repository dependency graph.
 Changed dependency files with no usable added-version coverage produce warnings, even when other files have
 scan coverage. Recognized manifest/lockfile pairs may share coverage within their project; this is not proof of
@@ -124,7 +124,7 @@ publishers and distribution artifacts not examined by the scanner remain explici
 non-registry sources are listed as excluded from GuardDog; changed exclusions require manual review. Scanning a
 registry package does not scan modifications made by local patches. Manifest source declarations are reviewed
 separately; the registry scan uses locked versions rather than resolving every possible manifest version.
-Full scans can take substantially longer and make more registry and WHOIS requests than changed-version scans.
+Unchanged versions are not rescanned, so newly discovered threats in those versions may be missed.
 
 Detected findings and source-review findings block automatic Dependabot approval. Scanner errors and incomplete
 scans do not block it, so a successful check can have reduced or no scan coverage. To also block manual merges and previously

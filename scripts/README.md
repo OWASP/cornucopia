@@ -45,8 +45,8 @@ uv pip compile --python-version 3.12 --generate-hashes --only-binary=:all: --ind
 Install the result with `pip install --require-hashes --only-binary=:all: --index-url https://pypi.org/simple -r scripts/ci/guarddog-requirements.txt`.
 Dependabot monitors this directory, but scanner and workflow changes are not eligible for automatic approval.
 
-GuardDog blocks the dependency-safety gate only when its native `risk_score.score` is at least 5.0/10
-(medium/suspicious or higher). Raw heuristic matches and scores below 5.0 are informational, not malware verdicts.
+GuardDog blocks the dependency-safety gate only when its native `risk_score.score` is at least 7.0/10
+(high risk or higher). Raw heuristic matches and scores below 7.0 are informational, not malware verdicts.
 The GuardDog audit artifact retains all matched rules and available native `risk_score` and `risks` data;
 the reporting job reads that artifact directly to avoid Actions job-output size limits.
 PR comments summarize informational matches and show at most 50 blocking packages.

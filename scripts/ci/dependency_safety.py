@@ -27,7 +27,7 @@ STATUS = "Dependency safety"
 MARKER = "<!-- dependency-safety:first:"
 FOLLOW_UP = "<!-- dependency-safety:follow-up -->"
 SCANNER_VERSIONS = {"guarddog": "3.2.0", "hex": "2.8.0"}
-GUARDDOG_BLOCKING_SCORE = 5.0
+GUARDDOG_BLOCKING_SCORE = 7.0
 LOCKFILES = (
     "Pipfile.lock",
     "copi.owasp.org/package-lock.json",
@@ -528,7 +528,7 @@ def prepare_lockfiles(
         raise ValueError(f"Expected lockfiles are missing from the trusted checkout: {sorted(missing)}")
     for filename in inventory:
         if filename not in LOCKFILES and filename != "copi.owasp.org/mix.lock":
-            policy["warnings"].append(f"{filename}: lockfile is not included in the full scan inventory.")
+            policy["warnings"].append(f"{filename}: lockfile is not included in the diff scan inventory.")
     lock_files = []
     for filename in SCAN_INPUTS:
         changed = next((source for source in sources if source["filename"] == filename), None)
@@ -543,7 +543,7 @@ def prepare_lockfiles(
             in {"Pipfile.lock", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"}
             and filename not in LOCKFILES
         ):
-            policy["warnings"].append(f"{filename}: lockfile is not included in the full scan inventory.")
+            policy["warnings"].append(f"{filename}: lockfile is not included in the diff scan inventory.")
     return lock_files
 
 
@@ -1020,7 +1020,7 @@ def dependency_project(manifest: str) -> str:
 
 def prepare_locked_source(
     source: dict[str, Any], sources: dict[str, dict[str, Any]], root: Path, warnings: list[str]
-) -> tuple[list[dict[str, str]], dict[str, str], dict[str, str]]:
+) -> tuple[list[dict[str, str]], list[dict[str, str]], dict[str, str], dict[str, str]]:
     filename, content = source["filename"], source["content"]
     if not isinstance(content, str):
         raise ValueError("missing lockfile content")
@@ -1032,19 +1032,27 @@ def prepare_locked_source(
         raise ValueError("invalid baseline")
     if filename not in MANIFEST_LOCKS:
         selected, skipped = locked_packages(filename, content)
-        return selected, skipped, locked_packages(filename, before)[1] if before is not None else {}
+        previous, previous_skipped = locked_packages(filename, before) if before is not None else ([], {})
+        return selected, previous, skipped, previous_skipped
     companion = MANIFEST_LOCKS[filename]
     lock_source = sources.get(companion) if companion is not None else None
     lock_content = lock_source["content"] if lock_source else None
     selected, skipped, problems = manifest_packages(filename, content, lock_content)
     warnings.extend(problems)
     lock_before = lock_source["before"] if lock_source else None
-    previous_skipped = (
-        manifest_packages(filename, before, lock_before)[1]
+    previous, previous_skipped, previous_problems = (
+        manifest_packages(filename, before, lock_before)
         if before is not None and (companion is None or lock_before is not None)
-        else {}
+        else ([], {}, [])
     )
-    return selected, skipped, previous_skipped
+    if previous_problems:
+        raise ValueError(f"{filename}: baseline dependencies cannot be resolved for diff scanning")
+    return selected, previous, skipped, previous_skipped
+
+
+def project_package_key(project: str, item: dict[str, str]) -> tuple[str, str, str, str]:
+    name = re.sub(r"[-_.]+", "-", item["name"]).lower() if item["ecosystem"] == "pypi" else item["name"]
+    return project, item["ecosystem"], name, item["version"]
 
 
 def prepare_locked_jobs(
@@ -1058,20 +1066,25 @@ def prepare_locked_jobs(
     from yaml import YAMLError
 
     sources_by_name = {source["filename"]: source for source in inputs if source.get("filename") in SCAN_INPUTS}
+    unknown_projects = {dependency_project(filename) for filename in set(SCAN_INPUTS) - set(sources_by_name)}
     if len(inputs) != len(SCAN_INPUTS) or set(sources_by_name) != set(SCAN_INPUTS):
         warnings.append("Lockfile inventory is incomplete or contains unexpected entries.")
     projects: dict[str, dict[str, Any]] = {}
     jobs: dict[tuple[str, str, str, str], dict[str, str]] = {}
+    previous_jobs: set[tuple[str, str, str, str]] = set()
     for source in sources_by_name.values():
         filename = source["filename"]
         path = PurePosixPath(filename)
         project = path.parts[0] if len(path.parts) > 1 else "."
         try:
-            selected, skipped, previous_skipped = prepare_locked_source(source, sources_by_name, root, warnings)
+            selected, previous, skipped, previous_skipped = prepare_locked_source(
+                source, sources_by_name, root, warnings
+            )
         except (ValueError, TypeError, KeyError, RecursionError, OSError, YAMLError) as error:
             warning = f"{filename}: input scan incomplete: {error}"
             logging.warning("%s", json.dumps(warning))
             warnings.append(warning)
+            unknown_projects.add(project)
             continue
         project_report = projects.setdefault(project, {"files": [], "excludedSources": [], "scanned": 0})
         project_report["files"].append(filename)
@@ -1082,7 +1095,9 @@ def prepare_locked_jobs(
             if previous_skipped.get(entry) != details
         )
         for item in selected:
-            jobs[(project, item["ecosystem"], item["name"], item["version"])] = item
+            jobs[project_package_key(project, item)] = item
+        previous_jobs.update(project_package_key(project, item) for item in previous)
+    jobs = {key: item for key, item in jobs.items() if key not in previous_jobs and key[0] not in unknown_projects}
     for item in packages:
         validated = packages_from_diff(
             [
@@ -1107,9 +1122,9 @@ def prepare_locked_jobs(
             project = dependency_project(manifest)
             (root / project).mkdir(parents=True, exist_ok=True)
             projects.setdefault(project, {"files": [], "excludedSources": [], "scanned": 0})
-            jobs[(project, item["ecosystem"], item["name"], item["version"])] = item
+            jobs[project_package_key(project, item)] = item
     if len(jobs) > 2000:
-        warnings.append(f"Only 2000 of {len(jobs)} locked package versions can be scanned.")
+        warnings.append(f"Only 2000 of {len(jobs)} added or updated package versions can be scanned.")
         jobs = dict(sorted(jobs.items())[:2000])
     return projects, jobs
 
@@ -1340,8 +1355,8 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
         + (" (scan warnings)" if warnings else ""),
         f"Revision: {sha}",
         (
-            f"GuardDog scanned {guarddog['scanned']} npm/PyPI versions and GitHub Actions references "
-            "from inventoried lockfiles, changed workflows and GitHub dependency review."
+            f"GuardDog scanned {guarddog['scanned']} added/updated npm/PyPI versions and GitHub Actions references "
+            "from the base-to-PR diff, inventoried lockfiles and GitHub dependency review."
             if "projects" in guarddog
             else f"GuardDog scanned {guarddog['scanned']} added/updated npm/PyPI versions "
             "and GitHub Actions references."
@@ -1353,7 +1368,7 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
         ),
         (
             f"GuardDog blocks at a package risk score >= {GUARDDOG_BLOCKING_SCORE:.1f}/10 "
-            "(medium/suspicious or higher). "
+            "(high risk or higher). "
             f"{len(guarddog['findings']) - len(blocking)} informational package matches do not block merging. "
             "All rule matches and available risk assessments are retained in the GuardDog audit artifact."
         ),

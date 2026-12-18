@@ -22,7 +22,7 @@ CLEAN: dict[str, Any] = {"scanned": 1, "findings": [], "manualReview": []}
 FLAGGED: dict[str, Any] = {
     **CLEAN,
     "findings": [
-        {**PACKAGE, "rules": ["typosquatting"], "risk_score": {"score": 5.0, "label": "suspicious"}, "risks": []}
+        {**PACKAGE, "rules": ["typosquatting"], "risk_score": {"score": 7.0, "label": "high_risk"}, "risks": []}
     ],
 }
 NO_HEX: dict[str, Any] = {"scanned": False, "findings": [], "manualReview": []}
@@ -139,7 +139,7 @@ class ScannerTest(unittest.TestCase):
             **CLEAN,
             "findings": [
                 {**PACKAGE, "name": "softprops/action-gh-release", "risk_score": {"score": 8.8}, "rules": ["threat"]},
-                {**PACKAGE, "name": "another", "project": "test.project", "risk_score": {"score": 5.0}, "rules": []},
+                {**PACKAGE, "name": "another", "project": "test.project", "risk_score": {"score": 7.0}, "rules": []},
                 {**PACKAGE, "name": "informational", "risk_score": {"score": 4.9}, "rules": []},
             ],
         }
@@ -149,7 +149,7 @@ class ScannerTest(unittest.TestCase):
         self.assertIn("**8.8/10**", alert)
         self.assertIn("another", alert)
         self.assertIn("(test\\.project)", alert)
-        self.assertIn("**5.0/10**", alert)
+        self.assertIn("**7.0/10**", alert)
         self.assertNotIn("informational", alert)
         self.assertIn("not proof of malware", body)
         self.assertNotIn("> [!WARNING]", safety.comment_body(CLEAN, NO_HEX, "sha", "https://example.test", True))
@@ -249,8 +249,8 @@ class ScannerTest(unittest.TestCase):
         for score, label, blocked in [
             (0.0, "no_risks_detected", False),
             (4.9, "low", False),
-            (5.0, "suspicious", True),
-            (6.9, "suspicious", True),
+            (5.0, "suspicious", False),
+            (6.9, "suspicious", False),
             (7.0, "high_risk", True),
             (10.0, "high_risk", True),
         ]:
@@ -446,6 +446,71 @@ class ScannerTest(unittest.TestCase):
         }
         return [{"filename": name, "content": value, "before": value} for name, value in documents.items()]
 
+    def added_lockfile_inputs(self) -> list[dict[str, str]]:
+        inputs = self.lockfile_inputs()
+        sources = {source["filename"]: source for source in inputs}
+        previous = json.loads(sources["Pipfile.lock"]["content"])
+        previous["default"] = {}
+        sources["Pipfile.lock"]["before"] = json.dumps(previous)
+        sources["requirements.txt"]["before"] = ""
+        sources["Pipfile"]["before"] = sources["Pipfile"]["content"].replace('example="==1.0"\n', "")
+        previous = json.loads(sources["copi.owasp.org/assets/package-lock.json"]["content"])
+        del previous["packages"]["node_modules/vite"]
+        previous["packages"][""]["devDependencies"] = {}
+        sources["copi.owasp.org/assets/package-lock.json"]["before"] = json.dumps(previous)
+        previous = json.loads(sources["copi.owasp.org/assets/package.json"]["content"])
+        previous["devDependencies"] = {}
+        sources["copi.owasp.org/assets/package.json"]["before"] = json.dumps(previous)
+        sources["cornucopia.owasp.org/pnpm-lock.yaml"][
+            "before"
+        ] = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies: {}\npackages: {}\n"
+        sources["cornucopia.owasp.org/package.json"]["before"] = '{"dependencies":{}}'
+        return inputs
+
+    @patch.object(safety, "run_guarddog")
+    def test_scans_only_added_or_updated_versions_across_each_project(self, run: Mock) -> None:
+        inputs = self.lockfile_inputs()
+        lock = inputs[0]
+        data = json.loads(lock["content"])
+        data["default"]["example"]["version"] = "==2.0"
+        data["default"]["transitive"] = {"version": "==1.0"}
+        lock["content"] = json.dumps(data)
+        run.side_effect = lambda args, directory: subprocess.CompletedProcess(
+            args,
+            0,
+            json.dumps({"package": args[3], "issues": 0, "results": {}, "errors": {}}),
+            "",
+        )
+        report = safety.scan_guarddog([], {"lockFiles": inputs, "manualReview": [], "sources": []})
+        self.assertEqual(report["scanned"], 2)
+        self.assertEqual(
+            {(call.args[0][3], call.args[0][5]) for call in run.call_args_list},
+            {
+                ("example", "2.0"),
+                ("transitive", "1.0"),
+            },
+        )
+        self.assertEqual(report["projects"]["copi.owasp.org"]["scanned"], 0)
+        self.assertEqual(report["projects"]["cornucopia.owasp.org"]["scanned"], 0)
+
+    @patch.object(safety, "run_guarddog")
+    def test_unknown_lockfile_baseline_warns_without_scanning_unchanged_packages(self, run: Mock) -> None:
+        inputs = self.lockfile_inputs()
+        inputs[0]["before"] = "invalid"
+        report = safety.scan_guarddog([], {"lockFiles": inputs, "manualReview": [], "sources": []})
+        self.assertEqual(report["scanned"], 0)
+        self.assertTrue(any("input scan incomplete" in warning for warning in report["warnings"]))
+        run.assert_not_called()
+
+    @patch.object(safety, "run_guarddog")
+    def test_existing_version_added_to_another_file_in_same_project_is_not_rescanned(self, run: Mock) -> None:
+        inputs = self.lockfile_inputs()
+        requirement = next(source for source in inputs if source["filename"] == "requirements.txt")
+        requirement["content"] += "EXAMPLE==1.0\n"
+        report = safety.scan_guarddog([], {"lockFiles": inputs, "manualReview": [], "sources": []})
+        self.assertEqual(report["scanned"], 0)
+        run.assert_not_called()
+
     @patch.object(safety, "run_guarddog")
     def test_complete_lockfiles_are_scanned_from_isolated_project_directories(self, run: Mock) -> None:
         calls = []
@@ -464,7 +529,7 @@ class ScannerTest(unittest.TestCase):
             )
 
         run.side_effect = scan
-        inputs = self.lockfile_inputs()
+        inputs = self.added_lockfile_inputs()
         report = safety.scan_guarddog([], {"lockFiles": inputs, "manualReview": [], "sources": []})
         self.assertEqual(report["scanned"], 3)
         self.assertEqual(
@@ -506,20 +571,22 @@ class ScannerTest(unittest.TestCase):
                         "issues": 1,
                         "results": {"threat-runtime-environment-read": ["match"]},
                         "errors": {},
-                        "risk_score": {"score": 5.0, "label": "suspicious"},
-                        "risks": [{"severity": "medium"}],
+                        "risk_score": {"score": 7.0, "label": "high_risk"},
+                        "risks": [{"severity": "high"}],
                     }
                 ),
                 "",
             )
 
         run.side_effect = scan
-        report = safety.scan_guarddog([], {"lockFiles": self.lockfile_inputs(), "manualReview": [], "sources": []})
+        report = safety.scan_guarddog(
+            [], {"lockFiles": self.added_lockfile_inputs(), "manualReview": [], "sources": []}
+        )
         self.assertEqual(report["scanned"], 3)
         self.assertEqual(len(report["findings"]), 3)
-        self.assertTrue(all(finding["risk_score"]["score"] == 5.0 for finding in report["findings"]))
+        self.assertTrue(all(finding["risk_score"]["score"] == 7.0 for finding in report["findings"]))
         self.assertTrue(safety.flagged(report, NO_HEX))
-        self.assertEqual(safety.comment_body(report, NO_HEX, "sha", "https://example.test", True).count("5.0/10;"), 3)
+        self.assertEqual(safety.comment_body(report, NO_HEX, "sha", "https://example.test", True).count("7.0/10;"), 3)
 
     def test_lockfile_adapter_rejects_unsupported_or_malformed_inputs(self) -> None:
         inputs = self.lockfile_inputs()
@@ -612,7 +679,7 @@ class ScannerTest(unittest.TestCase):
 
         run.side_effect = result
         context = {
-            "lockFiles": self.lockfile_inputs(),
+            "lockFiles": self.added_lockfile_inputs(),
             "manualReview": [],
             "sources": [],
             "dependencyReviewChanges": [
@@ -833,7 +900,7 @@ class ScannerTest(unittest.TestCase):
                         "issues": 1,
                         "errors": {},
                         "results": {"typosquatting": "finding", "source": {}},
-                        "risk_score": {"score": 5.0, "label": "suspicious"},
+                        "risk_score": {"score": 7.0, "label": "high_risk"},
                         "risks": [],
                     }
                 ),
@@ -1260,6 +1327,15 @@ class ReportingTest(unittest.TestCase):
         safety.complete(self.github)
         self.github.status.assert_called_with("head", safety.STATUS, "success", "base:base")
 
+    def test_medium_guarddog_risk_does_not_block_but_remains_in_evidence(self) -> None:
+        finding = {**FLAGGED["findings"][0], "risk_score": {"score": 6.9, "label": "suspicious"}}
+        os.environ["GUARDDOG_REPORT"] = json.dumps({**CLEAN, "findings": [finding]})
+        safety.report(self.github)
+        self.assertIn("1 informational package matches", self.github.repo.call_args.args[2]["body"])
+        self.assertEqual(safety.job_report("guarddog", "success")["findings"][0]["risk_score"]["score"], 6.9)
+        safety.complete(self.github)
+        self.github.status.assert_called_with("head", safety.STATUS, "success", "base:base")
+
     def test_hex_advisory_threshold_controls_final_status(self) -> None:
         for score, blocks in [("8.9", False), ("9.0", True)]:
             with self.subTest(score=score):
@@ -1319,7 +1395,7 @@ class ReportingTest(unittest.TestCase):
         self.github.status.assert_called_with("head", safety.STATUS, "success", "base:base")
         with self.assertRaisesRegex(ValueError, "findings require review"):
             safety.report(self.github)
-        self.assertIn("risk score 5.0/10", self.github.repo.call_args.args[2]["body"])
+        self.assertIn("risk score 7.0/10", self.github.repo.call_args.args[2]["body"])
 
     @patch.object(safety, "job_report")
     def test_large_blocking_reports_are_summarized_but_still_block(self, job_report: Mock) -> None:
@@ -1330,9 +1406,9 @@ class ReportingTest(unittest.TestCase):
         body = self.github.repo.call_args.args[2]["body"]
         self.assertIn("950 additional blocking packages", body)
         alert = body.split("> [!WARNING]\n", 1)[1].split("\n\n", 1)[0]
-        self.assertEqual(alert.count("**5.0/10**"), 50)
+        self.assertEqual(alert.count("**7.0/10**"), 50)
         self.assertIn("950 additional blocking packages", alert)
-        self.assertEqual(body.count("risk score 5.0/10"), 50)
+        self.assertEqual(body.count("risk score 7.0/10"), 50)
         self.assertLess(len(body), 60000)
 
     def test_guarddog_artifact_preserves_large_native_risk_evidence_for_the_gate(self) -> None:
@@ -1342,7 +1418,7 @@ class ReportingTest(unittest.TestCase):
         self.assertEqual(safety.job_report("guarddog", "success")["findings"][0]["risks"], assessment["risks"])
         with self.assertRaisesRegex(ValueError, "findings require review"):
             safety.report(self.github)
-        self.assertIn("risk score 5.0/10", self.github.repo.call_args.args[2]["body"])
+        self.assertIn("risk score 7.0/10", self.github.repo.call_args.args[2]["body"])
         for content in ['{"error":"scan failed"}', "[]", "not json"]:
             Path("dependency-audit-guarddog.json").write_text(content, encoding="utf-8")
             report = safety.job_report("guarddog", "failure")
