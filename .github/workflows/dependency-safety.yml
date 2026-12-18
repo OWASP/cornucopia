@@ -60,7 +60,6 @@ jobs:
     permissions:
       contents: read
     outputs:
-      report: ${{ steps.scan.outputs.report }}
       cache_result: ${{ steps.warm_cache.outcome }}
       job_result: ${{ steps.job_result.outputs.result }}
     steps:
@@ -204,13 +203,19 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
+      - name: Download this run's GuardDog risk evidence
+        continue-on-error: true
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: dependency-audit-guarddog-${{ github.run_attempt }}
+          path: dependency-results
       - name: Report dependency safety results
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PREPARE_RESULT: ${{ needs.prepare.outputs.job_result || needs.prepare.result }}
           GUARDDOG_RESULT: ${{ needs.guarddog.outputs.job_result || needs.guarddog.result }}
           HEX_RESULT: ${{ needs.hex.outputs.job_result || needs.hex.result }}
-          GUARDDOG_REPORT: ${{ needs.guarddog.outputs.report }}
+          GUARDDOG_REPORT_PATH: dependency-results/dependency-audit-guarddog.json
           HEX_REPORT: ${{ needs.hex.outputs.report }}
           GUARDDOG_CACHE_RESULT: ${{ needs.guarddog.outputs.cache_result }}
         run: python -m scripts.ci.dependency_safety report

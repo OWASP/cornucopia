@@ -41,6 +41,16 @@ uv pip compile --python-version 3.12 --generate-hashes --only-binary=:all: --ind
 Install the result with `pip install --require-hashes --only-binary=:all: --index-url https://pypi.org/simple -r scripts/ci/guarddog-requirements.txt`.
 Dependabot monitors this directory, but scanner and workflow changes are not eligible for automatic approval.
 
+GuardDog blocks the dependency-safety gate only when its native `risk_score.score` is at least 5.0/10
+(medium/suspicious or higher). Raw heuristic matches and scores below 5.0 are informational, not malware verdicts.
+The GuardDog audit artifact retains all matched rules and available native `risk_score` and `risks` data;
+the reporting job reads that artifact directly to avoid Actions job-output size limits.
+PR comments summarize informational matches and show at most 50 blocking packages.
+Missing or invalid risk assessments and scanner failures produce explicit coverage warnings, not inferred malware scores.
+Hex findings and separate unsafe-source manual-review requirements still block the gate.
+Nightly approval and auto-merge consume the successful dependency-safety status and workflow for the exact PR
+head/base revisions; this policy does not bypass other approval or merge eligibility checks.
+
 ## Building the Cornucopia Card Decks
 
 The release workflow uses the converter to build the printable release files.

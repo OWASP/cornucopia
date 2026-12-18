@@ -18,7 +18,12 @@ from scripts.ci.github import GitHub
 
 PACKAGE = {"ecosystem": "npm", "name": "@example/package", "version": "1.2.3"}
 CLEAN: dict[str, Any] = {"scanned": 1, "findings": [], "manualReview": []}
-FLAGGED: dict[str, Any] = {**CLEAN, "findings": [{**PACKAGE, "rules": ["typosquatting"]}]}
+FLAGGED: dict[str, Any] = {
+    **CLEAN,
+    "findings": [
+        {**PACKAGE, "rules": ["typosquatting"], "risk_score": {"score": 5.0, "label": "suspicious"}, "risks": []}
+    ],
+}
 NO_HEX: dict[str, Any] = {"scanned": False, "findings": [], "manualReview": []}
 
 
@@ -129,6 +134,61 @@ class DependencyPolicyTest(unittest.TestCase):
 
 class ScannerTest(unittest.TestCase):
     @patch.object(safety, "run_guarddog")
+    def test_native_package_risk_score_controls_blocking_not_rule_matches(self, run: Mock) -> None:
+        rules = {"capability-network-outbound": ["match"], "threat-runtime-obfuscation-unicode": ["match"]}
+        risks = [{"severity": "low", "threat_rule": "threat-runtime-obfuscation-unicode"}]
+        for score, label, blocked in [
+            (0.0, "no_risks_detected", False),
+            (4.9, "low", False),
+            (5.0, "suspicious", True),
+            (6.9, "suspicious", True),
+            (7.0, "high_risk", True),
+            (10.0, "high_risk", True),
+        ]:
+            with self.subTest(score=score):
+                data = {
+                    "package": PACKAGE["name"],
+                    "issues": 2,
+                    "results": rules,
+                    "errors": {},
+                    "risk_score": {"score": score, "label": label, "score_breakdown": {"severity_component": 0.1}},
+                    "risks": risks,
+                }
+                run.return_value = subprocess.CompletedProcess([], 0, json.dumps(data), "")
+                report = safety.scan_guarddog([PACKAGE], {"manualReview": [], "sources": []})
+                self.assertEqual(report["scanned"], 1)
+                self.assertEqual(report["warnings"], [])
+                self.assertEqual(report["findings"][0]["risk_score"], data["risk_score"])
+                self.assertEqual(report["findings"][0]["risks"], risks)
+                self.assertEqual(safety.flagged(report, NO_HEX), blocked)
+        data.update({"issues": 0, "results": {}})
+        run.return_value = subprocess.CompletedProcess([], 0, json.dumps(data), "")
+        self.assertTrue(safety.flagged(safety.scan_guarddog([PACKAGE], {"manualReview": [], "sources": []}), NO_HEX))
+
+    @patch.object(safety, "run_guarddog")
+    def test_missing_and_invalid_risk_assessments_warn_without_inventing_a_verdict(self, run: Mock) -> None:
+        data = {"package": PACKAGE["name"], "issues": 1, "results": {"typosquatting": "match"}, "errors": {}}
+        assessments: list[dict[str, Any]] = [
+            {},
+            {"risk_score": 8.5, "risks": []},
+            {"risk_score": {"score": True}, "risks": []},
+            {"risk_score": {"score": "7"}, "risks": []},
+            {"risk_score": {"score": float("nan")}, "risks": []},
+            {"risk_score": {"score": float("inf")}, "risks": []},
+            {"risk_score": {"score": -1}, "risks": []},
+            {"risk_score": {"score": 11}, "risks": []},
+            {"risk_score": {"score": 5}, "risks": {}},
+            {"risk_score": {"score": 5}, "risks": ["invalid"]},
+        ]
+        for assessment in assessments:
+            with self.subTest(assessment=assessment):
+                run.return_value = subprocess.CompletedProcess([], 0, json.dumps({**data, **assessment}), "")
+                report = safety.scan_guarddog([PACKAGE], {"manualReview": [], "sources": []})
+                self.assertIn("risk assessment missing or invalid", report["warnings"][0])
+                self.assertEqual(report["findings"][0]["rules"], ["typosquatting"])
+                self.assertFalse(safety.flagged(report, NO_HEX))
+
+    @patch.object(safety, "run_guarddog")
     def test_changed_github_actions_are_scanned_at_their_exact_refs(self, run: Mock) -> None:
         sha = "a" * 40
         old = "b" * 40
@@ -146,6 +206,7 @@ class ScannerTest(unittest.TestCase):
             ],
         }
         data = {"package": "owner/repo", "issues": 1, "results": {"malicious-code": ["finding"]}, "errors": {}}
+        data.update({"risk_score": {"score": 7.0, "label": "high_risk"}, "risks": []})
         run.return_value = subprocess.CompletedProcess([], 0, json.dumps(data), "")
         report = safety.scan_guarddog([], context)
         self.assertEqual(run.call_count, 1)
@@ -160,6 +221,7 @@ class ScannerTest(unittest.TestCase):
     @patch.object(safety, "run_guarddog")
     def test_action_findings_survive_scanner_errors_and_mixed_project_reporting(self, run: Mock) -> None:
         data = {"package": "owner/repo", "issues": 1, "results": {"malicious-code": ["finding"]}, "errors": {"x": "y"}}
+        data.update({"risk_score": {"score": 7.0, "label": "high_risk"}, "risks": []})
         run.return_value = subprocess.CompletedProcess([], 1, json.dumps(data), "network error")
         context = {
             "dependencyReviewChanges": [
@@ -168,7 +230,7 @@ class ScannerTest(unittest.TestCase):
         }
         report: dict[str, Any] = {
             "scanned": 1,
-            "findings": [{**PACKAGE, "rules": ["typosquatting"], "project": "site"}],
+            "findings": [{**FLAGGED["findings"][0], "project": "site"}],
             "manualReview": [],
             "warnings": [],
             "projects": {"site": {"files": ["site/package.json"], "excludedSources": [], "scanned": 1}},
@@ -322,6 +384,33 @@ class ScannerTest(unittest.TestCase):
         self.assertTrue(any("inventory" in warning for warning in incomplete["warnings"]))
         self.assertGreater(incomplete["scanned"], 0)
         self.assertFalse(safety.flagged(incomplete, NO_HEX))
+
+    @patch.object(safety, "run_guarddog")
+    def test_locked_project_risk_assessments_reach_the_gate(self, run: Mock) -> None:
+        def scan(args: list[str], directory: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(
+                args,
+                0,
+                json.dumps(
+                    {
+                        "package": args[3],
+                        "issues": 1,
+                        "results": {"threat-runtime-environment-read": ["match"]},
+                        "errors": {},
+                        "risk_score": {"score": 5.0, "label": "suspicious"},
+                        "risks": [{"severity": "medium"}],
+                    }
+                ),
+                "",
+            )
+
+        run.side_effect = scan
+        report = safety.scan_guarddog([], {"lockFiles": self.lockfile_inputs(), "manualReview": [], "sources": []})
+        self.assertEqual(report["scanned"], 3)
+        self.assertEqual(len(report["findings"]), 3)
+        self.assertTrue(all(finding["risk_score"]["score"] == 5.0 for finding in report["findings"]))
+        self.assertTrue(safety.flagged(report, NO_HEX))
+        self.assertEqual(safety.comment_body(report, NO_HEX, "sha", "https://example.test", True).count("5.0/10;"), 3)
 
     def test_lockfile_adapter_rejects_unsupported_or_malformed_inputs(self) -> None:
         inputs = self.lockfile_inputs()
@@ -517,6 +606,15 @@ class ScannerTest(unittest.TestCase):
         for job in ("prepare", "guarddog", "hex"):
             self.assertTrue(workflow["jobs"][job]["continue-on-error"])
             self.assertIn("steps.job_result.outputs.result", workflow["jobs"][job]["outputs"]["job_result"])
+        self.assertNotIn("report", workflow["jobs"]["guarddog"]["outputs"])
+        report_steps = workflow["jobs"]["report"]["steps"]
+        evidence = next(
+            step for step in report_steps if step.get("name") == "Download this run's GuardDog risk evidence"
+        )
+        self.assertEqual(evidence["with"]["name"], "dependency-audit-guarddog-${{ github.run_attempt }}")
+        reporting = next(step for step in report_steps if step.get("name") == "Report dependency safety results")
+        self.assertEqual(reporting["env"]["GUARDDOG_REPORT_PATH"], "dependency-results/dependency-audit-guarddog.json")
+        self.assertNotIn("GUARDDOG_REPORT", reporting["env"])
 
         writer = yaml.safe_load((root / ".github" / "workflows" / "guarddog-cache.yml").read_text(encoding="utf-8"))
         triggers = writer[True]
@@ -569,6 +667,8 @@ class ScannerTest(unittest.TestCase):
                         "issues": 1,
                         "errors": {},
                         "results": {"typosquatting": "finding", "source": {}},
+                        "risk_score": {"score": 5.0, "label": "suspicious"},
+                        "risks": [],
                     }
                 ),
             )
@@ -632,6 +732,8 @@ class ScannerTest(unittest.TestCase):
             "issues": 1,
             "results": {"malicious-code": ["suspicious"]},
             "errors": {"download": "failed"},
+            "risk_score": {"score": 7.0, "label": "high_risk"},
+            "risks": [],
         }
         other = {**PACKAGE, "name": "other"}
         responses = [
@@ -892,6 +994,64 @@ class ReportingTest(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
         self.github = github_fixture()
+
+    @patch.object(safety, "job_report")
+    def test_informational_matches_allow_successful_approval_evidence_without_oversized_comments(
+        self, job_report: Mock
+    ) -> None:
+        findings = [
+            {
+                **PACKAGE,
+                "name": f"benign-{index}",
+                "rules": ["capability-network-outbound"],
+                "risk_score": {"score": 4.9, "label": "low"},
+                "risks": [{"severity": "low"}],
+            }
+            for index in range(1000)
+        ]
+        job_report.side_effect = [
+            {**CLEAN, "scanned": 1000, "findings": findings},
+            NO_HEX,
+            {**CLEAN, "findings": findings + FLAGGED["findings"]},
+            NO_HEX,
+        ]
+        safety.report(self.github)
+        body = self.github.repo.call_args.args[2]["body"]
+        self.assertIn("1000 informational package matches do not block", body)
+        self.assertNotIn("benign-0", body)
+        self.assertLess(len(body), 60000)
+        safety.complete(self.github)
+        self.github.status.assert_called_with("head", safety.STATUS, "success", "base:base")
+        with self.assertRaisesRegex(ValueError, "findings require review"):
+            safety.report(self.github)
+        self.assertIn("risk score 5.0/10", self.github.repo.call_args.args[2]["body"])
+
+    @patch.object(safety, "job_report")
+    def test_large_blocking_reports_are_summarized_but_still_block(self, job_report: Mock) -> None:
+        findings = [{**FLAGGED["findings"][0], "name": f"suspicious-{index}"} for index in range(1000)]
+        job_report.side_effect = [{**CLEAN, "findings": findings}, NO_HEX]
+        with self.assertRaisesRegex(ValueError, "findings require review"):
+            safety.report(self.github)
+        body = self.github.repo.call_args.args[2]["body"]
+        self.assertIn("950 additional blocking packages", body)
+        self.assertEqual(body.count("risk score 5.0/10"), 50)
+        self.assertLess(len(body), 60000)
+
+    def test_guarddog_artifact_preserves_large_native_risk_evidence_for_the_gate(self) -> None:
+        assessment = {**FLAGGED["findings"][0], "risks": [{"severity": "high", "threat_code": "x" * 100000}]}
+        safety.audit("guarddog", result={**CLEAN, "findings": [assessment]})
+        os.environ["GUARDDOG_REPORT_PATH"] = "dependency-audit-guarddog.json"
+        self.assertEqual(safety.job_report("guarddog", "success")["findings"][0]["risks"], assessment["risks"])
+        with self.assertRaisesRegex(ValueError, "findings require review"):
+            safety.report(self.github)
+        self.assertIn("risk score 5.0/10", self.github.repo.call_args.args[2]["body"])
+        for content in ['{"error":"scan failed"}', "[]", "not json"]:
+            Path("dependency-audit-guarddog.json").write_text(content, encoding="utf-8")
+            report = safety.job_report("guarddog", "failure")
+            self.assertTrue(report["warnings"])
+            self.assertFalse(safety.flagged(report, NO_HEX))
+        os.environ["GUARDDOG_REPORT_PATH"] = "missing.json"
+        self.assertIn("unavailable or invalid", safety.job_report("guarddog", "success")["warnings"][0])
 
     def test_clean_suspicious_resolved_transitions_deduplicate_only_latest_identical_results(self) -> None:
         clean = bot(safety.comment_body(CLEAN, NO_HEX, "old", "https://example.test", True))

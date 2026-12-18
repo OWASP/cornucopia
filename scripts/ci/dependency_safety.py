@@ -5,6 +5,7 @@ import hashlib
 import html
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -25,6 +26,7 @@ STATUS = "Dependency safety"
 MARKER = "<!-- dependency-safety:first:"
 FOLLOW_UP = "<!-- dependency-safety:follow-up -->"
 SCANNER_VERSIONS = {"guarddog": "3.2.0", "hex": "2.8.0"}
+GUARDDOG_BLOCKING_SCORE = 5.0
 LOCKFILES = (
     "Pipfile.lock",
     "copi.owasp.org/package-lock.json",
@@ -715,6 +717,32 @@ def guarddog_result(item: dict[str, str], result: dict[str, Any]) -> dict[str, A
     return {**item, "rules": rules}
 
 
+def guarddog_risk_result(result: dict[str, Any]) -> dict[str, Any]:
+    risk_score, risks = result.get("risk_score"), result.get("risks")
+    score = risk_score.get("score") if isinstance(risk_score, dict) else None
+    if (
+        not isinstance(score, (int, float))
+        or isinstance(score, bool)
+        or not math.isfinite(score)
+        or not 0 <= score <= 10
+        or not isinstance(risks, list)
+        or not all(isinstance(risk, dict) for risk in risks)
+    ):
+        raise ValueError("GuardDog risk assessment missing or invalid; raw rule matches are informational only")
+    return {"risk_score": risk_score, "risks": risks}
+
+
+def blocking_guarddog_finding(finding: dict[str, Any]) -> bool:
+    risk_score = finding.get("risk_score")
+    score = risk_score.get("score") if isinstance(risk_score, dict) else None
+    return (
+        isinstance(score, (int, float))
+        and not isinstance(score, bool)
+        and math.isfinite(score)
+        and GUARDDOG_BLOCKING_SCORE <= score <= 10
+    )
+
+
 def run_guarddog(args: list[str], directory: str) -> subprocess.CompletedProcess[str]:
     for delay in (5, 15, 0):
         result = run_bounded(args, directory, 300)
@@ -770,6 +798,10 @@ def scan_guarddog_item(item: dict[str, str], directory: str) -> tuple[dict[str, 
         results = data.get("results")
         if isinstance(results, dict):
             finding["rules"] = [rule for rule, value in results.items() if isinstance(value, (list, str)) and value]
+        try:
+            finding.update(guarddog_risk_result(data))
+        except ValueError as error:
+            warnings.append(f"{label}: {error}")
         try:
             guarddog_result(item, data)
         except ValueError as error:
@@ -899,7 +931,7 @@ def scan_guarddog_actions(report: dict[str, Any], context: dict[str, Any]) -> di
             report["scanned"] += int(complete)
             if project is not None:
                 project["scanned"] += int(complete)
-            if finding["rules"]:
+            if finding["rules"] or blocking_guarddog_finding(finding):
                 report["findings"].append({**finding, "project": ".github"} if project is not None else finding)
             warnings.extend(item_warnings)
     report["warnings"] = compact_warnings(report["warnings"] + warnings)
@@ -926,7 +958,7 @@ def scan_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> di
             finding, item_warnings, complete = scan_guarddog_item(item, directory)
             warnings.extend(item_warnings)
             scanned += int(complete)
-            if finding["rules"]:
+            if finding["rules"] or blocking_guarddog_finding(finding):
                 findings.append(finding)
     if context["sources"]:
         from scripts.ci.dependency_sources import inspect_source_report
@@ -1084,7 +1116,7 @@ def scan_locked_guarddog(packages: list[dict[str, str]], context: dict[str, Any]
                 for future in concurrent.futures.as_completed(futures):
                     project, finding, item_warnings, complete = future.result()
                     projects[project]["scanned"] += int(complete)
-                    if finding["rules"]:
+                    if finding["rules"] or blocking_guarddog_finding(finding):
                         findings.append({**finding, "project": project})
                     warnings.extend(f"{project}: {warning}" for warning in item_warnings)
             finally:
@@ -1164,7 +1196,12 @@ def scan_hex(lock: str, baseline: str = "") -> dict[str, Any]:
 
 
 def flagged(guarddog: dict[str, Any], hex_report: dict[str, Any]) -> bool:
-    return any(report["findings"] or report.get("manualReview") for report in [guarddog, hex_report])
+    return bool(
+        any(blocking_guarddog_finding(finding) for finding in guarddog["findings"])
+        or guarddog.get("manualReview")
+        or hex_report["findings"]
+        or hex_report.get("manualReview")
+    )
 
 
 def result_id(guarddog: dict[str, Any], hex_report: dict[str, Any]) -> str:
@@ -1199,6 +1236,8 @@ def escape_markdown(value: str) -> str:
 
 def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str, url: str, first: bool) -> str:
     suspicious = flagged(guarddog, hex_report)
+    blocking = [finding for finding in guarddog["findings"] if blocking_guarddog_finding(finding)]
+    displayed = blocking[:50]
     warnings = guarddog.get("warnings", []) + hex_report.get("warnings", [])
     marker = f"{MARKER}{'flagged' if suspicious else 'warning' if warnings else 'clean'} -->" if first else FOLLOW_UP
     lines = [
@@ -1219,6 +1258,12 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
             if hex_report["scanned"]
             else "Hex audit was not completed or was not needed."
         ),
+        (
+            f"GuardDog blocks at a package risk score >= {GUARDDOG_BLOCKING_SCORE:.1f}/10 "
+            "(medium/suspicious or higher). "
+            f"{len(guarddog['findings']) - len(blocking)} informational package matches do not block merging. "
+            "All rule matches and available risk assessments are retained in the GuardDog audit artifact."
+        ),
     ]
     if "projects" in guarddog:
         for project, project_report in sorted(guarddog["projects"].items()):
@@ -1229,20 +1274,24 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
             )
             for entry in project_report["excludedSources"]:
                 lines.append(f"- Non-registry source not scanned by GuardDog: {escape_markdown(entry)}")
-            for item in guarddog["findings"]:
+            for item in displayed:
                 if item["project"] == project:
                     lines.append(
                         f"- GuardDog: {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
-                        f"{escape_markdown(item['version'])}: {', '.join(map(escape_markdown, item['rules']))}"
+                        f"{escape_markdown(item['version'])}: risk score {item['risk_score']['score']}/10; "
+                        f"{', '.join(map(escape_markdown, item['rules']))}"
                     )
         lines.extend(f"- Hex audit: {escape_markdown(item['message'])}" for item in hex_report["findings"])
     else:
-        for item in guarddog["findings"]:
+        for item in displayed:
             lines.append(
                 f"- GuardDog: {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
-                f"{escape_markdown(item['version'])}: {', '.join(map(escape_markdown, item['rules']))}"
+                f"{escape_markdown(item['version'])}: risk score {item['risk_score']['score']}/10; "
+                f"{', '.join(map(escape_markdown, item['rules']))}"
             )
         lines.extend(f"- Hex audit: {escape_markdown(item['message'])}" for item in hex_report["findings"])
+    if len(blocking) > len(displayed):
+        lines.append(f"{len(blocking) - len(displayed)} additional blocking packages; see the GuardDog audit artifact.")
     manual = guarddog.get("manualReview", []) + hex_report.get("manualReview", [])
     if manual:
         lines.extend(
@@ -1288,11 +1337,18 @@ def job_report(name: str, job_status: str) -> dict[str, Any]:
         "warnings": [],
     }
     try:
-        data = json.loads(os.environ.get(f"{name.upper()}_REPORT", ""))
+        report_path = os.environ.get(f"{name.upper()}_REPORT_PATH")
+        if report_path:
+            evidence = json.loads(Path(report_path).read_text(encoding="utf-8"))
+            if not isinstance(evidence, dict):
+                raise ValueError("Invalid audit evidence shape")
+            data = evidence.get("result")
+        else:
+            data = json.loads(os.environ.get(f"{name.upper()}_REPORT", ""))
         if not isinstance(data, dict):
             raise ValueError("Invalid report shape")
         report: dict[str, Any] = data
-    except ValueError as error:
+    except (ValueError, OSError) as error:
         report = empty
         report["warnings"].append(f"{name}: scan report unavailable or invalid: {error}")
     warnings = report.get("warnings", [])
@@ -1389,7 +1445,8 @@ def main() -> None:
         else:
             result = scan_hex("")
         audit(command, scanner=command, scannerVersion=SCANNER_VERSIONS[command], result=result)
-        output("report", json.dumps(result, separators=(",", ":")))
+        if command == "hex":
+            output("report", json.dumps(result, separators=(",", ":")))
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         audit(command, scanner=command, scannerVersion=SCANNER_VERSIONS[command], error=str(error))
         raise
