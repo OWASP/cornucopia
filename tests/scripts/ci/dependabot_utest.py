@@ -128,7 +128,7 @@ class DependabotTest(unittest.TestCase):
         self.assertFalse(dependabot.eligible({**PR, "head": {**PR["head"], "repo": None}}, "owner/repo"))
 
     @patch.object(dependabot, "output")
-    def test_event_policy_outputs_pending_and_patch_only_status(self, output: Mock) -> None:
+    def test_event_policy_outputs_pending_and_same_leading_number_status(self, output: Mock) -> None:
         dependabot.start_policy(self.github)
         self.assertEqual(self.github.status.call_args.args[2], "pending")
         dependabot.file_policy(self.github)
@@ -136,24 +136,91 @@ class DependabotTest(unittest.TestCase):
         environment = {
             "FILES_SHA": "a" * 64,
             "METADATA_RESULT": "success",
-            "UPDATE_TYPE": "version-update:semver-patch",
+            "UPDATED_DEPENDENCIES": json.dumps([{"prevVersion": "3.19", "newVersion": "3.22"}]),
             "FILES_ALLOWED": "true",
         }
         with patch.dict(os.environ, environment):
             dependabot.record_policy(self.github)
             self.assertEqual(self.github.status.call_args.args[2], "success")
+            self.assertEqual(self.github.status.call_args.args[3], f"files-sha256:{'a' * 64}")
             for key, value in [
-                ("UPDATE_TYPE", "version-update:semver-minor"),
+                ("UPDATED_DEPENDENCIES", json.dumps([{"prevVersion": "3.22", "newVersion": "4.0"}])),
                 ("METADATA_RESULT", "failure"),
                 ("FILES_ALLOWED", "false"),
                 ("FILES_SHA", "invalid"),
             ]:
                 with patch.dict(os.environ, {key: value}):
                     dependabot.record_policy(self.github)
-                self.assertEqual(self.github.status.call_args.args[2], "failure")
+                self.assertEqual(self.github.status.call_args.args[2], "success")
+                self.assertEqual(self.github.status.call_args.args[3], "Not eligible for automatic approval")
         self.github.pull_request.return_value["head"] = {"sha": "changed"}
         with self.assertRaises(ValueError):
             dependabot.start_policy(self.github)
+
+    def test_version_policy_accepts_non_semver_updates_and_checks_every_group_member(self) -> None:
+        environment = {"FILES_SHA": "a" * 64, "METADATA_RESULT": "success", "FILES_ALLOWED": "true"}
+        for previous, current in [
+            ("3.19", "3.22"),
+            ("1.2.3", "1.9.0"),
+            ("0.2", "0.9"),
+            ("2026.1", "2026.12"),
+            ("v2.0", "v2.1"),
+            ("2.0rc1", "2.0"),
+            ("2026-01-01", "2026-12-18"),
+            ("1", "1.2"),
+        ]:
+            with self.subTest(previous=previous, current=current), patch.dict(
+                os.environ,
+                {**environment, "UPDATED_DEPENDENCIES": json.dumps([{"prevVersion": previous, "newVersion": current}])},
+            ):
+                dependabot.record_policy(self.github)
+                self.assertEqual(self.github.status.call_args.args[2], "success")
+        grouped = [{"prevVersion": "1.0", "newVersion": "1.1"}, {"prevVersion": "2.0", "newVersion": "2.2"}]
+        with patch.dict(os.environ, {**environment, "UPDATED_DEPENDENCIES": json.dumps(grouped)}):
+            dependabot.record_policy(self.github)
+            self.assertEqual(self.github.status.call_args.args[2], "success")
+        grouped[1]["newVersion"] = "3.0"
+        with patch.dict(os.environ, {**environment, "UPDATED_DEPENDENCIES": json.dumps(grouped)}):
+            dependabot.record_policy(self.github)
+            self.assertEqual(self.github.status.call_args.args[2:], ("success", "Not eligible for automatic approval"))
+
+    def test_version_policy_rejects_unverifiable_metadata_with_explicit_warnings(self) -> None:
+        invalid_metadata = [
+            "",
+            "not json",
+            "null",
+            "{}",
+            "[]",
+            "[null]",
+            json.dumps([{"prevVersion": "", "newVersion": "1.2"}]),
+            json.dumps([{"prevVersion": "1.2"}]),
+            json.dumps([{"prevVersion": 1, "newVersion": "1.2"}]),
+            json.dumps([{"prevVersion": "latest", "newVersion": "1.2"}]),
+            json.dumps([{"prevVersion": "a" * 40, "newVersion": "b" * 40}]),
+            json.dumps([{"prevVersion": "1" * 129, "newVersion": "1.2"}]),
+            json.dumps([{"prevVersion": "1.0", "newVersion": "1.1"}, {"prevVersion": "", "newVersion": "2.0"}]),
+        ]
+        for metadata in invalid_metadata:
+            with self.subTest(metadata=metadata), self.assertLogs("root", level="WARNING") as logs:
+                self.assertFalse(dependabot.versions_allowed(metadata))
+            self.assertIn("Cannot confirm dependency version eligibility", logs.output[0])
+
+    def test_workflow_passes_all_updated_dependency_versions_not_semver_classification(self) -> None:
+        workflow_path = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-auto-merge.yml"
+        jobs = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))["jobs"]
+        self.assertEqual(
+            jobs["dependabot-metadata"]["outputs"]["updated_dependencies"],
+            "${{ steps.metadata.outputs.updated-dependencies-json }}",
+        )
+        record = next(
+            step
+            for step in jobs["record-policy"]["steps"]
+            if step.get("name") == "Record eligibility for this revision"
+        )
+        self.assertEqual(
+            record["env"]["UPDATED_DEPENDENCIES"], "${{ needs.dependabot-metadata.outputs.updated_dependencies }}"
+        )
+        self.assertNotIn("UPDATE_TYPE", record["env"])
 
     @patch.object(dependabot, "current_event_pr")
     def test_file_policy_rejects_changes_during_collection(self, current: Mock) -> None:
@@ -191,6 +258,23 @@ class DependabotTest(unittest.TestCase):
                 "submitted_at": "2026-01-02",
             },
         ]
+        dependabot.approve(self.github, 1, NOW)
+        self.assertFalse(any(call.args[1:2] == ("POST",) for call in self.github.repo.call_args_list))
+        run.assert_not_called()
+
+    @patch("scripts.ci.dependabot.subprocess.run")
+    def test_ineligible_success_status_never_approves_or_enables_auto_merge(self, run: Mock) -> None:
+        env = {
+            "FILES_SHA": "a" * 64,
+            "METADATA_RESULT": "success",
+            "FILES_ALLOWED": "true",
+            "UPDATED_DEPENDENCIES": json.dumps([{"prevVersion": "3.22", "newVersion": "4.0"}]),
+        }
+        with patch.dict(os.environ, env):
+            dependabot.record_policy(self.github)
+        _, _, state, description = self.github.status.call_args.args
+        self.assertEqual((state, description), ("success", "Not eligible for automatic approval"))
+        self.policy.update(state=state, description=description)
         dependabot.approve(self.github, 1, NOW)
         self.assertFalse(any(call.args[1:2] == ("POST",) for call in self.github.repo.call_args_list))
         run.assert_not_called()

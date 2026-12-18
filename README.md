@@ -50,9 +50,17 @@ It is language, platform, and technology agnostic. Visit: https://cornucopia.owa
 
 ### Dependabot automation
 
-Allow GitHub Actions to create and approve pull requests in repository settings. The nightly Dependabot workflow runs at 00:00, 02:00 and 04:00 UTC and approves eligible patches only when the PR is at least 24 hours old, has no merge conflicts, and has a successful matching build. GitHub may delay scheduled runs. Added/updated npm and PyPI versions must also have been published at least 24 hours earlier. The exact npm version's publication time and the latest upload time among a PyPI version's distribution files are checked directly with the default registries. Missing/invalid dates and registry failures prevent approval. This package-age policy applies to automatic approval, not manual merges, and does not cover Hex releases. PRs that are not ready are checked again at the next scheduled run.
+Allow GitHub Actions to create and approve pull requests in repository settings. The nightly Dependabot workflow runs at 00:00, 02:00 and 04:00 UTC and approves eligible dependency updates only when the PR is at least 24 hours old, has no merge conflicts, and has a successful matching build. GitHub may delay scheduled runs. Added/updated npm and PyPI versions must also have been published at least 24 hours earlier. The exact npm version's publication time and the latest upload time among a PyPI version's distribution files are checked directly with the default registries. Missing/invalid dates and registry failures prevent approval. This package-age policy applies to automatic approval, not manual merges, and does not cover Hex releases. PRs that are not ready are checked again at the next scheduled run.
+
+Automatic approval requires the leftmost numeric version component to remain unchanged for every updated
+dependency, including grouped updates; semantic versioning is not required. For example, `3.19` to `3.22`,
+`0.2` to `0.9`, and `2026.1` to `2026.12` can qualify, while `3.22` to `4.0` cannot.
+Numeric versions with an optional `v` prefix are supported. Missing or unrecognizable versions require manual
+approval. The dependency-file allowlist, dependency-safety gate, and all other approval checks still apply.
 
 Eligibility is recorded on PR events. Existing PRs without an eligibility result need a new PR event, such as a rebase or edit; a failed eligibility run must be rerun or retriggered.
+An ineligible update receives a successful status stating that it is not eligible for automatic approval; the
+nightly workflow will not approve it. A successful eligibility status alone does not bypass other required checks.
 
 Auto-merge still relies on branch protection for required checks; other optional workflows do not block it.
 

@@ -1,4 +1,4 @@
-name: Dependabot patch eligibility
+name: Dependabot approval eligibility
 
 on:
   pull_request_target:
@@ -48,7 +48,7 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      update_type: ${{ steps.metadata.outputs.update-type }}
+      updated_dependencies: ${{ steps.metadata.outputs.updated-dependencies-json }}
       files_allowed: ${{ steps.file_policy.outputs.files_allowed }}
       files_sha: ${{ steps.file_policy.outputs.files_sha }}
     steps:
@@ -87,7 +87,7 @@ jobs:
       - name: Record eligibility for this revision
         env:
           METADATA_RESULT: ${{ needs.dependabot-metadata.result }}
-          UPDATE_TYPE: ${{ needs.dependabot-metadata.outputs.update_type }}
+          UPDATED_DEPENDENCIES: ${{ needs.dependabot-metadata.outputs.updated_dependencies }}
           FILES_ALLOWED: ${{ needs.dependabot-metadata.outputs.files_allowed }}
           FILES_SHA: ${{ needs.dependabot-metadata.outputs.files_sha }}
         run: python -m scripts.ci.dependabot record-policy

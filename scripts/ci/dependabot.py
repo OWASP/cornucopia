@@ -69,7 +69,7 @@ def start_policy(github: GitHub) -> None:
         pr["head"]["sha"],
         f"dependabot-patch-policy/pr-{pr['number']}",
         "pending",
-        "Checking Dependabot patch eligibility",
+        "Checking Dependabot approval eligibility",
     )
 
 
@@ -84,19 +84,47 @@ def file_policy(github: GitHub) -> None:
     output("files_sha", digest)
 
 
+def leading_version_number(version: object) -> int:
+    if not isinstance(version, str) or len(version) > 128:
+        raise ValueError("Missing or invalid dependency version")
+    match = re.fullmatch(r"[vV]?([0-9]+)(?:[._+-][0-9A-Za-z._+-]+)?", version)
+    if match is None:
+        raise ValueError("Dependency version has no recognizable leftmost number")
+    return int(match[1])
+
+
+def versions_allowed(metadata: str) -> bool:
+    try:
+        dependencies = json.loads(metadata)
+        if not isinstance(dependencies, list) or not dependencies:
+            raise ValueError("Missing updated dependency metadata")
+        for dependency in dependencies:
+            if not isinstance(dependency, dict):
+                raise ValueError("Invalid updated dependency metadata")
+            previous = leading_version_number(dependency.get("prevVersion"))
+            current = leading_version_number(dependency.get("newVersion"))
+            if previous != current:
+                logging.info("A dependency's leftmost version number changed; manual approval required")
+                return False
+    except ValueError as error:
+        logging.warning("Cannot confirm dependency version eligibility: %s", error)
+        return False
+    return True
+
+
 def record_policy(github: GitHub) -> None:
     pr = current_event_pr(github)
     digest = os.environ["FILES_SHA"]
     allowed = (
         os.environ["METADATA_RESULT"] == "success"
-        and os.environ["UPDATE_TYPE"] == "version-update:semver-patch"
+        and versions_allowed(os.environ.get("UPDATED_DEPENDENCIES", ""))
         and os.environ["FILES_ALLOWED"] == "true"
         and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
     )
     github.status(
         pr["head"]["sha"],
         f"dependabot-patch-policy/pr-{pr['number']}",
-        "success" if allowed else "failure",
+        "success",
         f"files-sha256:{digest}" if allowed else "Not eligible for automatic approval",
     )
 
@@ -153,7 +181,7 @@ def patch_evidence(github: GitHub, pr: dict[str, Any], statuses: list[dict[str, 
         or policy["creator"]["login"] != "github-actions[bot]"
         or not re.fullmatch(r"files-sha256:[0-9a-f]{64}", policy["description"] or "")
     ):
-        logging.info("Patch eligibility is not confirmed; retrying next night")
+        logging.info("Approval eligibility is not confirmed; retrying next night")
         return False
     run = evidence_run(github, policy)
     if not (
@@ -165,7 +193,7 @@ def patch_evidence(github: GitHub, pr: dict[str, Any], statuses: list[dict[str, 
         and run["head_branch"] == pr["head"]["ref"]
         and (run["head_repository"] or {}).get("full_name", "").lower() == github.repository.lower()
     ):
-        logging.info("Patch eligibility workflow has not succeeded for this revision")
+        logging.info("Approval eligibility workflow has not succeeded for this revision")
         return False
     digest = files_digest(github.pages(f"pulls/{number}/files"), pr["changed_files"])
     if policy["description"] != f"files-sha256:{digest}":

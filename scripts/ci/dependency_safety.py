@@ -767,6 +767,26 @@ def warm_guarddog_cache() -> None:
         raise ValueError(f"GuardDog cache refresh failed: {(result.stderr or '')[:1000]}")
 
 
+def parse_guarddog_output(item: dict[str, str], content: str, finding: dict[str, Any], warnings: list[str]) -> bool:
+    label = f"GuardDog {item['name']}@{item['version']}"
+    data = json.loads(content)
+    if not isinstance(data, dict):
+        raise ValueError("Invalid GuardDog output")
+    results = data.get("results")
+    if isinstance(results, dict):
+        finding["rules"] = [rule for rule, value in results.items() if isinstance(value, (list, str)) and value]
+    try:
+        finding.update(guarddog_risk_result(data))
+    except ValueError as error:
+        warnings.append(f"{label}: {error}")
+    try:
+        guarddog_result(item, data)
+    except ValueError as error:
+        warnings.append(f"{label}: {error}")
+        return False
+    return True
+
+
 def scan_guarddog_item(item: dict[str, str], directory: str) -> tuple[dict[str, Any], list[str], bool]:
     label = f"GuardDog {item['name']}@{item['version']}"
     finding: dict[str, Any] = {**item, "rules": []}
@@ -792,21 +812,7 @@ def scan_guarddog_item(item: dict[str, str], directory: str) -> tuple[dict[str, 
         if result.stderr:
             logging.warning("%s diagnostics: %s", label, json.dumps(result.stderr[:1000]))
             warnings.append(f"{label}: diagnostic output: {result.stderr[:500]}")
-        data = json.loads(result.stdout)
-        if not isinstance(data, dict):
-            raise ValueError("Invalid GuardDog output")
-        results = data.get("results")
-        if isinstance(results, dict):
-            finding["rules"] = [rule for rule, value in results.items() if isinstance(value, (list, str)) and value]
-        try:
-            finding.update(guarddog_risk_result(data))
-        except ValueError as error:
-            warnings.append(f"{label}: {error}")
-        try:
-            guarddog_result(item, data)
-        except ValueError as error:
-            warnings.append(f"{label}: {error}")
-            complete = False
+        complete = parse_guarddog_output(item, result.stdout, finding, warnings) and complete
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         warnings.append(f"{label}: scan incomplete: {error}")
         complete = False
@@ -1329,6 +1335,20 @@ def current_pr(github: GitHub) -> bool:
     return current["state"] == "open" and all(current[key]["sha"] == expected[key]["sha"] for key in ["head", "base"])
 
 
+def read_job_report(name: str) -> dict[str, Any]:
+    report_path = os.environ.get(f"{name.upper()}_REPORT_PATH")
+    if report_path:
+        evidence = json.loads(Path(report_path).read_text(encoding="utf-8"))
+        if not isinstance(evidence, dict):
+            raise ValueError("Invalid audit evidence shape")
+        data = evidence.get("result")
+    else:
+        data = json.loads(os.environ.get(f"{name.upper()}_REPORT", ""))
+    if not isinstance(data, dict):
+        raise ValueError("Invalid report shape")
+    return data
+
+
 def job_report(name: str, job_status: str) -> dict[str, Any]:
     empty: dict[str, Any] = {
         "scanned": False if name == "hex" else 0,
@@ -1337,17 +1357,7 @@ def job_report(name: str, job_status: str) -> dict[str, Any]:
         "warnings": [],
     }
     try:
-        report_path = os.environ.get(f"{name.upper()}_REPORT_PATH")
-        if report_path:
-            evidence = json.loads(Path(report_path).read_text(encoding="utf-8"))
-            if not isinstance(evidence, dict):
-                raise ValueError("Invalid audit evidence shape")
-            data = evidence.get("result")
-        else:
-            data = json.loads(os.environ.get(f"{name.upper()}_REPORT", ""))
-        if not isinstance(data, dict):
-            raise ValueError("Invalid report shape")
-        report: dict[str, Any] = data
+        report = read_job_report(name)
     except (ValueError, OSError) as error:
         report = empty
         report["warnings"].append(f"{name}: scan report unavailable or invalid: {error}")
