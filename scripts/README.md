@@ -47,7 +47,10 @@ The GuardDog audit artifact retains all matched rules and available native `risk
 the reporting job reads that artifact directly to avoid Actions job-output size limits.
 PR comments summarize informational matches and show at most 50 blocking packages.
 Missing or invalid risk assessments and scanner failures produce explicit coverage warnings, not inferred malware scores.
-Hex findings and separate unsafe-source manual-review requirements still block the gate.
+Hex advisory findings block the gate only when the SARIF rule's security-severity score is 9.0 or above
+(critical). Other advisories remain visible in PR comments and audit evidence; missing or invalid severity
+is reported as an unknown-severity warning and does not block. Retired packages, policy-denied packages,
+and separate unsafe-source manual-review requirements still block the gate.
 Nightly approval and auto-merge consume the successful dependency-safety status and workflow for the exact PR
 head/base revisions; this policy does not bypass other approval or merge eligibility checks.
 

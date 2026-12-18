@@ -1140,12 +1140,41 @@ def scan_locked_guarddog(packages: list[dict[str, str]], context: dict[str, Any]
     }
 
 
+def hex_rule_severities(run: dict[str, Any]) -> dict[str, str]:
+    tool = run.get("tool")
+    driver = tool.get("driver") if isinstance(tool, dict) else None
+    rules = driver.get("rules") if isinstance(driver, dict) else None
+    severities: dict[str, str] = {}
+    if not isinstance(rules, list):
+        return severities
+    for rule in rules:
+        if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
+            continue
+        properties = rule.get("properties")
+        score = properties.get("security-severity") if isinstance(properties, dict) else None
+        if not isinstance(score, str) or not re.fullmatch(r"(?:10(?:\.0+)?|[0-9](?:\.[0-9]+)?)", score):
+            continue
+        value = float(score)
+        severity = "critical" if value >= 9 else "high" if value >= 7 else "medium" if value >= 4 else "low"
+        rule_id = rule["id"]
+        if severities.get(rule_id) != "critical":
+            severities[rule_id] = severity
+    return severities
+
+
 def hex_result(sarif: dict[str, Any], status: int) -> dict[str, Any]:
     runs = sarif.get("runs")
-    if not isinstance(runs, list) or len(runs) != 1 or not isinstance(runs[0].get("results"), list):
+    if (
+        not isinstance(runs, list)
+        or len(runs) != 1
+        or not isinstance(runs[0], dict)
+        or not isinstance(runs[0].get("results"), list)
+    ):
         raise ValueError("Hex audit did not produce a complete SARIF report")
+    severities = hex_rule_severities(runs[0])
     findings = []
     warnings = []
+    severity_warnings = []
     for finding in runs[0]["results"]:
         message = finding.get("message") if isinstance(finding, dict) else None
         rule = finding.get("ruleId") if isinstance(finding, dict) else None
@@ -1153,10 +1182,16 @@ def hex_result(sarif: dict[str, Any], status: int) -> dict[str, Any]:
         if not isinstance(message, str) or not isinstance(rule, str):
             warnings.append("Hex audit returned an invalid finding.")
             continue
-        findings.append({"message": message, "rule": rule})
+        if rule in {f"HEX000{number}" for number in range(1, 7)}:
+            findings.append({"message": message, "rule": rule, "kind": "retirement_or_policy"})
+        else:
+            severity = severities.get(rule, "unknown")
+            findings.append({"message": message, "rule": rule, "kind": "advisory", "severity": severity})
+            if severity == "unknown":
+                severity_warnings.append(f"Hex advisory {rule}: severity unavailable or invalid; review manually.")
     if status != (1 if findings else 0):
         warnings.append("Hex audit failed or returned inconsistent results.")
-    return {"scanned": not warnings, "findings": findings, "warnings": warnings}
+    return {"scanned": not warnings, "findings": findings, "warnings": compact_warnings(warnings + severity_warnings)}
 
 
 def validate_hex_lock(lock: str, root: Path) -> dict[str, str]:
@@ -1205,7 +1240,7 @@ def flagged(guarddog: dict[str, Any], hex_report: dict[str, Any]) -> bool:
     return bool(
         any(blocking_guarddog_finding(finding) for finding in guarddog["findings"])
         or guarddog.get("manualReview")
-        or hex_report["findings"]
+        or any(item.get("kind") != "advisory" or item.get("severity") == "critical" for item in hex_report["findings"])
         or hex_report.get("manualReview")
     )
 
@@ -1240,6 +1275,11 @@ def escape_markdown(value: str) -> str:
     return re.sub(r"([\\`*_{}\[\]()#+.!|~-])", r"\\\1", html.escape(value)).replace("@", "&#64;")
 
 
+def hex_finding_line(item: dict[str, Any]) -> str:
+    severity = f" ({escape_markdown(item['severity'])})" if item.get("severity") else ""
+    return f"- Hex audit{severity}: {escape_markdown(item['message'])}"
+
+
 def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str, url: str, first: bool) -> str:
     suspicious = flagged(guarddog, hex_report)
     blocking = [finding for finding in guarddog["findings"] if blocking_guarddog_finding(finding)]
@@ -1249,7 +1289,7 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
     lines = [
         marker,
         f"<!-- dependency-safety:result:{result_id(guarddog, hex_report)} -->",
-        f"### Dependency safety: {'findings detected' if suspicious else 'no findings detected'}"
+        f"### Dependency safety: {'findings detected' if suspicious else 'no blocking findings detected'}"
         + (" (scan warnings)" if warnings else ""),
         f"Revision: {sha}",
         (
@@ -1270,6 +1310,7 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
             f"{len(guarddog['findings']) - len(blocking)} informational package matches do not block merging. "
             "All rule matches and available risk assessments are retained in the GuardDog audit artifact."
         ),
+        "Hex critical advisories and retired packages block merging; other advisories are reported for review.",
     ]
     if "projects" in guarddog:
         for project, project_report in sorted(guarddog["projects"].items()):
@@ -1287,7 +1328,6 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
                         f"{escape_markdown(item['version'])}: risk score {item['risk_score']['score']}/10; "
                         f"{', '.join(map(escape_markdown, item['rules']))}"
                     )
-        lines.extend(f"- Hex audit: {escape_markdown(item['message'])}" for item in hex_report["findings"])
     else:
         for item in displayed:
             lines.append(
@@ -1295,7 +1335,7 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
                 f"{escape_markdown(item['version'])}: risk score {item['risk_score']['score']}/10; "
                 f"{', '.join(map(escape_markdown, item['rules']))}"
             )
-        lines.extend(f"- Hex audit: {escape_markdown(item['message'])}" for item in hex_report["findings"])
+    lines.extend(hex_finding_line(item) for item in hex_report["findings"])
     if len(blocking) > len(displayed):
         lines.append(f"{len(blocking) - len(displayed)} additional blocking packages; see the GuardDog audit artifact.")
     manual = guarddog.get("manualReview", []) + hex_report.get("manualReview", [])
@@ -1318,7 +1358,7 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
             (
                 "**Merging is blocked by this check. Findings require review; they are not proof of malware.**"
                 if suspicious
-                else "No findings does not guarantee that dependencies are safe."
+                else "No blocking findings does not guarantee that dependencies are safe."
             ),
             f"[Full workflow logs]({url})",
         ]

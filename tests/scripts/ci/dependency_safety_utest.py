@@ -784,6 +784,47 @@ class ScannerTest(unittest.TestCase):
             safety.hex_result({}, 0)
         self.assertEqual(safety.scan_hex(""), NO_HEX)
 
+    def test_hex_advisories_use_sarif_rule_scores_not_result_levels(self) -> None:
+        rules = [
+            {"id": "low", "properties": {"security-severity": "3.0"}},
+            {"id": "medium", "properties": {"security-severity": "5.5"}},
+            {"id": "high", "properties": {"security-severity": "8.0"}},
+            {"id": "boundary-low", "properties": {"security-severity": "8.9"}},
+            {"id": "critical", "properties": {"security-severity": "9.0"}},
+            {"id": "maximum", "properties": {"security-severity": "10.0"}},
+            {"id": "missing", "properties": {}},
+            {"id": "invalid", "properties": {"security-severity": "NaN"}},
+        ]
+        results = [{"ruleId": rule["id"], "level": "error", "message": {"text": rule["id"]}} for rule in rules]
+        sarif = {"runs": [{"tool": {"driver": {"rules": rules}}, "results": results}]}
+        report = safety.hex_result(sarif, 1)
+        self.assertTrue(report["scanned"])
+        self.assertEqual(
+            [finding["severity"] for finding in report["findings"]],
+            ["low", "medium", "high", "high", "critical", "critical", "unknown", "unknown"],
+        )
+        self.assertEqual(len(report["warnings"]), 2)
+        self.assertTrue(safety.flagged(CLEAN, report))
+        report["findings"] = [item for item in report["findings"] if item["severity"] != "critical"]
+        self.assertFalse(safety.flagged(CLEAN, report))
+        body = safety.comment_body(CLEAN, report, "sha", "https://example.test", True)
+        self.assertIn("Hex audit (high): high", body)
+        self.assertIn("Hex audit (unknown): missing", body)
+        self.assertIn("no blocking findings", body)
+        self.assertIn("severity unavailable or invalid", body)
+        self.assertNotIn("Merging is blocked", body)
+
+    def test_hex_retirements_remain_blocking_and_incomplete_sarif_warns(self) -> None:
+        sarif = {"runs": [{"results": [{"ruleId": "HEX0003", "message": {"text": "retired"}}]}]}
+        report = safety.hex_result(sarif, 1)
+        self.assertTrue(safety.flagged(CLEAN, report))
+        sarif["runs"][0]["results"][0]["ruleId"] = "GHSA-example"
+        report = safety.hex_result(sarif, 1)
+        self.assertTrue(report["scanned"])
+        self.assertEqual(report["findings"][0]["severity"], "unknown")
+        self.assertTrue(report["warnings"])
+        self.assertFalse(safety.flagged(CLEAN, report))
+
     @patch.object(safety, "run_bounded")
     def test_hex_scans_only_a_validated_lock_in_a_fixed_project(self, run: Mock) -> None:
         directories = []
@@ -995,6 +1036,36 @@ class ReportingTest(unittest.TestCase):
         self.addCleanup(self.env.stop)
         self.github = github_fixture()
 
+    def test_hex_advisory_threshold_controls_final_status(self) -> None:
+        for score, blocks in [("8.9", False), ("9.0", True)]:
+            with self.subTest(score=score):
+                sarif = {
+                    "runs": [
+                        {
+                            "tool": {
+                                "driver": {
+                                    "rules": [{"id": "GHSA-example", "properties": {"security-severity": score}}]
+                                }
+                            },
+                            "results": [{"ruleId": "GHSA-example", "message": {"text": "advisory"}}],
+                        }
+                    ]
+                }
+                os.environ["HEX_REPORT"] = json.dumps(safety.hex_result(sarif, 1))
+                if blocks:
+                    with self.assertRaisesRegex(ValueError, "findings require review"):
+                        safety.report(self.github)
+                    self.github.status.assert_called_with(
+                        "head",
+                        safety.STATUS,
+                        "failure",
+                        "Dependency safety findings or reporting failure; merging blocked",
+                    )
+                else:
+                    safety.report(self.github)
+                    safety.complete(self.github)
+                    self.github.status.assert_called_with("head", safety.STATUS, "success", "base:base")
+
     @patch.object(safety, "job_report")
     def test_informational_matches_allow_successful_approval_evidence_without_oversized_comments(
         self, job_report: Mock
@@ -1078,7 +1149,7 @@ class ReportingTest(unittest.TestCase):
         self.github.pages.return_value = [flagged]
         os.environ["GUARDDOG_REPORT"] = json.dumps({**CLEAN, "scanned": 0})
         safety.report(self.github)
-        self.assertIn("no findings detected", self.github.repo.call_args.args[2]["body"])
+        self.assertIn("no blocking findings detected", self.github.repo.call_args.args[2]["body"])
         self.assertEqual(json.loads(Path("dependency-audit-decision.json").read_text())["commentId"], 123)
 
     def test_incomplete_scans_warn_but_findings_and_stale_results_block(self) -> None:
