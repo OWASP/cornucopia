@@ -225,7 +225,7 @@
               TAG_NAME: ${{ steps.prepare_tag.outputs.tag_name }}
               COMMIT_SHA: ${{ steps.prepare_tag.outputs.commit_sha }}
               RELEASE_ID: ${{ steps.prepare_tag.outputs.release_id }}
-          - uses: softprops/action-gh-release@a06a81a03ee405af7f2048a818ed3f03bbf83c7b # v2.5.0
+          - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
             name: Upload assets to the pre-release draft
             id: release
             with:
