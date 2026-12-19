@@ -446,6 +446,36 @@ class TestMainFunction(unittest.TestCase):
         self.assertEqual(mock_save.call_count, 2)
         mock_exit.assert_not_called()
 
+    @patch("scripts.convert_capec_map_to_asvs_map.save_yaml_file")
+    @patch("scripts.convert_capec_map_to_asvs_map.load_yaml_file")
+    @patch("scripts.convert_capec_map_to_asvs_map.parse_arguments")
+    @patch("sys.exit")
+    def test_main_writes_component_for_each_output(self, mock_exit, mock_parse_args, mock_load, mock_save):
+        """CAPEC output must declare component capec, ASVS output must declare component asvs"""
+        mock_parse_args.return_value = argparse.Namespace(
+            input_path=Path("input.yaml"),
+            output_path=Path(ConvertVars.OUTPUT_FILE),
+            version="3.0",
+            edition="webapp",
+            asvs_json=None,
+            debug=False,
+        )
+        mock_load.return_value = {
+            "meta": {"edition": "webapp", "component": "asvs", "language": "ALL", "version": "3.0"},
+            "suits": [{"cards": [{"capec_map": {54: {"owasp_asvs": ["4.3.2"]}}}]}],
+        }
+        mock_save.return_value = True
+
+        capec_map.main()
+
+        self.assertEqual(mock_save.call_count, 2)
+        capec_call, asvs_call = mock_save.call_args_list
+        self.assertEqual(capec_call[0][0].name, "webapp-capec-3.0.yaml")
+        self.assertEqual(capec_call[0][1]["meta"]["component"], "capec")
+        self.assertEqual(asvs_call[0][0].name, "webapp-asvs-3.0.yaml")
+        self.assertEqual(asvs_call[0][1]["meta"]["component"], "asvs")
+        mock_exit.assert_not_called()
+
     @patch("scripts.convert_capec_map_to_asvs_map.load_yaml_file")
     @patch("scripts.convert_capec_map_to_asvs_map.parse_arguments")
     @patch("sys.exit")

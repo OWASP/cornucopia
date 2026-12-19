@@ -311,6 +311,27 @@ class TestConvertCAPECMapToASVSMapIntegration(unittest.TestCase):
         self.assertTrue(success)
         self.assertTrue(self.test_asvs_output_file.exists())
 
+    def test_main_outputs_have_matching_component(self):
+        """Run main() on the sample mappings and verify the component in both generated files"""
+        import argparse
+        from unittest.mock import patch
+
+        args = argparse.Namespace(
+            input_path=self.test_input_file,
+            output_path=self.temp_output_dir,
+            version="3.0",
+            edition="webapp",
+            asvs_json=None,
+            debug=False,
+        )
+        with patch.object(capec_map, "parse_arguments", return_value=args):
+            capec_map.main()
+
+        capec_data = capec_map.load_yaml_file(self.test_capec_output_file)
+        asvs_data = capec_map.load_yaml_file(self.test_asvs_output_file)
+        self.assertEqual(capec_data["meta"]["component"], "capec")
+        self.assertEqual(asvs_data["meta"]["component"], "asvs")
+
     def test_output_yaml_is_valid(self):
         """Test that both output YAML files are valid and can be reloaded"""
         # Process test data

@@ -342,7 +342,9 @@ def main() -> None:
 
     # Extract meta information
     meta = data.get("meta", {}).copy()
+    capec_meta = None
     if meta:
+        capec_meta = {**meta, "component": "capec"}
         meta["component"] = "asvs"
 
     # Extract and merge CAPEC mappings
@@ -351,7 +353,7 @@ def main() -> None:
         logging.warning("No CAPEC mappings found in input file")
 
     # Convert to output format
-    output_data = convert_to_output_format(capec_map, meta=meta)
+    output_data = convert_to_output_format(capec_map, meta=capec_meta)
 
     # Save output YAML
     if not save_yaml_file(capec_output_path, output_data):
