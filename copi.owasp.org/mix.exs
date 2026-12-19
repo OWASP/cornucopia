@@ -63,7 +63,7 @@ defmodule Copi.MixProject do
       {:bandit, "~> 1.2"},
       {:plug_cowboy, "~> 2.9.0"},
       {:ecto_ulid, "~> 0.3.0"},
-      {:yaml_elixir, "~> 2.12.0"},
+      {:yaml_elixir, "~> 2.13.1"},
       {:slugify, "~> 1.3.1"},
       {:want, "~> 2.0.0"},
       {:credo, "~> 1.7.5", only: [:dev, :test], runtime: false},
