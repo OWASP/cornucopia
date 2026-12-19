@@ -23,12 +23,12 @@ export const GET: RequestHandler = ({ params }) => {
     }
 
     return json({
+        ...data,
         meta: {
             edition,
             component: 'capec',
             language: 'ALL',
             version
-        },
-        ...data
+        }
     });
 };
