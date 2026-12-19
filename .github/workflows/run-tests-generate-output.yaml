@@ -58,7 +58,7 @@ jobs:
           pipenv run python scripts/check_translations.py > translation_check_report.md || echo "Translation issues found, continuing..."
       - name: Upload translation check report
         if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           retention-days: 5
           name: translation-check-report
@@ -163,7 +163,7 @@ jobs:
           
       - name: Upload output files
         id: upload_artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           retention-days: 5
           name: cornucopia-build-files.${{ github.event.pull_request.head.sha }}.zip
