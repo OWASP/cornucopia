@@ -32,10 +32,10 @@ NOW = datetime(2026, 1, 3, tzinfo=timezone.utc)
 
 
 class DependabotTest(unittest.TestCase):
-    def test_approval_runs_on_completed_gate_workflows_and_nightly(self) -> None:
-        workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-nightly-approval.yml"
+    def test_approval_runs_on_completed_gate_workflows_and_hourly(self) -> None:
+        workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-approval.yml"
         config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
-        self.assertEqual(config[True]["schedule"], [{"cron": "0 0,2,4 * * *"}])
+        self.assertEqual(config[True]["schedule"], [{"cron": "0 * * * *"}])
         self.assertEqual(
             config[True]["workflow_run"],
             {
