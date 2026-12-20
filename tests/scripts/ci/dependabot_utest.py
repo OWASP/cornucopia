@@ -126,6 +126,7 @@ class DependabotTest(unittest.TestCase):
             "commits/head/statuses": [self.policy, self.safety],
             "pulls/1/files": self.files,
             "pulls/1/reviews": self.reviews,
+            "issues/1/comments": [],
         }[endpoint]
 
     def repo(self, endpoint: str, method: str = "GET", data: Any = None) -> Any:
@@ -225,12 +226,79 @@ class DependabotTest(unittest.TestCase):
         ]
         for metadata in invalid_metadata:
             with self.subTest(metadata=metadata), self.assertLogs("root", level="WARNING") as logs:
-                self.assertFalse(dependabot.versions_allowed(metadata))
+                self.assertIsNone(dependabot.version_changes(metadata))
             self.assertIn("Cannot confirm dependency version eligibility", logs.output[0])
+
+    def test_major_version_change_is_commented_even_when_files_are_ineligible(self) -> None:
+        environment = {
+            "FILES_SHA": "a" * 64,
+            "METADATA_RESULT": "success",
+            "UPDATED_DEPENDENCIES": json.dumps(
+                [
+                    {"dependencyName": "actions/example", "prevVersion": "4.8.2", "newVersion": "5.0.1"},
+                    {"dependencyName": "@team/pkg\nnotice", "prevVersion": "1.0", "newVersion": "2.0"},
+                    {"prevVersion": "2.0", "newVersion": "2.1"},
+                ]
+            ),
+            "FILES_ALLOWED": "false",
+        }
+        with patch.dict(os.environ, environment):
+            dependabot.record_policy(self.github)
+        self.assertEqual(self.github.status.call_args.args[2:], ("success", "Not eligible for automatic approval"))
+        comment = next(
+            call.args[2]["body"]
+            for call in self.github.repo.call_args_list
+            if call.args[:2] == ("issues/1/comments", "POST")
+        )
+        self.assertIn("actions/example", comment)
+        self.assertIn("&#64;team/pkg notice", comment)
+        self.assertIn("`1.0` to `2.0`", comment)
+        self.assertIn("4.8.2", comment)
+        self.assertIn("5.0.1", comment)
+        self.assertIn("head", comment)
+        self.assertIn("manual", comment.lower())
+        self.assertNotIn("2.1", comment)
+        self.github.repo.reset_mock()
+        self.github.pages.side_effect = lambda endpoint: (
+            [{"user": {"login": "github-actions[bot]"}, "body": comment}] if endpoint == "issues/1/comments" else []
+        )
+        with patch.dict(os.environ, environment):
+            dependabot.record_policy(self.github)
+        self.assertFalse(
+            any(call.args[:2] == ("issues/1/comments", "POST") for call in self.github.repo.call_args_list)
+        )
+        self.github.pages.side_effect = lambda endpoint: (
+            [{"user": {"login": "someone-else"}, "body": comment}] if endpoint == "issues/1/comments" else []
+        )
+        with patch.dict(os.environ, environment):
+            dependabot.record_policy(self.github)
+        self.github.repo.assert_any_call("issues/1/comments", "POST", {"body": comment})
+
+    def test_incomplete_or_same_version_metadata_does_not_claim_major_change(self) -> None:
+        environment = {"FILES_SHA": "a" * 64, "METADATA_RESULT": "success", "FILES_ALLOWED": "true"}
+        for metadata in [
+            json.dumps([{"prevVersion": "4.8", "newVersion": "4.9"}]),
+            json.dumps([{"prevVersion": "4.8", "newVersion": "unknown"}]),
+        ]:
+            with self.subTest(metadata=metadata), patch.dict(
+                os.environ, {**environment, "UPDATED_DEPENDENCIES": metadata}
+            ):
+                self.github.repo.reset_mock()
+                dependabot.record_policy(self.github)
+                self.assertFalse(
+                    any(call.args[:2] == ("issues/1/comments", "POST") for call in self.github.repo.call_args_list)
+                )
+
+    def test_major_version_comment_is_not_posted_for_a_stale_revision(self) -> None:
+        self.github.pull_request.return_value["head"]["sha"] = "new-head"
+        with self.assertRaisesRegex(ValueError, "revision changed"):
+            dependabot.comment_version_changes(self.github, PR, [("example", "1.0", "2.0")])
+        self.github.repo.assert_not_called()
 
     def test_workflow_passes_all_updated_dependency_versions_not_semver_classification(self) -> None:
         workflow_path = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-auto-merge.yml"
         jobs = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))["jobs"]
+        self.assertEqual(jobs["record-policy"]["permissions"]["pull-requests"], "write")
         self.assertEqual(
             jobs["dependabot-metadata"]["outputs"]["updated_dependencies"],
             "${{ steps.metadata.outputs.updated-dependencies-json }}",
@@ -433,6 +501,7 @@ class DependabotTest(unittest.TestCase):
         _, _, state, description = self.github.status.call_args.args
         self.assertEqual((state, description), ("success", "Not eligible for automatic approval"))
         self.policy.update(state=state, description=description)
+        self.github.repo.reset_mock()
         dependabot.approve(self.github, 1, NOW)
         self.assertFalse(any(call.args[1:2] == ("POST",) for call in self.github.repo.call_args_list))
         run.assert_not_called()

@@ -9,8 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from scripts.ci.dependency_safety import escape_markdown
 from scripts.ci.github import GitHub, output
 
+POLICY_COMMENT = "<!-- dependabot-approval:major-version -->"
 ALLOWED_PATHS = {
     "requirements.txt",
     "Pipfile",
@@ -93,31 +95,65 @@ def leading_version_number(version: object) -> int:
     return int(match[1])
 
 
-def versions_allowed(metadata: str) -> bool:
+def version_changes(metadata: str) -> list[tuple[str, str, str]] | None:
     try:
         dependencies = json.loads(metadata)
         if not isinstance(dependencies, list) or not dependencies:
             raise ValueError("Missing updated dependency metadata")
+        changes: list[tuple[str, str, str]] = []
         for dependency in dependencies:
             if not isinstance(dependency, dict):
                 raise ValueError("Invalid updated dependency metadata")
-            previous = leading_version_number(dependency.get("prevVersion"))
-            current = leading_version_number(dependency.get("newVersion"))
-            if previous != current:
-                logging.info("A dependency's leftmost version number changed; manual approval required")
-                return False
+            previous, current = dependency.get("prevVersion"), dependency.get("newVersion")
+            if not isinstance(previous, str) or not isinstance(current, str):
+                raise ValueError("Missing or invalid dependency version")
+            if leading_version_number(previous) != leading_version_number(current):
+                name = dependency.get("dependencyName")
+                name = re.sub(r"[\x00-\x1f\x7f]", " ", name[:200]) if isinstance(name, str) and name else "Dependency"
+                changes.append((name, previous, current))
     except ValueError as error:
         logging.warning("Cannot confirm dependency version eligibility: %s", error)
-        return False
-    return True
+        return None
+    if changes:
+        logging.info("A dependency's leftmost version number changed; manual approval required")
+    return changes
+
+
+def comment_version_changes(github: GitHub, pr: dict[str, Any], changes: list[tuple[str, str, str]]) -> None:
+    lines = [
+        POLICY_COMMENT,
+        "### Dependabot automatic approval: manual review required",
+        f"Revision: {pr['head']['sha']}",
+        "",
+        "The leftmost version number changed; this update is not eligible for automatic approval:",
+    ]
+    unique_changes = sorted(set(changes))
+    for name, previous, current in unique_changes[:50]:
+        lines.append(f"- {escape_markdown(name)}: `{previous}` to `{current}`")
+    if len(unique_changes) > 50:
+        lines.append("Additional changes are omitted; see the Dependabot metadata in the workflow logs.")
+    body = "\n".join(lines)
+    comments = github.pages(f"issues/{pr['number']}/comments")
+    if any(
+        comment.get("user", {}).get("login") == "github-actions[bot]" and comment.get("body") == body
+        for comment in comments
+    ):
+        return
+    current_event_pr(github)
+    github.repo(f"issues/{pr['number']}/comments", "POST", {"body": body})
 
 
 def record_policy(github: GitHub) -> None:
     pr = current_event_pr(github)
     digest = os.environ["FILES_SHA"]
+    changes = (
+        version_changes(os.environ.get("UPDATED_DEPENDENCIES", ""))
+        if os.environ["METADATA_RESULT"] == "success"
+        else None
+    )
     allowed = (
         os.environ["METADATA_RESULT"] == "success"
-        and versions_allowed(os.environ.get("UPDATED_DEPENDENCIES", ""))
+        and changes == []
         and os.environ["FILES_ALLOWED"] == "true"
         and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
     )
@@ -127,6 +163,8 @@ def record_policy(github: GitHub) -> None:
         "success",
         f"files-sha256:{digest}" if allowed else "Not eligible for automatic approval",
     )
+    if changes:
+        comment_version_changes(github, pr, changes)
 
 
 def discover(github: GitHub) -> None:

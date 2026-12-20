@@ -1419,7 +1419,8 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
     lines.extend(
         [
             (
-                "**Merging is blocked by this check. Findings require review; they are not proof of malware.**"
+                "**Risky dependencies detected. This pull-request require a manual review. "
+                "If the dependencies stated has been updated, ensure they are not malicious.**"
                 if suspicious
                 else "No blocking findings does not guarantee that dependencies are safe."
             ),

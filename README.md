@@ -60,6 +60,9 @@ There is no additional PR-age or package-release-age delay before approval. The 
 not a release cooldown, and this repository does not configure one. Newly published versions can therefore be
 approved as soon as the checks pass.
 
+Each ecosystem/directory entry allows up to 20 open Dependabot version-update PRs. Once that limit is reached,
+Dependabot waits until existing PRs are merged or closed before opening more.
+
 Automatic approval requires the leftmost numeric version component to remain unchanged for every updated
 dependency, including grouped updates; semantic versioning is not required. For example, `3.19` to `3.22`,
 `0.2` to `0.9`, and `2026.1` to `2026.12` can qualify, while `3.22` to `4.0` cannot.
@@ -68,7 +71,9 @@ approval. The dependency-file allowlist, dependency-safety gate, and all other a
 
 Eligibility is recorded on PR events. Existing PRs without an eligibility result need a new PR event, such as a rebase or edit; a failed eligibility run must be rerun or retriggered.
 An ineligible update receives a successful status stating that it is not eligible for automatic approval; the
-approval workflow will not approve it. A successful eligibility status alone does not bypass other required checks.
+approval workflow will not approve it. When a leftmost version number changes, the eligibility workflow also
+comments on the affected revision with the version change. A successful eligibility status alone does not bypass
+other required checks.
 
 The Dependabot conflict-rebase workflow checks PR events, pushes to master, and every two hours UTC. It comments
 `@dependabot rebase` only on open, non-draft Dependabot PRs targeting master from this repository when GitHub

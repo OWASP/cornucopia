@@ -151,8 +151,14 @@ class ScannerTest(unittest.TestCase):
         self.assertIn("(test\\.project)", alert)
         self.assertIn("**7.0/10**", alert)
         self.assertNotIn("informational", alert)
-        self.assertIn("not proof of malware", body)
-        self.assertNotIn("> [!WARNING]", safety.comment_body(CLEAN, NO_HEX, "sha", "https://example.test", True))
+        message = (
+            "**Risky dependencies detected. This pull-request require a manual review. "
+            "If the dependencies stated has been updated, ensure they are not malicious.**"
+        )
+        self.assertIn(message, body)
+        clean_body = safety.comment_body(CLEAN, NO_HEX, "sha", "https://example.test", True)
+        self.assertNotIn(message, clean_body)
+        self.assertNotIn("> [!WARNING]", clean_body)
 
     def test_composite_action_preserves_commands_outputs_and_trusted_workflow_boundaries(self) -> None:
         root = Path(__file__).resolve().parents[3]
