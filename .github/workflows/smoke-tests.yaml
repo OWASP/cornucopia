@@ -23,7 +23,7 @@ jobs:
       COPI_BASE_URL: "http://127.0.0.1:4000"
     steps:
       - name: Observe runner network activity
-        uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
           egress-policy: audit
       - name: Checkout repository
