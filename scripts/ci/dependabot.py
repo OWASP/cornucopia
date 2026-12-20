@@ -340,7 +340,7 @@ def approve(github: GitHub, number: int, now: datetime | None = None) -> None:
         logging.info("Approved the checked revision")
     if review["autoMergeRequest"] is None:
         subprocess.run(
-            ["gh", "pr", "merge", "--auto", f"{github.server}/{github.repository}/pull/{number}"], check=True
+            ["gh", "pr", "merge", "--auto", "--merge", f"{github.server}/{github.repository}/pull/{number}"], check=True
         )
     logging.info("Approval and auto-merge evaluation completed")
 

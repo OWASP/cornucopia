@@ -399,7 +399,9 @@ class DependabotTest(unittest.TestCase):
         self.github.pull_request.return_value["created_at"] = NOW.isoformat()
         dependabot.approve(self.github, 1, NOW)
         self.github.repo.assert_any_call("pulls/1/reviews", "POST", {"commit_id": "head", "event": "APPROVE"})
-        run.assert_called_once_with(["gh", "pr", "merge", "--auto", "https://github.com/owner/repo/pull/1"], check=True)
+        run.assert_called_once_with(
+            ["gh", "pr", "merge", "--auto", "--merge", "https://github.com/owner/repo/pull/1"], check=True
+        )
         self.github.repo.reset_mock()
         run.reset_mock()
         self.github.review_state.return_value = {
