@@ -38,7 +38,7 @@ jobs:
           command: seed-guarddog-cache
       - name: Restore feed cache
         id: cache
-        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/guarddog-top-packages
           key: guarddog-feeds-v1-${{ hashFiles('scripts/ci/guarddog-requirements.txt') }}-${{ steps.cache_date.outputs.date }}
@@ -59,7 +59,7 @@ jobs:
       - name: Verify cache is available
         if: steps.refresh.outcome == 'success'
         id: verify_cache
-        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/guarddog-top-packages
           key: ${{ steps.cache.outputs.cache-primary-key }}
