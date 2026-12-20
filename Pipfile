@@ -4,8 +4,8 @@ url = "https://pypi.org/simple"
 verify_ssl = true
 
 [dev-packages]
-black = "==26.10.1"
-coverage = "==7.17.4"
+black = "==26.12.0"
+coverage = "==7.18.0"
 flake8 = "==7.5.0"
 httpretty = "==1.1.4"
 mypy = "==2.4.1"

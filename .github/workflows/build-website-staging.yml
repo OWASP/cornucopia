@@ -57,7 +57,7 @@
               kill $(jobs -p) || true
 
           # Upload Code Coverage for Codeclimate
-          - uses: qltysh/qlty-action/coverage@a19242102d17e497f437d7466aa01b528537e899 # v2.2.0
+          - uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f # v2.8.1
             with:
               token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
               total-parts-count: 3

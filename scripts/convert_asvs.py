@@ -169,9 +169,7 @@ def _process_requirement_item(
         _write_disclaimer(f)
 
 
-def create_asvs_pages(
-    data: dict[str, Any], asvs_map: AsvsCapecMapping, capec_version: str, asvs_version: str
-) -> None:
+def create_asvs_pages(data: dict[str, Any], asvs_map: AsvsCapecMapping, capec_version: str, asvs_version: str) -> None:
     """Create ASVS documentation pages from JSON data."""
     L1: List[dict[str, Any]] = []
     L2: List[dict[str, Any]] = []
