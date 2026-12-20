@@ -23,7 +23,7 @@
           env:
             ImageOS: ubuntu24
         - name: Setup Flyctl
-          uses: superfly/flyctl-actions/setup-flyctl@63da3ecc5e2793b98a3f2519b3d75d4f4c11cec2
+          uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
         - name: Deploy to Fly.io production
           run: flyctl deploy --remote-only --app copi-white-forest-5871 --env PHX_HOST=copi.owasp.org
           env:

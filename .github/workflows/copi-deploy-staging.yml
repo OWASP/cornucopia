@@ -78,7 +78,7 @@
             add-prefix: copi.owasp.org/lib
             files: copi.owasp.org/cover/cobertura.xml
         - name: Setup Flyctl
-          uses: superfly/flyctl-actions/setup-flyctl@63da3ecc5e2793b98a3f2519b3d75d4f4c11cec2
+          uses: superfly/flyctl-actions/setup-flyctl@bbcd1a56a152a17ba6a0f72011ea586b7364cbaa
         - name: Deploy to Fly.io staging
           run: flyctl deploy --remote-only --app copi-cold-dream-9981 --env PHX_HOST=copi.owaspcornucopia.org
           env:
