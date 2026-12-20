@@ -30,7 +30,7 @@
 		"dotenv": "^18.0.10",
 		"eslint": "^10.14.0",
 		"eslint-plugin-svelte": "^3.24.1",
-		"globals": "^17.14.0",
+		"globals": "^17.15.0",
 		"serve": "^14.2.8",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
