@@ -78,7 +78,7 @@
           working-directory: copi.owasp.org
           run: mix assets.coverage
         - name: Upload Copi coverage to qlty
-          uses: qltysh/qlty-action/coverage@a19242102d17e497f437d7466aa01b528537e899
+          uses: qltysh/qlty-action/coverage@56bee2d751c94b7bd8de22f64c9b5f398048e13f
           with:
             token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
             add-prefix: copi.owasp.org
