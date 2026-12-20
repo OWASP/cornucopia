@@ -55,7 +55,7 @@
               pnpm install          # Install dependencies
               npm run build-stage   # Build staging version
           - name: Deploy the worker routes first
-            uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
+            uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
             with:
                 workingDirectory: "cornucopia.owasp.org"
                 apiToken: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
@@ -63,7 +63,7 @@
                 wranglerVersion: "4.18.0"
                 command: deploy script/nonce-worker.js --config script/wrangler.toml --env staging
           - name: Deploy the website
-            uses: cloudflare/wrangler-action@da0e0dfe58b7a431659754fdf3f186c529afbe65
+            uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0
             with:
               workingDirectory: "cornucopia.owasp.org"
               apiToken: ${{ secrets.CLOUDFLARE_STAGING_API_TOKEN }}
