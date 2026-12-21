@@ -25,6 +25,7 @@
 /copi.owasp.org/mix.exs
 /copi.owasp.org/mix.lock
 /.github/workflows/
+/install_cornucopia_deps.txt
 
 # Pipeline code and scanner inputs always require maintainer review.
 

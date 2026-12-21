@@ -44,6 +44,10 @@ uv pip compile --python-version 3.12 --generate-hashes --only-binary=:all: --ind
 
 Install the result with `pip install --require-hashes --only-binary=:all: --index-url https://pypi.org/simple -r scripts/ci/guarddog-requirements.txt`.
 Dependabot monitors this directory, but scanner and workflow changes are not eligible for automatic approval.
+Configure exact repository-relative approval paths in `ALLOWED_DEPENDENCY_FILES` in the
+[Dependabot eligibility workflow](../.github/workflows/dependabot-auto-merge.yml). Changes to this list
+require workflow-level review; adding a path does not automatically add dependency-safety scan coverage.
+After deploying policy or scanner changes, trigger a fresh PR event so both workflows evaluate the current revision.
 
 GuardDog blocks the dependency-safety gate only when its native `risk_score.score` is at least 7.0/10
 (high risk or higher). Raw heuristic matches and scores below 7.0 are informational, not malware verdicts.

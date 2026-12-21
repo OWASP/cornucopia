@@ -66,6 +66,20 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Check changed files against the dependency-file allowlist
         id: file_policy
+        env:
+          ALLOWED_DEPENDENCY_FILES: |
+            requirements.txt
+            install_cornucopia_deps.txt
+            Pipfile
+            Pipfile.lock
+            .clusterfuzzlite/Pipfile
+            cornucopia.owasp.org/package.json
+            cornucopia.owasp.org/pnpm-lock.yaml
+            copi.owasp.org/package-lock.json
+            copi.owasp.org/assets/package.json
+            copi.owasp.org/assets/package-lock.json
+            copi.owasp.org/mix.exs
+            copi.owasp.org/mix.lock
         run: python -m scripts.ci.dependabot file-policy
 
   record-policy:

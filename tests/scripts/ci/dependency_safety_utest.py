@@ -438,6 +438,7 @@ class ScannerTest(unittest.TestCase):
                 "packages:\n  vite@7.3.8:\n    resolution:\n      integrity: sha512-example\n"
             ),
             "requirements.txt": "example==1.0\n",
+            "install_cornucopia_deps.txt": "other==1.0\n",
             "Pipfile": (
                 '[[source]]\nname="pypi"\nurl="https://pypi.org/simple"\nverify_ssl=true\n'
                 '[packages]\nexample="==1.0"\n[dev-packages]\n'
@@ -516,6 +517,18 @@ class ScannerTest(unittest.TestCase):
         report = safety.scan_guarddog([], {"lockFiles": inputs, "manualReview": [], "sources": []})
         self.assertEqual(report["scanned"], 0)
         run.assert_not_called()
+
+    @patch.object(safety, "run_guarddog")
+    def test_install_dependencies_file_updates_are_scanned(self, run: Mock) -> None:
+        inputs = self.lockfile_inputs()
+        source = next(item for item in inputs if item["filename"] == "install_cornucopia_deps.txt")
+        source["content"] = "example==2.0\n"
+        run.side_effect = lambda args, directory: subprocess.CompletedProcess(
+            args, 0, json.dumps({"package": args[3], "issues": 0, "results": {}, "errors": {}}), ""
+        )
+        report = safety.scan_guarddog([], {"lockFiles": inputs, "manualReview": [], "sources": []})
+        self.assertEqual(report["scanned"], 1)
+        self.assertEqual((run.call_args.args[0][3], run.call_args.args[0][5]), ("example", "2.0"))
 
     @patch.object(safety, "run_guarddog")
     def test_complete_lockfiles_are_scanned_from_isolated_project_directories(self, run: Mock) -> None:
@@ -1144,6 +1157,22 @@ class ReleaseAgeTest(unittest.TestCase):
 
 
 class PreparationTest(unittest.TestCase):
+    @patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request_target"})
+    @patch.object(safety, "prepare_lockfiles", return_value=[])
+    @patch.object(safety, "read_content", return_value="example==1.0")
+    @patch.object(safety, "audit")
+    @patch.object(safety, "output")
+    def test_install_dependencies_file_triggers_source_and_registry_scan(
+        self, output: Mock, audit: Mock, read_content: Mock, prepare_lockfiles: Mock
+    ) -> None:
+        github = github_fixture()
+        github.pages.return_value = [{"filename": "install_cornucopia_deps.txt", "status": "modified"}]
+        github.repo.return_value = []
+        safety.prepare(github)
+        output.assert_any_call("needs_scan", True)
+        self.assertEqual(audit.call_args.kwargs["sources"][0]["filename"], "install_cornucopia_deps.txt")
+        prepare_lockfiles.assert_called_once()
+
     @patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request_target"})
     @patch.object(safety, "prepare_lockfiles", return_value=[])
     @patch.object(safety, "read_content", return_value="{}")

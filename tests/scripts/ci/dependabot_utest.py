@@ -143,14 +143,16 @@ class DependabotTest(unittest.TestCase):
     def test_allowlist_fingerprint_and_source_branches(self) -> None:
         expected = hashlib.sha256(json.dumps([("Pipfile", "")], separators=(",", ":")).encode()).hexdigest()
         self.assertEqual(dependabot.files_digest(FILES, 1), expected)
-        self.assertTrue(dependabot.files_allowed(FILES))
+        allowed_paths = {"Pipfile"}
+        self.assertTrue(dependabot.files_allowed(FILES, allowed_paths))
         for files in [[], [{"filename": "CODEOWNERS"}], [{"filename": "Pipfile", "previous_filename": "evil.py"}]]:
-            self.assertFalse(dependabot.files_allowed(files))
+            self.assertFalse(dependabot.files_allowed(files, allowed_paths))
         with self.assertRaises(ValueError):
             dependabot.files_digest(FILES, 2)
         self.assertTrue(dependabot.eligible(PR, "OWNER/REPO"))
         self.assertFalse(dependabot.eligible({**PR, "head": {**PR["head"], "repo": None}}, "owner/repo"))
 
+    @patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": "Pipfile"})
     @patch.object(dependabot, "output")
     def test_event_policy_outputs_pending_and_same_leading_number_status(self, output: Mock) -> None:
         dependabot.start_policy(self.github)
@@ -180,6 +182,24 @@ class DependabotTest(unittest.TestCase):
         self.github.pull_request.return_value["head"] = {"sha": "changed"}
         with self.assertRaises(ValueError):
             dependabot.start_policy(self.github)
+
+    @patch.object(dependabot, "output")
+    def test_file_policy_uses_workflow_allowlist_and_rejects_invalid_configuration(self, output: Mock) -> None:
+        workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-auto-merge.yml"
+        config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        step = next(step for step in config["jobs"]["dependabot-metadata"]["steps"] if step.get("id") == "file_policy")
+        allowed_paths = step["env"]["ALLOWED_DEPENDENCY_FILES"]
+        self.files = [{"filename": "install_cornucopia_deps.txt", "status": "modified"}]
+        with patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": allowed_paths}):
+            dependabot.file_policy(self.github)
+        output.assert_any_call("files_allowed", True)
+        with patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": "Pipfile"}):
+            dependabot.file_policy(self.github)
+        self.assertEqual(output.call_args_list[-2].args, ("files_allowed", False))
+        for invalid in ["", "../Pipfile", "/Pipfile", "Pipfile\n*.txt", "Pipfile\n\nrequirements.txt"]:
+            with self.subTest(invalid=invalid), patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": invalid}):
+                with self.assertRaisesRegex(ValueError, "allowlist"):
+                    dependabot.file_policy(self.github)
 
     def test_version_policy_accepts_non_semver_updates_and_checks_every_group_member(self) -> None:
         environment = {"FILES_SHA": "a" * 64, "METADATA_RESULT": "success", "FILES_ALLOWED": "true"}

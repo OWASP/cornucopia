@@ -46,6 +46,11 @@ class DependencySourcesTest(unittest.TestCase):
             )
         )
         self.assertTrue(inspect_source({"filename": "requirements.txt", "before": "", "after": "-r other.txt"}))
+        self.assertTrue(
+            inspect_source(
+                {"filename": "install_cornucopia_deps.txt", "before": "", "after": "example @ https://evil.test/pkg"}
+            )
+        )
 
     def test_metadata_changes_require_review_but_unchanged_sources_do_not_repeat(self) -> None:
         old = {"scripts": {"install": "old"}, "dependencies": {"local": "file:../local", "public": "1.0"}}

@@ -158,7 +158,7 @@ def inspect_source_report(source: dict[str, str | None]) -> tuple[list[str], lis
 
 
 def inspect_source_document(filename: str, name: str, before: str | None, after: str) -> tuple[list[str], list[str]]:
-    if re.search(r"(?:^|[-_])requirements[^/]*\.(txt|in)$", name):
+    if name == "install_cornucopia_deps.txt" or re.search(r"(?:^|[-_])requirements[^/]*\.(txt|in)$", name):
         return (
             (
                 [f"{filename}: direct URLs, include files or unsupported pip options require manual review."]

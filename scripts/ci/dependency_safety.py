@@ -40,7 +40,8 @@ MANIFEST_LOCKS = {
     "copi.owasp.org/assets/package.json": "copi.owasp.org/assets/package-lock.json",
     "cornucopia.owasp.org/package.json": "cornucopia.owasp.org/pnpm-lock.yaml",
 }
-SCAN_INPUTS = (*LOCKFILES, "requirements.txt", *MANIFEST_LOCKS)
+REQUIREMENT_FILES = ("requirements.txt", "install_cornucopia_deps.txt")
+SCAN_INPUTS = (*LOCKFILES, *REQUIREMENT_FILES, *MANIFEST_LOCKS)
 GUARDDOG_RATE_LIMIT = re.compile(
     r"(?:Network error: 429 Client Error: Too Many Requests for url: (?P<url>https://\S+)\r?\n"
     r"Failed to download new cache data from (?P=url)\r?\n?)+"
@@ -119,6 +120,7 @@ def dependency_kind(filename: str) -> str | None:
         "uv.lock",
         ".pypirc",
         "pip.conf",
+        "install_cornucopia_deps.txt",
     } or re.search(r"(?:^|[-_])requirements[^/]*\.(txt|in)$", name):
         return "pip"
     if name in {"mix.exs", "mix.lock"}:
@@ -333,9 +335,9 @@ def pnpm_lock_packages(filename: str, data: dict[str, Any]) -> tuple[list[tuple[
 def locked_packages(filename: str, content: str) -> tuple[list[dict[str, str]], dict[str, str]]:
     from scripts.ci.dependency_sources import leaves
 
-    if filename not in (*LOCKFILES, "requirements.txt"):
+    if filename not in (*LOCKFILES, *REQUIREMENT_FILES):
         raise ValueError("Unsupported lockfile")
-    if filename == "requirements.txt":
+    if filename in REQUIREMENT_FILES:
         candidates, skipped = requirement_packages(content)
     else:
         if filename.endswith("pnpm-lock.yaml"):

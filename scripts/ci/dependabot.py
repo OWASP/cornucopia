@@ -13,19 +13,6 @@ from scripts.ci.dependency_safety import escape_markdown
 from scripts.ci.github import GitHub, output
 
 POLICY_COMMENT = "<!-- dependabot-approval:major-version -->"
-ALLOWED_PATHS = {
-    "requirements.txt",
-    "Pipfile",
-    "Pipfile.lock",
-    ".clusterfuzzlite/Pipfile",
-    "cornucopia.owasp.org/package.json",
-    "cornucopia.owasp.org/pnpm-lock.yaml",
-    "copi.owasp.org/package-lock.json",
-    "copi.owasp.org/assets/package.json",
-    "copi.owasp.org/assets/package-lock.json",
-    "copi.owasp.org/mix.exs",
-    "copi.owasp.org/mix.lock",
-}
 
 
 def files_digest(files: list[dict[str, Any]], expected_count: int) -> str:
@@ -35,10 +22,10 @@ def files_digest(files: list[dict[str, Any]], expected_count: int) -> str:
     return hashlib.sha256(json.dumps(paths, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
-def files_allowed(files: list[dict[str, Any]]) -> bool:
+def files_allowed(files: list[dict[str, Any]], allowed_paths: set[str]) -> bool:
     return bool(files) and all(
-        file["filename"] in ALLOWED_PATHS
-        and (not file.get("previous_filename") or file["previous_filename"] in ALLOWED_PATHS)
+        file["filename"] in allowed_paths
+        and (not file.get("previous_filename") or file["previous_filename"] in allowed_paths)
         for file in files
     )
 
@@ -76,13 +63,19 @@ def start_policy(github: GitHub) -> None:
 
 
 def file_policy(github: GitHub) -> None:
+    allowed_paths = os.environ.get("ALLOWED_DEPENDENCY_FILES", "").splitlines()
+    if not allowed_paths or any(
+        not re.fullmatch(r"[a-zA-Z0-9._/-]+", path) or any(part in {"", ".", ".."} for part in path.split("/"))
+        for path in allowed_paths
+    ):
+        raise ValueError("Invalid dependency-file allowlist")
     before = current_event_pr(github)
     files = github.pages(f"pulls/{before['number']}/files")
     digest = files_digest(files, before["changed_files"])
     after = current_event_pr(github)
     if revision(before) != revision(after) or before["changed_files"] != after["changed_files"]:
         raise ValueError("Pull request changed while checking its files")
-    output("files_allowed", files_allowed(files))
+    output("files_allowed", files_allowed(files, set(allowed_paths)))
     output("files_sha", digest)
 
 
