@@ -103,25 +103,40 @@ def validate_job_result(value: str) -> str:
     return value
 
 
-def load_settings(values: Mapping[str, str | None]) -> SafetySettings:
-    required = {
-        "hex_scanner_version",
-        "guarddog_blocking_score",
-        "guarddog_rate_limit",
-        "manifest_locks",
-        "requirement_files",
-    }
-    if set(values) != required:
-        raise ValueError("Missing or unknown dependency safety configuration inputs")
-    data: dict[str, Any] = {}
-    for key, value in values.items():
-        if key == "guarddog_rate_limit" and value is None:
-            value = DEFAULT_GUARDDOG_RATE_LIMIT
-        if value is None:
-            raise ValueError(f"Missing dependency safety configuration input: {key}")
-        if len(value) > 50000:
-            raise ValueError("Dependency safety configuration input is too large")
-        data[key] = parse_config_json(value) if key in {"manifest_locks", "requirement_files"} else value
+def parse_requirement_files(raw_requirements: object) -> tuple[str, ...]:
+    if not is_config_list(raw_requirements):
+        raise ValueError("Invalid configured requirements paths")
+    requirements: list[str] = []
+    for path in raw_requirements:
+        if not valid_config_path(path):
+            raise ValueError("Invalid configured requirements path")
+        if PurePosixPath(path).suffix not in {".in", ".txt"}:
+            raise ValueError("Unsupported configured requirements file type")
+        requirements.append(path)
+    return tuple(requirements)
+
+
+def parse_manifest_locks(raw_manifests: object) -> dict[str, str | None]:
+    if not is_config_object(raw_manifests):
+        raise ValueError("Invalid manifest-to-lockfile mapping")
+    manifests: dict[str, str | None] = {}
+    for manifest, lock in raw_manifests.items():
+        if not valid_config_path(manifest) or (lock is not None and not valid_config_path(lock)):
+            raise ValueError("Invalid manifest-to-lockfile path")
+        name = PurePosixPath(manifest).name
+        if name not in {"Pipfile", "package.json"} or (name == "package.json" and lock is None):
+            raise ValueError("Unsupported manifest-to-lockfile mapping")
+        if lock is not None and (
+            PurePosixPath(lock).parent != PurePosixPath(manifest).parent
+            or PurePosixPath(lock).name
+            not in ({"Pipfile.lock"} if name == "Pipfile" else {"package-lock.json", "pnpm-lock.yaml"})
+        ):
+            raise ValueError("Manifest companion must be a matching lockfile in the same directory")
+        manifests[manifest] = lock
+    return manifests
+
+
+def parse_scanner_settings(data: Mapping[str, Any]) -> tuple[str, float, str]:
     version, pattern = validate_hex_version(data["hex_scanner_version"]), data["guarddog_rate_limit"]
     allowed_pattern_chars = set(string.ascii_letters + string.digits + r" ()[]{}?*+.^$\|:,/_<>=!%@-")
     if (
@@ -141,34 +156,32 @@ def load_settings(values: Mapping[str, str | None]) -> SafetySettings:
         raise ValueError("Invalid dependency safety threshold or rate-limit pattern") from error
     if not math.isfinite(score) or not 0 <= score <= 10 or isinstance(data["guarddog_blocking_score"], bool):
         raise ValueError("GuardDog blocking score must be between 0 and 10")
-    raw_requirements: object = data.get("requirement_files")
-    raw_manifests: object = data.get("manifest_locks")
-    if not is_config_list(raw_requirements):
-        raise ValueError("Invalid configured requirements paths")
-    requirements: list[str] = []
-    for path in raw_requirements:
-        if not valid_config_path(path):
-            raise ValueError("Invalid configured requirements path")
-        if PurePosixPath(path).suffix not in {".in", ".txt"}:
-            raise ValueError("Unsupported configured requirements file type")
-        requirements.append(path)
-    if not is_config_object(raw_manifests):
-        raise ValueError("Invalid manifest-to-lockfile mapping")
-    manifests: dict[str, str | None] = {}
-    for manifest, lock in raw_manifests.items():
-        if not valid_config_path(manifest) or (lock is not None and not valid_config_path(lock)):
-            raise ValueError("Invalid manifest-to-lockfile path")
-        name = PurePosixPath(manifest).name
-        if name not in {"Pipfile", "package.json"} or (name == "package.json" and lock is None):
-            raise ValueError("Unsupported manifest-to-lockfile mapping")
-        if lock is not None and (
-            PurePosixPath(lock).parent != PurePosixPath(manifest).parent
-            or PurePosixPath(lock).name
-            not in ({"Pipfile.lock"} if name == "Pipfile" else {"package-lock.json", "pnpm-lock.yaml"})
-        ):
-            raise ValueError("Manifest companion must be a matching lockfile in the same directory")
-        manifests[manifest] = lock
-    settings = SafetySettings(version, score, pattern, manifests, tuple(requirements))
+    return version, score, pattern
+
+
+def load_settings(values: Mapping[str, str | None]) -> SafetySettings:
+    required = {
+        "hex_scanner_version",
+        "guarddog_blocking_score",
+        "guarddog_rate_limit",
+        "manifest_locks",
+        "requirement_files",
+    }
+    if set(values) != required:
+        raise ValueError("Missing or unknown dependency safety configuration inputs")
+    data: dict[str, Any] = {}
+    for key, value in values.items():
+        if key == "guarddog_rate_limit" and value is None:
+            value = DEFAULT_GUARDDOG_RATE_LIMIT
+        if value is None:
+            raise ValueError(f"Missing dependency safety configuration input: {key}")
+        if len(value) > 50000:
+            raise ValueError("Dependency safety configuration input is too large")
+        data[key] = parse_config_json(value) if key in {"manifest_locks", "requirement_files"} else value
+    version, score, pattern = parse_scanner_settings(data)
+    requirements = parse_requirement_files(data.get("requirement_files"))
+    manifests = parse_manifest_locks(data.get("manifest_locks"))
+    settings = SafetySettings(version, score, pattern, manifests, requirements)
     if len(settings.scan_inputs) != len(set(settings.scan_inputs)):
         raise ValueError("Duplicate dependency safety input paths")
     return settings
@@ -1706,6 +1719,35 @@ def complete(github: GitHub) -> None:
     github.status(pr["head"]["sha"], STATUS, "success", f"base:{pr['base']['sha']}")
 
 
+def run_scanner(command: str) -> None:
+    try:
+        result: dict[str, Any]
+        if command == "guarddog" or os.environ.get("NEEDS_HEX") == "true":
+            context = json.loads(Path(os.environ["DEPENDENCY_CONTEXT"]).read_text(encoding="utf-8"))
+            if context.get("settingsDigest") != SETTINGS.digest():
+                result = {
+                    "scanned": 0 if command == "guarddog" else False,
+                    "findings": [],
+                    "manualReview": ["Dependency safety settings differ between preparation and scanning."],
+                }
+            else:
+                result = (
+                    scan_guarddog(json.loads(os.environ["PACKAGES"]), context)
+                    if command == "guarddog"
+                    else scan_hex(context["hexLock"], context["hexBaseline"])
+                )
+        else:
+            result = scan_hex("")
+        if command == "guarddog":
+            result["settingsDigest"] = SETTINGS.digest()
+        audit(command, scanner=command, scannerVersion=scanner_version(command), result=result)
+        if command == "hex":
+            output("report", json.dumps(result, separators=(",", ":")))
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        audit(command, scanner=command, scannerVersion=scanner_version(command), error=str(error))
+        raise
+
+
 def main() -> None:
     global SETTINGS
     parser = argparse.ArgumentParser()
@@ -1766,32 +1808,7 @@ def main() -> None:
     if command in {"prepare", "complete"}:
         {"prepare": prepare, "complete": complete}[command](GitHub())
         return
-    try:
-        result: dict[str, Any]
-        if command == "guarddog" or os.environ.get("NEEDS_HEX") == "true":
-            context = json.loads(Path(os.environ["DEPENDENCY_CONTEXT"]).read_text(encoding="utf-8"))
-            if context.get("settingsDigest") != SETTINGS.digest():
-                result = {
-                    "scanned": 0 if command == "guarddog" else False,
-                    "findings": [],
-                    "manualReview": ["Dependency safety settings differ between preparation and scanning."],
-                }
-            else:
-                result = (
-                    scan_guarddog(json.loads(os.environ["PACKAGES"]), context)
-                    if command == "guarddog"
-                    else scan_hex(context["hexLock"], context["hexBaseline"])
-                )
-        else:
-            result = scan_hex("")
-        if command == "guarddog":
-            result["settingsDigest"] = SETTINGS.digest()
-        audit(command, scanner=command, scannerVersion=scanner_version(command), result=result)
-        if command == "hex":
-            output("report", json.dumps(result, separators=(",", ":")))
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
-        audit(command, scanner=command, scannerVersion=scanner_version(command), error=str(error))
-        raise
+    run_scanner(command)
 
 
 if __name__ == "__main__":

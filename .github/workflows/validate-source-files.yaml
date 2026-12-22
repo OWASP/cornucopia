@@ -34,6 +34,7 @@ jobs:
             packages.microsoft.com:443
             ppa.launchpadcontent.net:443
             pypi.org:443
+            keys.openpgp.org:443
 
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
