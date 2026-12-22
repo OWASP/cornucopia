@@ -11,12 +11,8 @@ on:
       - requirements.txt
 permissions: read-all
 jobs:
-  hardening:
-    name: Harden runner
-    uses: ./.github/workflows/hardening.yaml
   PR:
     runs-on: ubuntu-latest
-    needs: hardening
     concurrency:
       group: ${{ github.workflow }}-${{ matrix.sanitizer }}-${{ github.ref }}
       cancel-in-progress: true

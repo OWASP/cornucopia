@@ -24,13 +24,9 @@ permissions:
   contents: read
 
 jobs:
-  hardening:
-    name: Harden runner
-    uses: ./.github/workflows/hardening.yaml
   analyze:
     name: Analyze
     runs-on: ubuntu-latest
-    needs: hardening
     permissions:
       actions: read
       contents: read

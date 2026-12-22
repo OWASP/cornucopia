@@ -39,15 +39,11 @@ permissions:
   contents: read
 
 jobs:
-  hardening:
-    name: Harden runner
-    uses: ./.github/workflows/hardening.yaml
 
   # Works out which edition and language pairs to build. A manual run can
   # narrow this to one combination, which is how to try a single deck without
   # spending the full build.
   plan:
-    needs: hardening
     name: Plan the build
     runs-on: ubuntu-latest
     outputs:

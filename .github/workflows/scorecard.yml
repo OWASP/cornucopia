@@ -12,12 +12,8 @@ on:
 permissions: read-all
 
 jobs:
-  hardening:
-    name: Harden runner
-    uses: ./.github/workflows/hardening.yaml
   analysis:
     name: Scorecard analysis
-    needs: hardening
     runs-on: ubuntu-latest
     permissions:
       # Needed if using Code scanning alerts

@@ -11,12 +11,8 @@
       group: release-${{ github.ref_name }}
       cancel-in-progress: false
     jobs:
-      hardening:
-        name: Harden runner
-        uses: ./.github/workflows/hardening.yaml
       prepare-release:
         name: Prepare release tag and draft
-        needs: hardening
         permissions:
           contents: write
         runs-on: ubuntu-latest
