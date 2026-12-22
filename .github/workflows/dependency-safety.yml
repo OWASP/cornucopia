@@ -52,6 +52,8 @@ jobs:
             github.com:443
             motd.ubuntu.com:443
             keys.openpgp.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -101,6 +103,8 @@ jobs:
             github.com:443
             motd.ubuntu.com:443
             keys.openpgp.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -191,6 +195,8 @@ jobs:
             github.com:443
             motd.ubuntu.com:443
             keys.openpgp.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -264,6 +270,8 @@ jobs:
             github.com:443
             motd.ubuntu.com:443
             keys.openpgp.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}

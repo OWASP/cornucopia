@@ -29,6 +29,8 @@
                 api.github.com:443
                 github-cloud.githubusercontent.com:443
                 github.com:443
+                tuf-repo-cdn.sigstore.dev:443
+                tuf-repo.github.com:443
           - name: Checkout trusted release helpers
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:
