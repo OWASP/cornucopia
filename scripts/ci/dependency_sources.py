@@ -146,7 +146,9 @@ def inspect_source(source: dict[str, str | None]) -> list[str]:
     return findings + warnings
 
 
-def inspect_source_report(source: dict[str, str | None]) -> tuple[list[str], list[str]]:
+def inspect_source_report(
+    source: dict[str, str | None], requirement_files: tuple[str, ...] = ()
+) -> tuple[list[str], list[str]]:
     filename = source["filename"]
     if not isinstance(filename, str) or not isinstance(source["after"], str):
         raise ValueError("Invalid source-review input")
@@ -154,11 +156,17 @@ def inspect_source_report(source: dict[str, str | None]) -> tuple[list[str], lis
     name = PurePosixPath(filename).name
     if name in {".npmrc", ".pypirc", "pip.conf"}:
         return ([f"{filename}: registry configuration changed; manual review required."] if before != after else []), []
-    return inspect_source_document(filename, name, before, after)
+    return inspect_source_document(filename, name, before, after, filename in requirement_files)
 
 
-def inspect_source_document(filename: str, name: str, before: str | None, after: str) -> tuple[list[str], list[str]]:
-    if name == "install_cornucopia_deps.txt" or re.search(r"(?:^|[-_])requirements[^/]*\.(txt|in)$", name):
+def inspect_source_document(
+    filename: str, name: str, before: str | None, after: str, is_requirement: bool = False
+) -> tuple[list[str], list[str]]:
+    if (
+        is_requirement
+        or name == "install_cornucopia_deps.txt"
+        or re.search(r"(?:^|[-_])requirements[^/]*\.(txt|in)$", name)
+    ):
         return (
             (
                 [f"{filename}: direct URLs, include files or unsupported pip options require manual review."]

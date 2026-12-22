@@ -218,6 +218,40 @@ class DependabotTest(unittest.TestCase):
             dependabot.file_policy(self.github)
         output.assert_any_call("files_allowed", True)
 
+    def test_docker_and_scanner_updates_are_configured_and_allowed(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        updates = yaml.safe_load((root / ".github" / "dependabot.yml").read_text(encoding="utf-8"))["updates"]
+        configured = {(item["package-ecosystem"], item["directory"].strip("/")) for item in updates}
+        self.assertTrue(
+            {
+                ("docker", ""),
+                ("docker", ".clusterfuzzlite"),
+                ("docker", "copi.owasp.org"),
+                ("docker", "cornucopia.owasp.org"),
+                ("docker-compose", "copi.owasp.org"),
+                ("pip", "scripts/ci"),
+            }
+            <= configured
+        )
+        workflow = root / ".github" / "workflows" / "dependabot-auto-merge.yml"
+        config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        step = next(step for step in config["jobs"]["dependabot-metadata"]["steps"] if step.get("id") == "file_policy")
+        paths = {
+            "Dockerfile",
+            ".clusterfuzzlite/Dockerfile",
+            "copi.owasp.org/Dockerfile",
+            "cornucopia.owasp.org/Dockerfile",
+            "copi.owasp.org/docker-compose.test.yml",
+            "scripts/ci/guarddog-requirements.in",
+            "scripts/ci/guarddog-requirements.txt",
+        }
+        self.assertTrue(all((root / path).is_file() for path in paths))
+        self.assertTrue(
+            dependabot.files_allowed(
+                [{"filename": path} for path in paths], set(step["env"]["ALLOWED_DEPENDENCY_FILES"].splitlines())
+            )
+        )
+
     def test_version_policy_accepts_non_semver_updates_and_checks_every_group_member(self) -> None:
         environment = {"FILES_SHA": "a" * 64, "METADATA_RESULT": "success", "FILES_ALLOWED": "true"}
         for previous, current in [

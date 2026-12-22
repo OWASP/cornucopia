@@ -12,6 +12,22 @@ concurrency:
 
 permissions: {}
 
+env:
+  DEPENDENCY_SAFETY_MANIFEST_LOCKS: |-
+    {
+      "Pipfile": "Pipfile.lock",
+      ".clusterfuzzlite/Pipfile": null,
+      "copi.owasp.org/assets/package.json": "copi.owasp.org/assets/package-lock.json",
+      "cornucopia.owasp.org/package.json": "cornucopia.owasp.org/pnpm-lock.yaml"
+    }
+  DEPENDENCY_SAFETY_REQUIREMENT_FILES: |-
+    [
+      "requirements.txt",
+      "install_cornucopia_deps.txt",
+      "scripts/ci/guarddog-requirements.in",
+      "scripts/ci/guarddog-requirements.txt"
+    ]
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -41,6 +57,10 @@ jobs:
         uses: ./.github/actions/dependency-safety
         with:
           command: prepare
+          manifest-locks: ${{ env.DEPENDENCY_SAFETY_MANIFEST_LOCKS }}
+          requirement-files: ${{ env.DEPENDENCY_SAFETY_REQUIREMENT_FILES }}
+          hex-scanner-version: '2.8.0'
+          guarddog-blocking-score: '7.0'
       - name: Preserve dependency inputs and revision evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -120,6 +140,10 @@ jobs:
         uses: ./.github/actions/dependency-safety
         with:
           command: guarddog
+          manifest-locks: ${{ env.DEPENDENCY_SAFETY_MANIFEST_LOCKS }}
+          requirement-files: ${{ env.DEPENDENCY_SAFETY_REQUIREMENT_FILES }}
+          hex-scanner-version: '2.8.0'
+          guarddog-blocking-score: '7.0'
       - name: Preserve GuardDog result
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -158,11 +182,19 @@ jobs:
         with:
           elixir-version: '1.18.2'
           otp-version: '27.3.3'
+      - name: Resolve configured Hex version
+        id: hex_version
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: hex-version
+          hex-scanner-version: '2.8.0'
       - name: Install Hex
         if: needs.prepare.outputs.needs_hex == 'true'
+        env:
+          HEX_VERSION: ${{ steps.hex_version.outputs.hex_version }}
         run: |
           python -m unittest discover -s tests/scripts/ci -t . -p '*_itest.py'
-          mix local.hex 2.8.0 --force
+          mix local.hex "$HEX_VERSION" --force
       - name: Download this run's prepared Hex inputs
         if: needs.prepare.outputs.needs_hex == 'true'
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
@@ -177,6 +209,10 @@ jobs:
         uses: ./.github/actions/dependency-safety
         with:
           command: hex
+          manifest-locks: ${{ env.DEPENDENCY_SAFETY_MANIFEST_LOCKS }}
+          requirement-files: ${{ env.DEPENDENCY_SAFETY_REQUIREMENT_FILES }}
+          hex-scanner-version: ${{ steps.hex_version.outputs.hex_version }}
+          guarddog-blocking-score: '7.0'
       - name: Preserve Hex result
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -214,18 +250,74 @@ jobs:
         with:
           name: dependency-audit-guarddog-${{ github.run_attempt }}
           path: dependency-results
+      - name: Preparation completed
+        id: prepare_completed
+        if: ${{ (needs.prepare.outputs.job_result || needs.prepare.result) == 'success' }}
+        run: echo 'result=success' >> "$GITHUB_OUTPUT"
+      - name: Preparation incomplete
+        id: prepare_incomplete
+        if: ${{ (needs.prepare.outputs.job_result || needs.prepare.result) != 'success' }}
+        env:
+          RESULT: ${{ needs.prepare.outputs.job_result || needs.prepare.result }}
+        run: |
+          case "$RESULT" in failure|cancelled|skipped) ;; *) echo "::error::Invalid preparation result"; exit 1 ;; esac
+          echo "Preparation result: $RESULT; reporting will include a coverage warning."
+          printf 'result=%s\n' "$RESULT" >> "$GITHUB_OUTPUT"
+      - name: GuardDog scan completed
+        id: guarddog_completed
+        if: ${{ (needs.guarddog.outputs.job_result || needs.guarddog.result) == 'success' && needs.prepare.outputs.needs_scan != 'false' }}
+        run: echo 'result=success' >> "$GITHUB_OUTPUT"
+      - name: GuardDog scan not required
+        id: guarddog_not_required
+        if: ${{ (needs.guarddog.outputs.job_result || needs.guarddog.result) == 'success' && needs.prepare.outputs.needs_scan == 'false' }}
+        run: echo 'result=success' >> "$GITHUB_OUTPUT"
+      - name: GuardDog scan incomplete
+        id: guarddog_incomplete
+        if: ${{ (needs.guarddog.outputs.job_result || needs.guarddog.result) != 'success' }}
+        env:
+          RESULT: ${{ needs.guarddog.outputs.job_result || needs.guarddog.result }}
+        run: |
+          case "$RESULT" in failure|cancelled|skipped) ;; *) echo "::error::Invalid GuardDog result"; exit 1 ;; esac
+          echo "GuardDog result: $RESULT; reporting will include a coverage warning."
+          printf 'result=%s\n' "$RESULT" >> "$GITHUB_OUTPUT"
+      - name: Hex scan not required
+        id: hex_not_required
+        if: ${{ needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false' }}
+        run: |
+          echo 'result=success' >> "$GITHUB_OUTPUT"
+          echo 'report={"scanned":false,"findings":[],"manualReview":[]}' >> "$GITHUB_OUTPUT"
+      - name: Hex scan completed
+        id: hex_completed
+        if: ${{ !(needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false') && (needs.hex.outputs.job_result || needs.hex.result) == 'success' }}
+        run: echo 'result=success' >> "$GITHUB_OUTPUT"
+      - name: Hex scan incomplete
+        id: hex_incomplete
+        if: ${{ !(needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false') && (needs.hex.outputs.job_result || needs.hex.result) != 'success' }}
+        env:
+          RESULT: ${{ needs.hex.outputs.job_result || needs.hex.result }}
+        run: |
+          case "$RESULT" in failure|cancelled|skipped) ;; *) echo "::error::Invalid Hex result"; exit 1 ;; esac
+          echo "Hex result: $RESULT; reporting will include a coverage warning."
+          printf 'result=%s\n' "$RESULT" >> "$GITHUB_OUTPUT"
+      - name: GuardDog feed refresh incomplete
+        if: ${{ needs.guarddog.outputs.cache_result == 'failure' }}
+        run: echo 'Reporting will warn that GuardDog feed data may be stale.'
       - name: Report dependency safety results
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PREPARE_RESULT: ${{ needs.prepare.outputs.job_result || needs.prepare.result }}
-          GUARDDOG_RESULT: ${{ needs.guarddog.outputs.job_result || needs.guarddog.result }}
-          HEX_RESULT: ${{ (needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false' && 'success') || needs.hex.outputs.job_result || needs.hex.result }}
-          GUARDDOG_REPORT_PATH: dependency-results/dependency-audit-guarddog.json
-          HEX_REPORT: ${{ (needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false' && '{"scanned":false,"findings":[],"manualReview":[]}') || needs.hex.outputs.report }}
-          GUARDDOG_CACHE_RESULT: ${{ needs.guarddog.outputs.cache_result }}
         uses: ./.github/actions/dependency-safety
         with:
           command: report
+          manifest-locks: ${{ env.DEPENDENCY_SAFETY_MANIFEST_LOCKS }}
+          requirement-files: ${{ env.DEPENDENCY_SAFETY_REQUIREMENT_FILES }}
+          hex-scanner-version: '2.8.0'
+          guarddog-blocking-score: '7.0'
+          prepare-result: ${{ steps.prepare_completed.outputs.result || steps.prepare_incomplete.outputs.result }}
+          guarddog-result: ${{ steps.guarddog_completed.outputs.result || steps.guarddog_not_required.outputs.result || steps.guarddog_incomplete.outputs.result }}
+          guarddog-report-path: dependency-results/dependency-audit-guarddog.json
+          hex-result: ${{ steps.hex_not_required.outputs.result || steps.hex_completed.outputs.result || steps.hex_incomplete.outputs.result }}
+          hex-report: ${{ steps.hex_not_required.outputs.report || needs.hex.outputs.report }}
+          guarddog-cache-result: ${{ needs.guarddog.outputs.cache_result }}
       - name: Preserve dependency gate decision
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -19,7 +19,6 @@
 /.clusterfuzzlite/Pipfile
 /cornucopia.owasp.org/package.json
 /cornucopia.owasp.org/pnpm-lock.yaml
-/copi.owasp.org/package-lock.json
 /copi.owasp.org/assets/package.json
 /copi.owasp.org/assets/package-lock.json
 /copi.owasp.org/mix.exs

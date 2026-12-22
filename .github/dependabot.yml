@@ -24,7 +24,7 @@ updates:
       interval: "daily"
   # Maintain dependencies for npm for copi.owasp.org
   - package-ecosystem: "npm"
-    directory: "copi.owasp.org"
+    directory: "/copi.owasp.org/assets"
     open-pull-requests-limit: 20
     schedule:
       interval: "daily"
@@ -57,3 +57,13 @@ updates:
     open-pull-requests-limit: 20
     schedule:
       interval: daily
+  - package-ecosystem: "docker"
+    directory: "/cornucopia.owasp.org"
+    open-pull-requests-limit: 20
+    schedule:
+      interval: "daily"
+  - package-ecosystem: "docker-compose"
+    directory: "/copi.owasp.org"
+    open-pull-requests-limit: 20
+    schedule:
+      interval: "daily"

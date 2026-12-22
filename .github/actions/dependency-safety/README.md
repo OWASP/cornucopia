@@ -21,12 +21,48 @@ Python and any required scanner runtimes must already be available.
 ```
 
 The required `command` input accepts `prepare`, `guarddog`, `seed-guarddog-cache`, `warm-guarddog-cache`,
-`hex`, `report`, or `complete`. The Action rejects every other value before invoking Python; the
+`hex-version`, `hex`, `report`, or `complete`. The Action rejects every other value before invoking Python; the
 helper independently validates the command with `argparse`.
 
-The input is passed through an environment variable, never interpolated into shell source, and
-forwarded as one quoted argument (ASVS V1.2: OS command injection prevention). Invalid-input errors
-do not echo the input, preventing forged workflow annotations.
+Inputs are passed through environment variables and forwarded as named script arguments, never interpolated
+into shell source (ASVS V1.2). The helper validates paths, versions, scores and the rate-limit pattern against
+allowlists. The Action's command step lists the arguments it passes.
+For `report`, use the `prepare-result`, `guarddog-result`, `hex-result`, `hex-report` and
+`guarddog-cache-result` inputs to pass the workflow outcomes and Hex evidence. Job results must be
+`success`, `failure`, `cancelled` or `skipped`; the cache result may also be empty.
+Use `guarddog-report-path` for the GuardDog audit file. It must be a repository-relative path using
+letters, digits, `.`, `_`, `-`, and `/`, without empty, `.`, `..`, or `.git` components.
+Report outcomes and evidence must be passed as Action inputs or corresponding CLI arguments.
+
+Scanner settings are supplied by the calling workflow. `prepare`, `guarddog`, `hex`, and `report`
+require these inputs except for `guarddog-rate-limit`, which has a generic default. `hex-version`
+only requires `hex-scanner-version`. The cache commands and `complete` do not require scanner settings.
+
+| Input | Format |
+| --- | --- |
+| `manifest-locks` | JSON object mapping `Pipfile` or `package.json` paths to a same-directory lockfile, or null for a lockless Pipfile; linked lockfiles are included automatically |
+| `requirement-files` | JSON array of repository-relative `.in` or `.txt` paths |
+| `hex-scanner-version` | Numeric `major.minor.patch` version |
+| `guarddog-blocking-score` | Number from 0 to 10 |
+| `guarddog-rate-limit` | Regular expression; matching is time-limited |
+
+Use the same settings for preparation, scanning, and reporting. The
+[dependency safety workflow](../../workflows/dependency-safety.yml) defines the inventory at workflow
+level and passes the settings as Action inputs. For example, a workflow can share a threshold with:
+
+```yaml
+env:
+  DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE: '8.5'
+
+# On each prepare, guarddog, hex and report step:
+with:
+  guarddog-blocking-score: ${{ env.DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE }}
+```
+
+The helper also accepts the corresponding CLI options (for example `--guarddog-blocking-score 8.5`).
+For the blocking score, an explicit Action input takes precedence over the inherited environment variable.
+Preparation and scanning detect inconsistent settings and require manual review; reporting also checks
+the scanner's settings. The workflow installs the configured Hex version and records that version in its audit.
 
 The Action inherits the helper's environment:
 
@@ -36,13 +72,15 @@ The Action inherits the helper's environment:
 | `guarddog` | `PACKAGES`, `DEPENDENCY_CONTEXT`, optional GuardDog cache environment | Audit file |
 | `seed-guarddog-cache` | `RUNNER_TEMP`, `GITHUB_ENV`, `GITHUB_OUTPUT` | UTC `date`; bundled feed cache |
 | `warm-guarddog-cache` | Optional GuardDog cache environment | Refreshed feed cache |
+| `hex-version` | None | Validated `hex_version` |
 | `hex` | `NEEDS_HEX`, `DEPENDENCY_CONTEXT` when scanning | `report`, audit file |
-| `report` | `GH_TOKEN`, `PREPARE_RESULT`, `GUARDDOG_RESULT`, `HEX_RESULT`, `GUARDDOG_REPORT_PATH`, `HEX_REPORT`, optional `GUARDDOG_CACHE_RESULT` | PR comment and decision audit file |
+| `report` | `GH_TOKEN`; outcome and evidence inputs above | PR comment and decision audit file |
 | `complete` | `GH_TOKEN` and GitHub's runner environment | Successful commit status |
 
 Audit files remain in the workspace. The caller must preserve the decision artifact successfully before
 running `complete`; keep these as separate steps so an upload failure cannot mark the gate successful.
-The existing dependency-safety workflow demonstrates the full setup and artifact flow.
+The existing dependency-safety workflow shows each scan's completed, not-required or incomplete outcome
+before reporting. Incomplete scans remain warnings unless a blocking finding or manual-review condition is present.
 
 Run `seed-guarddog-cache` after installing GuardDog and before restoring the trusted feed cache.
 It copies bundled feeds into `RUNNER_TEMP/guarddog-top-packages` and sets
