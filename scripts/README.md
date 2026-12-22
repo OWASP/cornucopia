@@ -43,24 +43,26 @@ uv pip compile --python-version 3.12 --generate-hashes --only-binary=:all: --ind
 ```
 
 Install the result with `pip install --require-hashes --only-binary=:all: --index-url https://pypi.org/simple -r scripts/ci/guarddog-requirements.txt`.
-Dependabot monitors this directory, but scanner and workflow changes are not eligible for automatic approval.
+Dependabot monitors this directory, but scanner changes are not eligible for automatic approval.
 Configure exact repository-relative approval paths in `ALLOWED_DEPENDENCY_FILES` in the
 [Dependabot eligibility workflow](../.github/workflows/dependabot-auto-merge.yml). Changes to this list
-require workflow-level review; adding a path does not automatically add dependency-safety scan coverage.
+require workflow-level review.
+All current workflow files are eligible, including the approval and safety workflows; new workflows must be
+added explicitly. The approval policy checks allowed paths and dependency metadata.
 After deploying policy or scanner changes, trigger a fresh PR event so both workflows evaluate the current revision.
 
 GuardDog blocks the dependency-safety gate only when its native `risk_score.score` is at least 7.0/10
-(high risk or higher). Raw heuristic matches and scores below 7.0 are informational, not malware verdicts.
+(high risk or higher). Raw heuristic matches and scores below 7.0 are informational.
 The GuardDog audit artifact retains all matched rules and available native `risk_score` and `risks` data;
 the reporting job reads that artifact directly to avoid Actions job-output size limits.
 PR comments summarize informational matches and show at most 50 blocking packages.
-Missing or invalid risk assessments and scanner failures produce explicit coverage warnings, not inferred malware scores.
+Missing or invalid risk assessments and scanner failures produce explicit coverage warnings.
 Hex advisory findings block the gate only when the SARIF rule's security-severity score is 9.0 or above
 (critical). Other advisories remain visible in PR comments and audit evidence; missing or invalid severity
 is reported as an unknown-severity warning and does not block. Retired packages, policy-denied packages,
 and separate unsafe-source manual-review requirements still block the gate.
 Nightly approval and auto-merge consume the successful dependency-safety status and workflow for the exact PR
-head/base revisions; this policy does not bypass other approval or merge eligibility checks.
+head/base revisions.
 
 ## Building the Cornucopia Card Decks
 

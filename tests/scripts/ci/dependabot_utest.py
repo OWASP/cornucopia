@@ -201,6 +201,23 @@ class DependabotTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "allowlist"):
                     dependabot.file_policy(self.github)
 
+    @patch.object(dependabot, "output")
+    def test_file_policy_allows_all_existing_workflows(self, output: Mock) -> None:
+        root = Path(__file__).resolve().parents[3]
+        workflow_dir = root / ".github" / "workflows"
+        config = yaml.safe_load((workflow_dir / "dependabot-auto-merge.yml").read_text(encoding="utf-8"))
+        step = next(step for step in config["jobs"]["dependabot-metadata"]["steps"] if step.get("id") == "file_policy")
+        allowed_paths = step["env"]["ALLOWED_DEPENDENCY_FILES"]
+        self.files = [
+            {"filename": path.relative_to(root).as_posix(), "status": "modified"}
+            for path in workflow_dir.iterdir()
+            if path.suffix in {".yml", ".yaml"} and path.is_file()
+        ]
+        self.github.pull_request.return_value["changed_files"] = len(self.files)
+        with patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": allowed_paths}):
+            dependabot.file_policy(self.github)
+        output.assert_any_call("files_allowed", True)
+
     def test_version_policy_accepts_non_semver_updates_and_checks_every_group_member(self) -> None:
         environment = {"FILES_SHA": "a" * 64, "METADATA_RESULT": "success", "FILES_ALLOWED": "true"}
         for previous, current in [

@@ -80,6 +80,36 @@ jobs:
             copi.owasp.org/assets/package-lock.json
             copi.owasp.org/mix.exs
             copi.owasp.org/mix.lock
+            .github/workflows/build-website-staging.yml
+            .github/workflows/build-website.yml
+            .github/workflows/cflite_pr.yml
+            .github/workflows/cleanup-artifacts.yml
+            .github/workflows/codeql.yml
+            .github/workflows/comment-build-output.yaml
+            .github/workflows/copi-build.yml
+            .github/workflows/copi-deploy-production.yml
+            .github/workflows/copi-deploy-staging.yml
+            .github/workflows/dependabot-approval.yml
+            .github/workflows/dependabot-auto-merge.yml
+            .github/workflows/dependabot-rebase-conflicts.yml
+            .github/workflows/dependency-review.yml
+            .github/workflows/dependency-safety.yml
+            .github/workflows/deploy-website-production.yml
+            .github/workflows/deploy-website-staging.yml
+            .github/workflows/guarddog-cache.yml
+            .github/workflows/hardening.yaml
+            .github/workflows/pdf-decks.yaml
+            .github/workflows/pre-release.yml
+            .github/workflows/release.yml
+            .github/workflows/run-tests-for-patches.yaml
+            .github/workflows/run-tests-generate-output.yaml
+            .github/workflows/run-tests.yaml
+            .github/workflows/sbom-generate.yml
+            .github/workflows/scorecard.yml
+            .github/workflows/smoke-tests.yaml
+            .github/workflows/validate-source-files.yaml
+            .github/workflows/zap-nightly-scan-website.yml
+            .github/workflows/zap-nightly-scan.yml
         run: python -m scripts.ci.dependabot file-policy
 
   record-policy:
