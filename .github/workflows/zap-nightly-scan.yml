@@ -43,6 +43,14 @@ jobs:
             auth.docker.io:443
             production.cloudfront.docker.com:443
             registry-1.docker.io:443
+            deb.debian.org:443
+            motd.ubuntu.com:443
+            esm.ubuntu.com:443
+            keys.openpgp.org:443
+            azure.archive.ubuntu.com:443
+            archive.ubuntu.com:443
+            azure.archive.ubuntu.com:80
+            security.ubuntu.com:443
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
