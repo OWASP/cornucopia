@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   db_test:
-    image: postgres:14-alpine@sha256:727876d274666da0b92a445390ba093c84b8e9f8343e1c53cd4e9a7ab2d85310
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: POSTGRES_LOCAL_PWD
