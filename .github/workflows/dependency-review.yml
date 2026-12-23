@@ -34,8 +34,8 @@ jobs:
             security.ubuntu.com:443
             tuf-repo-cdn.sigstore.dev:443
             tuf-repo.github.com:443
-            api.securityscorecards.dev
-            pypi.org
+            api.securityscorecards.dev:443
+            pypi.org:443
             files.pythonhosted.org:443
       - name: 'Checkout Repository'
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
