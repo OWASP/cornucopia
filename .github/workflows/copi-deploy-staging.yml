@@ -37,8 +37,8 @@
               *.github.com:443
               motd.ubuntu.com:443
               keys.openpgp.org:443
-              builds.hex.pm:443
-              repo.hex.pm:443
+              hex.pm:443
+              *.hex.pm:443
               qlty-releases.s3.amazonaws.com:443
               api.fly.io:443
               api.machines.dev:443

@@ -29,8 +29,8 @@
                 keys.openpgp.org:443
                 registry.npmjs.org:443
                 s3.us-east-1.amazonaws.com:443
-                sparrow.cloudflare.com:443
-                api.cloudflare.com:443
+                cloudflare.com:443
+                *.cloudflare.com:443
                 tuf-repo-cdn.sigstore.dev:443
           - name: Checkout repository
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
