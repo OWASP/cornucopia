@@ -323,9 +323,9 @@ class ScannerTest(unittest.TestCase):
             safety.load_settings({})
 
     def test_regex_timeout_is_reported(self) -> None:
-        with patch.object(
-            safety.subprocess, "run", side_effect=subprocess.TimeoutExpired("regex", 2)
-        ), self.assertRaisesRegex(ValueError, "timed out"):
+        with patch("subprocess.run", side_effect=subprocess.TimeoutExpired("regex", 2)), self.assertRaisesRegex(
+            ValueError, "timed out"
+        ):
             safety.is_guarddog_rate_limit("rate limited")
 
     def test_blocking_guarddog_scores_have_a_prominent_alert(self) -> None:
@@ -2158,8 +2158,8 @@ class ReportingTest(unittest.TestCase):
         )
         os.environ.update({"PACKAGES": "[]", "DEPENDENCY_CONTEXT": "context.json", "GITHUB_OUTPUT": "outputs"})
         for command in ["guarddog", "hex"]:
-            with patch.object(sys, "argv", ["dependency_safety", command, *settings_args()]), patch.object(
-                safety.importlib.metadata, "version", return_value="3.3.0"
+            with patch.object(sys, "argv", ["dependency_safety", command, *settings_args()]), patch(
+                "importlib.metadata.version", return_value="3.3.0"
             ):
                 safety.main()
             report = json.loads(Path(f"dependency-audit-{command}.json").read_text())
