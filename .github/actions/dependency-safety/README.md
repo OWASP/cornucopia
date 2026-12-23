@@ -20,22 +20,23 @@ Python and any required scanner runtimes must already be available.
     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 ```
 
-The required `command` input accepts `prepare`, `guarddog`, `seed-guarddog-cache`, `warm-guarddog-cache`,
+The required `command` input accepts `prepare`, `guarddog`, `vet`, `seed-guarddog-cache`, `warm-guarddog-cache`,
 `hex-version`, `hex`, `report`, or `complete`. The Action rejects every other value before invoking Python; the
 helper independently validates the command with `argparse`.
 
 Inputs are passed through environment variables and forwarded as named script arguments, never interpolated
 into shell source (ASVS V1.2). The helper validates paths, versions, scores and the rate-limit pattern against
 allowlists. The Action's command step lists the arguments it passes.
-For `report`, use the `prepare-result`, `guarddog-result`, `hex-result`, `hex-report` and
+For `report`, use the `prepare-result`, `guarddog-result`, `vet-result`, `vet-report`, `hex-result`, `hex-report` and
 `guarddog-cache-result` inputs to pass the workflow outcomes and Hex evidence. Job results must be
 `success`, `failure`, `cancelled` or `skipped`; the cache result may also be empty.
-Use `guarddog-report-path` for the GuardDog audit file. It must be a repository-relative path using
+Use `guarddog-report-path` or `vet-report-path` for scanner audit files. They must be repository-relative paths using
 letters, digits, `.`, `_`, `-`, and `/`, without empty, `.`, `..`, or `.git` components.
 Report outcomes and evidence must be passed as Action inputs or corresponding CLI arguments.
 
-Scanner settings are supplied by the calling workflow. `prepare`, `guarddog`, `hex`, and `report`
-require these inputs except for `guarddog-rate-limit`, which has a generic default. `hex-version`
+Scanner settings are supplied by the calling workflow. `prepare` requires only the shared inventory inputs.
+`guarddog`, `vet`, and `hex` receive only their scanner's settings; `report` receives all scanner settings,
+except for `guarddog-rate-limit`, which has a generic default. `hex-version`
 only requires `hex-scanner-version`. The cache commands and `complete` do not require scanner settings.
 
 | Input | Format |
@@ -43,6 +44,8 @@ only requires `hex-scanner-version`. The cache commands and `complete` do not re
 | `manifest-locks` | JSON object mapping `Pipfile` or `package.json` paths to a same-directory lockfile, or null for a lockless Pipfile; linked lockfiles are included automatically |
 | `requirement-files` | JSON array of repository-relative `.in` or `.txt` paths |
 | `hex-scanner-version` | Numeric `major.minor.patch` version |
+| `vet-scanner-version` | Numeric `major.minor.patch` version |
+| `vet-blocking-score` | Number from 0 to 100 |
 | `guarddog-blocking-score` | Number from 0 to 10 |
 | `guarddog-rate-limit` | Regular expression; matching is time-limited |
 
@@ -70,6 +73,7 @@ The Action inherits the helper's environment:
 | --- | --- | --- |
 | `prepare` | `GH_TOKEN` and GitHub's runner environment | `packages`, `needs_hex`, `needs_scan` |
 | `guarddog` | `PACKAGES`, `DEPENDENCY_CONTEXT`, optional GuardDog cache environment | Audit file |
+| `vet` | `NEEDS_HEX`, `DEPENDENCY_CONTEXT` when scanning | Audit file |
 | `seed-guarddog-cache` | `RUNNER_TEMP`, `GITHUB_ENV`, `GITHUB_OUTPUT` | UTC `date`; bundled feed cache |
 | `warm-guarddog-cache` | Optional GuardDog cache environment | Refreshed feed cache |
 | `hex-version` | None | Validated `hex_version` |
@@ -86,3 +90,10 @@ Run `seed-guarddog-cache` after installing GuardDog and before restoring the tru
 It copies bundled feeds into `RUNNER_TEMP/guarddog-top-packages` and sets
 `GUARDDOG_TOP_PACKAGES_CACHE_LOCATION` for later steps through `GITHUB_ENV`. Restored feeds take
 precedence over the bundled fallback; `date` preserves the existing daily UTC cache key.
+
+The `vet` command validates the Copi lockfile as literal data, downloads only listed Hex package tarballs at
+their locked versions, and writes them into an isolated temporary dependency tree. It runs the pinned Vet
+task from the trusted, hash-locked scanner project against that tree without loading the PR's `mix.exs`, compiling target dependencies, or installing
+project dependencies. Git and non-default registry entries are excluded from the fetched tree and require
+manual review. Vet's risk score is independently normalized and its findings are retained in the audit file;
+the configured score threshold is enforced by the reporting gate.

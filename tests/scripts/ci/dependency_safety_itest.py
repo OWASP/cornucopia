@@ -1,4 +1,5 @@
 import base64
+import json
 import shutil
 import tempfile
 import unittest
@@ -20,6 +21,11 @@ class HexValidationIntegrationTest(unittest.TestCase):
                 result = validate_hex_lock(base64.b64encode(lock.encode()).decode(), root)
                 self.assertEqual(set(result), sources)
                 self.assertEqual((root / "mix.lock").read_text(encoding="utf-8"), lock)
+                dependencies = json.loads((root / "dependencies.json").read_text(encoding="utf-8"))
+                self.assertEqual(
+                    dependencies,
+                    [{"name": "registry", "package": "registry", "version": "1.0"}] if not sources else [],
+                )
                 self.assertFalse((root / "mix.exs").exists())
 
     def test_calls_interpolation_and_non_map_inputs_never_execute(self) -> None:
