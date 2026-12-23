@@ -44,6 +44,7 @@ jobs:
             production.cloudfront.docker.com:443
             registry-1.docker.io:443
             deb.debian.org:443
+            deb.debian.org:80
             motd.ubuntu.com:443
             esm.ubuntu.com:443
             keys.openpgp.org:443
