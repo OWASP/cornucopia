@@ -1732,6 +1732,56 @@ def vet_finding_line(item: dict[str, Any]) -> str:
     )
 
 
+def guarddog_comment_lines(guarddog: dict[str, Any], displayed: list[dict[str, Any]]) -> list[str]:
+    lines: list[str] = []
+    if "projects" not in guarddog:
+        return [
+            f"- GuardDog: {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
+            f"{escape_markdown(item['version'])}: risk score {item['risk_score']['score']}/10; "
+            f"{', '.join(map(escape_markdown, item['rules']))}"
+            for item in displayed
+        ]
+    for project, project_report in sorted(guarddog["projects"].items()):
+        lines.append(f"#### {escape_markdown(project)}")
+        lines.append(
+            f"Scanned {project_report['scanned']} package versions or Actions references from: "
+            + ", ".join(escape_markdown(filename) for filename in project_report["files"])
+        )
+        lines.extend(
+            f"- Non-registry source not scanned by GuardDog: {escape_markdown(entry)}"
+            for entry in project_report["excludedSources"]
+        )
+        lines.extend(
+            f"- GuardDog: {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
+            f"{escape_markdown(item['version'])}: risk score {item['risk_score']['score']}/10; "
+            f"{', '.join(map(escape_markdown, item['rules']))}"
+            for item in displayed
+            if item["project"] == project
+        )
+    return lines
+
+
+def comment_review_lines(guarddog: dict[str, Any], vet_report: dict[str, Any], hex_report: dict[str, Any]) -> list[str]:
+    manual = guarddog.get("manualReview", []) + vet_report.get("manualReview", []) + hex_report.get("manualReview", [])
+    warnings = guarddog.get("warnings", []) + vet_report.get("warnings", []) + hex_report.get("warnings", [])
+    lines: list[str] = []
+    if manual:
+        lines.extend(
+            [
+                "**Separate manual source/coverage review required:**",
+                *(f"- {escape_markdown(reason)}" for reason in manual),
+            ]
+        )
+    if warnings:
+        lines.extend(
+            [
+                "**Scan warnings: coverage may be incomplete; passing does not establish dependency safety.**",
+                *(f"- {escape_markdown(reason)}" for reason in compact_warnings(warnings)),
+            ]
+        )
+    return lines
+
+
 def comment_body(
     guarddog: dict[str, Any],
     hex_report: dict[str, Any],
@@ -1780,29 +1830,7 @@ def comment_body(
         "Hex critical advisories and retired packages block merging; other advisories are reported for review.",
     ]
     lines[4:4] = guarddog_score_alert(displayed, len(blocking))
-    if "projects" in guarddog:
-        for project, project_report in sorted(guarddog["projects"].items()):
-            lines.append(f"#### {escape_markdown(project)}")
-            lines.append(
-                f"Scanned {project_report['scanned']} package versions or Actions references from: "
-                + ", ".join(escape_markdown(filename) for filename in project_report["files"])
-            )
-            for entry in project_report["excludedSources"]:
-                lines.append(f"- Non-registry source not scanned by GuardDog: {escape_markdown(entry)}")
-            for item in displayed:
-                if item["project"] == project:
-                    lines.append(
-                        f"- GuardDog: {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
-                        f"{escape_markdown(item['version'])}: risk score {item['risk_score']['score']}/10; "
-                        f"{', '.join(map(escape_markdown, item['rules']))}"
-                    )
-    else:
-        for item in displayed:
-            lines.append(
-                f"- GuardDog: {escape_markdown(item['ecosystem'])} {escape_markdown(item['name'])} "
-                f"{escape_markdown(item['version'])}: risk score {item['risk_score']['score']}/10; "
-                f"{', '.join(map(escape_markdown, item['rules']))}"
-            )
+    lines.extend(guarddog_comment_lines(guarddog, displayed))
     lines.extend(hex_finding_line(item) for item in hex_report["findings"])
     lines.extend(vet_finding_line(item) for item in displayed_vet)
     if len(blocking) > len(displayed):
@@ -1811,21 +1839,7 @@ def comment_body(
         lines.append(
             f"{len(vet_blocking) - len(displayed_vet)} additional blocking Vet packages; see its audit artifact."
         )
-    manual = guarddog.get("manualReview", []) + vet_report.get("manualReview", []) + hex_report.get("manualReview", [])
-    if manual:
-        lines.extend(
-            [
-                "**Separate manual source/coverage review required:**",
-                *(f"- {escape_markdown(reason)}" for reason in manual),
-            ]
-        )
-    if warnings:
-        lines.extend(
-            [
-                "**Scan warnings: coverage may be incomplete; passing does not establish dependency safety.**",
-                *(f"- {escape_markdown(reason)}" for reason in compact_warnings(warnings)),
-            ]
-        )
+    lines.extend(comment_review_lines(guarddog, vet_report, hex_report))
     lines.extend(
         [
             (
@@ -2010,8 +2024,29 @@ def run_scanner(command: str) -> None:
         raise
 
 
-def main() -> None:
-    global SETTINGS
+SETTINGS_OPTIONS = (
+    "manifest_locks",
+    "requirement_files",
+    "hex_scanner_version",
+    "vet_scanner_version",
+    "vet_blocking_score",
+    "guarddog_blocking_score",
+    "guarddog_rate_limit",
+)
+REPORT_OPTIONS = (
+    "prepare_result",
+    "guarddog_result",
+    "guarddog_report_path",
+    "vet_result",
+    "vet_report_path",
+    "vet_report",
+    "hex_result",
+    "hex_report",
+    "guarddog_cache_result",
+)
+
+
+def command_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "command",
@@ -2027,29 +2062,9 @@ def main() -> None:
             "complete",
         ],
     )
-    settings_options = (
-        "manifest_locks",
-        "requirement_files",
-        "hex_scanner_version",
-        "vet_scanner_version",
-        "vet_blocking_score",
-        "guarddog_blocking_score",
-        "guarddog_rate_limit",
-    )
-    for name in settings_options:
+    for name in SETTINGS_OPTIONS:
         parser.add_argument(f"--{name.replace('_', '-')}")
     parser.set_defaults(guarddog_blocking_score=os.environ.get("DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE") or None)
-    report_options = (
-        "prepare_result",
-        "guarddog_result",
-        "guarddog_report_path",
-        "vet_result",
-        "vet_report_path",
-        "vet_report",
-        "hex_result",
-        "hex_report",
-        "guarddog_cache_result",
-    )
     parser.add_argument("--prepare-result", type=validate_job_result)
     parser.add_argument("--guarddog-result", type=validate_job_result)
     parser.add_argument("--guarddog-report-path", type=validate_report_path)
@@ -2059,6 +2074,58 @@ def main() -> None:
     parser.add_argument("--hex-result", type=validate_job_result)
     parser.add_argument("--hex-report")
     parser.add_argument("--guarddog-cache-result", type=lambda value: validate_job_result(value) if value else "")
+    return parser
+
+
+def scanner_settings(command: str, args: argparse.Namespace) -> SafetySettings:
+    values = {name: getattr(args, name) for name in SETTINGS_OPTIONS}
+    defaults: dict[str, dict[str, str]] = {
+        "prepare": {
+            "hex_scanner_version": "0.0.0",
+            "vet_scanner_version": "0.0.0",
+            "vet_blocking_score": "0",
+            "guarddog_blocking_score": "0",
+            "guarddog_rate_limit": DEFAULT_GUARDDOG_RATE_LIMIT,
+        },
+        "guarddog": {
+            "hex_scanner_version": "0.0.0",
+            "vet_scanner_version": "0.0.0",
+            "vet_blocking_score": "0",
+        },
+        "vet": {
+            "hex_scanner_version": "0.0.0",
+            "guarddog_blocking_score": "0",
+            "guarddog_rate_limit": DEFAULT_GUARDDOG_RATE_LIMIT,
+        },
+        "hex": {
+            "vet_scanner_version": "0.0.0",
+            "vet_blocking_score": "0",
+            "guarddog_blocking_score": "0",
+            "guarddog_rate_limit": DEFAULT_GUARDDOG_RATE_LIMIT,
+        },
+        "report": {},
+    }
+    values.update({key: values[key] or value for key, value in defaults[command].items()})
+    return load_settings(values)
+
+
+def run_command(command: str, args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    if command == "report":
+        for name in ("prepare_result", "guarddog_result", "vet_result", "hex_result"):
+            if getattr(args, name) is None:
+                parser.error(f"--{name.replace('_', '-')} is required for report")
+        values = {name: value for name in REPORT_OPTIONS if (value := getattr(args, name)) is not None}
+        report(GitHub(), values)
+        return
+    if command in {"prepare", "complete"}:
+        {"prepare": prepare, "complete": complete}[command](GitHub())
+        return
+    run_scanner(command)
+
+
+def main() -> None:
+    global SETTINGS
+    parser = command_parser()
     args = parser.parse_args()
     command = args.command
     if command == "hex-version":
@@ -2068,47 +2135,8 @@ def main() -> None:
         {"seed-guarddog-cache": seed_guarddog_cache, "warm-guarddog-cache": warm_guarddog_cache}[command]()
         return
     if command != "complete":
-        values = {name: getattr(args, name) for name in settings_options}
-        if command == "prepare":
-            defaults = {
-                "hex_scanner_version": "0.0.0",
-                "vet_scanner_version": "0.0.0",
-                "vet_blocking_score": "0",
-                "guarddog_blocking_score": "0",
-                "guarddog_rate_limit": DEFAULT_GUARDDOG_RATE_LIMIT,
-            }
-            values.update({key: values[key] or value for key, value in defaults.items()})
-        elif command == "guarddog":
-            values.update(
-                hex_scanner_version=values["hex_scanner_version"] or "0.0.0",
-                vet_scanner_version=values["vet_scanner_version"] or "0.0.0",
-                vet_blocking_score=values["vet_blocking_score"] or "0",
-            )
-        elif command == "vet":
-            values.update(
-                hex_scanner_version=values["hex_scanner_version"] or "0.0.0",
-                guarddog_blocking_score=values["guarddog_blocking_score"] or "0",
-                guarddog_rate_limit=values["guarddog_rate_limit"] or DEFAULT_GUARDDOG_RATE_LIMIT,
-            )
-        elif command == "hex":
-            values.update(
-                vet_scanner_version=values["vet_scanner_version"] or "0.0.0",
-                vet_blocking_score=values["vet_blocking_score"] or "0",
-                guarddog_blocking_score=values["guarddog_blocking_score"] or "0",
-                guarddog_rate_limit=values["guarddog_rate_limit"] or DEFAULT_GUARDDOG_RATE_LIMIT,
-            )
-        SETTINGS = load_settings(values)
-    if command == "report":
-        for name in ("prepare_result", "guarddog_result", "vet_result", "hex_result"):
-            if getattr(args, name) is None:
-                parser.error(f"--{name.replace('_', '-')} is required for report")
-        values = {name: value for name in report_options if (value := getattr(args, name)) is not None}
-        report(GitHub(), values)
-        return
-    if command in {"prepare", "complete"}:
-        {"prepare": prepare, "complete": complete}[command](GitHub())
-        return
-    run_scanner(command)
+        SETTINGS = scanner_settings(command, args)
+    run_command(command, args, parser)
 
 
 if __name__ == "__main__":
