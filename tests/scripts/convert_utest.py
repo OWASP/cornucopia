@@ -1352,6 +1352,16 @@ class TestFileFilterHelpers(unittest.TestCase):
         self.assertFalse(c.is_mapping_file_for_version("._mobileapp-mappings-2.0.yaml", "2.0", "mobileapp"))
         self.assertFalse(c.is_mapping_file_for_version("source/._mobileapp-mappings-2.0.yaml", "2.0", "mobileapp"))
 
+    def test_is_mapping_file_for_version_matches_the_version_exactly(self) -> None:
+        self.assertFalse(c.is_mapping_file_for_version("source/archive/webapp-mappings-2.00.yaml", "2.0", "webapp"))
+        self.assertTrue(c.is_mapping_file_for_version("source/archive/webapp-mappings-2.00.yaml", "2.00", "webapp"))
+        self.assertTrue(c.is_mapping_file_for_version("source/elevation-of-mlsec-mappings-1.0.yaml", "1.0", "mlsec"))
+
+    def test_is_lang_file_for_version_matches_the_version_exactly(self) -> None:
+        self.assertFalse(c.is_lang_file_for_version("source/archive/webapp-cards-2.00-en.yaml", "2.0", "en", "webapp"))
+        self.assertTrue(c.is_lang_file_for_version("source/archive/webapp-cards-2.00-en.yaml", "2.00", "en", "webapp"))
+        self.assertTrue(c.is_lang_file_for_version("source/webapp-cards-2.2-pt_br.yaml", "2.2", "pt_br", "webapp"))
+
     def test_is_lang_file_for_version_rejects_dot_and_appledouble_files(self) -> None:
         self.assertTrue(c.is_lang_file_for_version("mobileapp-cards-2.0-fa.yaml", "2.0", "fa", "mobileapp"))
         self.assertFalse(c.is_lang_file_for_version("._mobileapp-cards-2.0-fa.yaml", "2.0", "fa", "mobileapp"))
