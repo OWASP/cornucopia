@@ -200,5 +200,5 @@ artifacts, compromised publishers, false negatives and previously unknown malwar
 Hex audit is advisory/retirement-based, while Vet adds source-level supply-chain indicators. Neither tool proves
 that a dependency is malicious or guarantees complete coverage, including generated BEAM behavior, native code
 and deliberately evaded patterns. That residual risk cannot be eliminated by these scanners and therefore remains open.
-Malicious Elixir dependencies remain the largest supply-chain risk. Vet reduces this gap but does not replace
+Vet and GuardDog reduces this gap but do not replace
 package-source, publisher and release review.
