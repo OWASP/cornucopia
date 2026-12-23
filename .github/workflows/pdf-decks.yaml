@@ -110,7 +110,7 @@ jobs:
   # One job per edition and language. Each produces the decks for both card
   # sizes, so a failure in one language does not stop the others.
   build:
-    needs: [hardening, plan]
+    needs: [plan]
     name: "Decks: ${{ matrix.edition }} ${{ matrix.language }}"
     runs-on: ubuntu-latest
     strategy:
