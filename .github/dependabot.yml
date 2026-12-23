@@ -34,6 +34,12 @@ updates:
     open-pull-requests-limit: 20
     schedule:
       interval: "daily"
+  # Maintain dependencies for mix for scripts/ci/vet-scanner
+  - package-ecosystem: "mix"
+    directory: "scripts/ci/vet-scanner"
+    open-pull-requests-limit: 20
+    schedule:
+      interval: "daily"
   # Maintain dependencies for GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"

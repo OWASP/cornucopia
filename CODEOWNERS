@@ -23,6 +23,7 @@
 /copi.owasp.org/assets/package-lock.json
 /copi.owasp.org/mix.exs
 /copi.owasp.org/mix.lock
+/scripts/ci/vet-scanner/mix.lock
 /.github/workflows/
 /install_cornucopia_deps.txt
 
