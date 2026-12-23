@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: '0 * * * *'
   workflow_run:
-    workflows: ['Dependabot approval eligibility', 'Dependency safety', 'Run tests status check.']
+    workflows: ['Dependabot approval eligibility', 'Dependency Review', 'Dependency safety', 'Run tests status check.']
     types: [completed]
 
 permissions: {}

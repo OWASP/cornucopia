@@ -39,7 +39,12 @@ class DependabotTest(unittest.TestCase):
         self.assertEqual(
             config[True]["workflow_run"],
             {
-                "workflows": ["Dependabot approval eligibility", "Dependency safety", "Run tests status check."],
+                "workflows": [
+                    "Dependabot approval eligibility",
+                    "Dependency Review",
+                    "Dependency safety",
+                    "Run tests status check.",
+                ],
                 "types": ["completed"],
             },
         )
@@ -116,6 +121,21 @@ class DependabotTest(unittest.TestCase):
                 }
             ],
         }
+        self.dependency_review: dict[str, Any] = {
+            "total_count": 1,
+            "workflow_runs": [
+                {
+                    "id": 12,
+                    "head_sha": "head",
+                    "head_branch": "dependabot/example",
+                    "head_repository": {"full_name": "owner/repo"},
+                    "event": "pull_request",
+                    "path": ".github/workflows/dependency-review.yml",
+                    "status": "completed",
+                    "conclusion": "success",
+                }
+            ],
+        }
         self.reviews: list[dict[str, Any]] = []
         self.github.pages.side_effect = self.pages
         self.github.repo.side_effect = self.repo
@@ -132,6 +152,8 @@ class DependabotTest(unittest.TestCase):
     def repo(self, endpoint: str, method: str = "GET", data: Any = None) -> Any:
         if method == "POST":
             return {}
+        if endpoint.startswith("actions/workflows/dependency-review.yml/"):
+            return self.dependency_review
         if endpoint.startswith("actions/workflows/"):
             return self.build
         return {
@@ -588,6 +610,8 @@ class DependabotTest(unittest.TestCase):
             (self.policy_run, "head_sha", "old"),
             (self.policy_run, "path", "other.yml"),
             (self.build["workflow_runs"][0], "conclusion", "failure"),
+            (self.dependency_review["workflow_runs"][0], "conclusion", "failure"),
+            (self.dependency_review["workflow_runs"][0], "head_sha", "old"),
             (self.safety, "description", "base:old"),
             (self.safety, "state", "failure"),
             (self.safety_run, "display_title", "wrong revision"),
@@ -618,7 +642,12 @@ class DependabotTest(unittest.TestCase):
             dependabot.evidence_run(self.github, self.policy)
         with self.assertRaises(ValueError):
             dependabot.matching_build({"total_count": 101}, PR, "owner/repo")
+        with self.assertRaises(ValueError):
+            dependabot.matching_dependency_review({"total_count": 101}, PR, "owner/repo")
         self.assertFalse(dependabot.matching_build({"total_count": 0, "workflow_runs": []}, PR, "owner/repo"))
+        self.assertFalse(
+            dependabot.matching_dependency_review({"total_count": 0, "workflow_runs": []}, PR, "owner/repo")
+        )
         self.assertIsNone(dependabot.latest_status([], "unknown"))
         self.assertEqual(
             dependabot.latest_status([self.policy, {**self.policy, "id": 3}], self.policy["context"]),

@@ -257,6 +257,22 @@ def matching_build(runs: dict[str, Any], pr: dict[str, Any], repository: str) ->
     return latest is not None and latest["status"] == "completed" and latest["conclusion"] == "success"
 
 
+def matching_dependency_review(runs: dict[str, Any], pr: dict[str, Any], repository: str) -> bool:
+    if runs["total_count"] > 100:
+        raise ValueError("Too many matching dependency review runs to select safely")
+    matching = [
+        run
+        for run in runs["workflow_runs"]
+        if run["head_sha"] == pr["head"]["sha"]
+        and run["head_branch"] == pr["head"]["ref"]
+        and (run["head_repository"] or {}).get("full_name", "").lower() == repository.lower()
+        and run["event"] == "pull_request"
+        and run["path"] == ".github/workflows/dependency-review.yml"
+    ]
+    latest = max(matching, key=lambda run: run["id"]) if matching else None
+    return latest is not None and latest["status"] == "completed" and latest["conclusion"] == "success"
+
+
 def patch_evidence(github: GitHub, pr: dict[str, Any], statuses: list[dict[str, Any]]) -> bool:
     head, number = pr["head"]["sha"], pr["number"]
     policy = latest_status(statuses, f"dependabot-patch-policy/pr-{number}")
@@ -338,6 +354,12 @@ def approve(github: GitHub, number: int, now: datetime | None = None) -> None:
     )
     if not matching_build(runs, pr, github.repository):
         logging.info("The latest matching build is not successful; waiting for a later evaluation")
+        return
+    dependency_reviews = github.repo(
+        f"actions/workflows/dependency-review.yml/runs?event=pull_request&head_sha={head}&per_page=100"
+    )
+    if not matching_dependency_review(dependency_reviews, pr, github.repository):
+        logging.info("The latest matching dependency review is not successful; waiting for a later evaluation")
         return
     if not safety_evidence(github, pr, statuses):
         return
