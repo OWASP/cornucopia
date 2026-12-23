@@ -15,19 +15,18 @@
           with:
             egress-policy: block
             allowed-endpoints: >
-              api.github.com:443
-              github-cloud.githubusercontent.com:443
+              githubusercontent.com:443
+              *.githubusercontent.com:443
               github.com:443
+              *.github.com:443
               motd.ubuntu.com:443
               keys.openpgp.org:443
               builds.hex.pm:443
               repo.hex.pm:443
-              release-assets.githubusercontent.com:443
               qlty-releases.s3.amazonaws.com:443
               api.fly.io:443
               api.machines.dev:443
               tuf-repo-cdn.sigstore.dev:443
-              tuf-repo.github.com:443
               clientsdk.launchdarkly.com:443
               api.depot.dev:443
               fly-otel-collector-prod.fly.dev:443

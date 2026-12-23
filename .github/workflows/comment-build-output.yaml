@@ -22,13 +22,13 @@ jobs:
         with:
           egress-policy: block
           allowed-endpoints: >
-            api.github.com:443
-            github-cloud.githubusercontent.com:443
+            githubusercontent.com:443
+            *.githubusercontent.com:443
             github.com:443
+            *.github.com:443
             motd.ubuntu.com:443
             keys.openpgp.org:443
             tuf-repo-cdn.sigstore.dev:443
-            tuf-repo.github.com:443
       - name: Download translation check report
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
         with:

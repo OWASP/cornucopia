@@ -14,9 +14,10 @@ jobs:
         with:
           egress-policy: block
           allowed-endpoints: >
-            api.github.com:443
-            github-cloud.githubusercontent.com:443
+            githubusercontent.com:443
+            *.githubusercontent.com:443
             github.com:443
+            *.github.com:443
             motd.ubuntu.com:443
             esm.ubuntu.com:443
             keys.openpgp.org:443
@@ -26,7 +27,6 @@ jobs:
             security.ubuntu.com:443
             deb.debian.org:80
             tuf-repo-cdn.sigstore.dev:443
-            tuf-repo.github.com:443
             pypi.org:443
             files.pythonhosted.org:443
       - name: Checkout repository

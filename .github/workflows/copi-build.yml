@@ -28,15 +28,15 @@
           with:
             egress-policy: block
             allowed-endpoints: >
-              api.github.com:443
-              github-cloud.githubusercontent.com:443
+              githubusercontent.com:443
+              *.githubusercontent.com:443
               github.com:443
+              *.github.com:443
               motd.ubuntu.com:443
               keys.openpgp.org:443
               auth.docker.io:443
               production.cloudfront.docker.com:443
               tuf-repo-cdn.sigstore.dev:443
-              tuf-repo.github.com:443
               registry-1.docker.io:443
               deb.debian.org:443
               deb.debian.org:80
@@ -50,7 +50,6 @@
               qlty.sh:443
               builds.hex.pm:443
               repo.hex.pm:443
-              release-assets.githubusercontent.com:443
               registry.npmjs.org:443
               s3.us-east-1.amazonaws.com:443
         - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2

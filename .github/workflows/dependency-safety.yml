@@ -47,9 +47,10 @@ jobs:
         with:
           egress-policy: block
           allowed-endpoints: >
-            api.github.com:443
-            github-cloud.githubusercontent.com:443
+            githubusercontent.com:443
+            *.githubusercontent.com:443
             github.com:443
+            *.github.com:443
             motd.ubuntu.com:443
             esm.ubuntu.com:443
             keys.openpgp.org:443
@@ -58,7 +59,6 @@ jobs:
             azure.archive.ubuntu.com:80
             security.ubuntu.com:443
             tuf-repo-cdn.sigstore.dev:443
-            tuf-repo.github.com:443
             pypi.org:443
             files.pythonhosted.org:443
             packages.ecosyste.ms:443
@@ -107,13 +107,13 @@ jobs:
         with:
           egress-policy: block
           allowed-endpoints: >
-            api.github.com:443
-            github-cloud.githubusercontent.com:443
+            githubusercontent.com:443
+            *.githubusercontent.com:443
             github.com:443
+            *.github.com:443
             motd.ubuntu.com:443
             keys.openpgp.org:443
             tuf-repo-cdn.sigstore.dev:443
-            tuf-repo.github.com:443
             pypi.org:443
             files.pythonhosted.org:443
             packages.ecosyste.ms:443
@@ -203,13 +203,13 @@ jobs:
         with:
           egress-policy: block
           allowed-endpoints: >
-            api.github.com:443
-            github-cloud.githubusercontent.com:443
+            githubusercontent.com:443
+            *.githubusercontent.com:443
             github.com:443
+            *.github.com:443
             motd.ubuntu.com:443
             keys.openpgp.org:443
             tuf-repo-cdn.sigstore.dev:443
-            tuf-repo.github.com:443
             pypi.org:443
             files.pythonhosted.org:443
             packages.ecosyste.ms:443
@@ -282,13 +282,13 @@ jobs:
         with:
           egress-policy: block
           allowed-endpoints: >
-            api.github.com:443
-            github-cloud.githubusercontent.com:443
+            githubusercontent.com:443
+            *.githubusercontent.com:443
             github.com:443
+            *.github.com:443
             motd.ubuntu.com:443
             keys.openpgp.org:443
             tuf-repo-cdn.sigstore.dev:443
-            tuf-repo.github.com:443
             pypi.org:443
             files.pythonhosted.org:443
             packages.ecosyste.ms:443
