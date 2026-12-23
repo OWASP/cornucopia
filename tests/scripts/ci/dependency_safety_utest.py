@@ -1725,6 +1725,31 @@ class ScannerTest(unittest.TestCase):
         self.assertIn("risk score 50.0/100", body)
         self.assertIn("1 source finding(s)", body)
 
+    def test_vet_project_and_dependency_inventory_are_validated(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.dict(os.environ, {"VET_SCANNER_PROJECT": str(root)}):
+                with self.assertRaisesRegex(ValueError, "project is unavailable"):
+                    safety.vet_scanner_project()
+                (root / "mix.exs").write_text("", encoding="utf-8")
+                (root / "mix.lock").write_text("%{}", encoding="utf-8")
+                self.assertEqual(safety.vet_scanner_project(), root.resolve())
+
+            inventory = [{"name": "jason", "package": "jason", "version": "1.4.5"}]
+            (root / "dependencies.json").write_text(json.dumps(inventory), encoding="utf-8")
+            self.assertEqual(safety.vet_dependencies(root), inventory)
+
+            invalid_inventories: tuple[Any, ...] = (
+                {},
+                [None],
+                [{"name": "Bad Name", "package": "jason", "version": "1.4.5"}],
+            )
+            for invalid in invalid_inventories:
+                with self.subTest(invalid=invalid):
+                    (root / "dependencies.json").write_text(json.dumps(invalid), encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "dependency inventory"):
+                        safety.vet_dependencies(root)
+
     @patch.object(safety, "vet_scanner_project", return_value=Path("scanner"))
     @patch.object(safety, "fetch_vet_dependency", return_value=None)
     @patch.object(safety, "vet_dependencies")
