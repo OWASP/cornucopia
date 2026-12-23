@@ -11,12 +11,8 @@ on:
       - requirements.txt
 permissions: read-all
 jobs:
-  hardening:
-    name: Harden runner
-    uses: ./.github/workflows/hardening.yaml
   PR:
     runs-on: ubuntu-latest
-    needs: hardening
     concurrency:
       group: ${{ github.workflow }}-${{ matrix.sanitizer }}-${{ github.ref }}
       cancel-in-progress: true
@@ -27,6 +23,29 @@ jobs:
         - address
         - undefined
     steps:
+    - name: Observe runner network activity
+      uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+      with:
+        egress-policy: block
+        allowed-endpoints: >
+          githubusercontent.com:443
+          *.githubusercontent.com:443
+          github.com:443
+          *.github.com:443
+          ubuntu.com:443
+          *.ubuntu.com:443
+          keys.openpgp.org:443
+          pypi.org:443
+          files.pythonhosted.org:443
+          docker.io:443
+          *.docker.io:443
+          tuf-repo-cdn.sigstore.dev:443
+          production.cloudfront.docker.com:443
+          deb.debian.org:443
+          deb.debian.org:80
+          keys.openpgp.org:443
+          azure.archive.ubuntu.com:80
+          gcr.io:443
     - name: Build Fuzzers (${{ matrix.sanitizer }})
       id: build
       uses: google/clusterfuzzlite/actions/build_fuzzers@52ecc61cb587ee99c26825a112a21abf19c7448c # main

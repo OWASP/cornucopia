@@ -38,7 +38,7 @@ defmodule Copi.MixProject do
     [
       {:phoenix, "~> 1.8.0"},
       {:phoenix_ecto, "~> 4.7.0"},
-      {:ecto_sql, "~> 3.14.0"},
+      {:ecto_sql, "~> 3.15.0"},
       {:postgrex, ">= 0.19.0"},
       {:phoenix_html, "~> 4.1"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
@@ -63,7 +63,7 @@ defmodule Copi.MixProject do
       {:bandit, "~> 1.2"},
       {:plug_cowboy, "~> 2.9.0"},
       {:ecto_ulid, "~> 0.3.0"},
-      {:yaml_elixir, "~> 2.12.0"},
+      {:yaml_elixir, "~> 2.13.1"},
       {:slugify, "~> 1.3.1"},
       {:want, "~> 2.0.0"},
       {:credo, "~> 1.7.5", only: [:dev, :test], runtime: false},

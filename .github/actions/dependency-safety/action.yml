@@ -1,0 +1,154 @@
+name: Dependency safety command
+description: Run a dependency-safety helper from the trusted repository checkout.
+
+inputs:
+  command:
+    description: 'Helper command: prepare, guarddog, vet, seed-guarddog-cache, warm-guarddog-cache, hex-version, hex, report, or complete.'
+    required: true
+  manifest-locks:
+    description: JSON object mapping manifest paths to companion lockfile paths or null.
+  requirement-files:
+    description: JSON array of repository-relative requirements file paths.
+  hex-scanner-version:
+    description: Hex version installed and reported by the safety workflow.
+  vet-scanner-version:
+    description: Vet version installed and reported by the safety workflow.
+  vet-blocking-score:
+    description: Minimum Vet score that blocks the safety gate, between 0 and 100.
+  guarddog-blocking-score:
+    description: Minimum GuardDog score that blocks the safety gate, between 0 and 10.
+  guarddog-rate-limit:
+    description: Regular expression matching retryable GuardDog rate-limit diagnostics.
+  prepare-result:
+    description: Preparation job result for reporting.
+  guarddog-result:
+    description: GuardDog job result for reporting.
+  guarddog-report-path:
+    description: Repository-relative path to the GuardDog audit evidence for reporting.
+  vet-result:
+    description: Vet job result for reporting.
+  vet-report-path:
+    description: Repository-relative path to the Vet audit evidence for reporting.
+  vet-report:
+    description: JSON Vet scan result for reporting when the scan is intentionally skipped.
+  hex-result:
+    description: Hex job result for reporting.
+  hex-report:
+    description: JSON Hex scan result for reporting.
+  guarddog-cache-result:
+    description: Optional GuardDog feed cache refresh outcome.
+
+outputs:
+  date:
+    description: UTC date used for the GuardDog feed cache key.
+    value: ${{ steps.command.outputs.date }}
+  packages:
+    description: JSON array of dependency versions selected for scanning.
+    value: ${{ steps.command.outputs.packages }}
+  needs_hex:
+    description: Whether a Hex scan is needed.
+    value: ${{ steps.command.outputs.needs_hex }}
+  needs_scan:
+    description: Whether a GuardDog scan is needed.
+    value: ${{ steps.command.outputs.needs_scan }}
+  report:
+    description: JSON Hex scan report.
+    value: ${{ steps.command.outputs.report }}
+  hex_version:
+    description: Validated configured Hex version.
+    value: ${{ steps.command.outputs.hex_version }}
+
+runs:
+  using: composite
+  steps:
+    - name: Run dependency-safety command
+      id: command
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        DEPENDENCY_SAFETY_COMMAND: ${{ inputs.command }}
+        INPUT_MANIFEST_LOCKS: ${{ inputs.manifest-locks }}
+        INPUT_REQUIREMENT_FILES: ${{ inputs.requirement-files }}
+        INPUT_HEX_SCANNER_VERSION: ${{ inputs.hex-scanner-version }}
+        INPUT_VET_SCANNER_VERSION: ${{ inputs.vet-scanner-version }}
+        INPUT_VET_BLOCKING_SCORE: ${{ inputs.vet-blocking-score }}
+        DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE: ${{ inputs.guarddog-blocking-score || env.DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE }}
+        INPUT_GUARDDOG_RATE_LIMIT: ${{ inputs.guarddog-rate-limit }}
+        INPUT_PREPARE_RESULT: ${{ inputs.prepare-result }}
+        INPUT_GUARDDOG_RESULT: ${{ inputs.guarddog-result }}
+        INPUT_GUARDDOG_REPORT_PATH: ${{ inputs.guarddog-report-path }}
+        INPUT_VET_RESULT: ${{ inputs.vet-result }}
+        INPUT_VET_REPORT_PATH: ${{ inputs.vet-report-path }}
+        INPUT_VET_REPORT: ${{ inputs.vet-report }}
+        INPUT_HEX_RESULT: ${{ inputs.hex-result }}
+        INPUT_HEX_REPORT: ${{ inputs.hex-report }}
+        INPUT_GUARDDOG_CACHE_RESULT: ${{ inputs.guarddog-cache-result }}
+      run: |
+        case "$DEPENDENCY_SAFETY_COMMAND" in
+          prepare|guarddog|vet|seed-guarddog-cache|warm-guarddog-cache|hex-version|hex|report|complete) ;;
+          *)
+            echo "::error::Unsupported dependency-safety command" >&2
+            exit 2
+            ;;
+        esac
+        if [ "$DEPENDENCY_SAFETY_COMMAND" = report ]; then
+          if [[ -n "$INPUT_GUARDDOG_REPORT_PATH" ]]; then
+            case "/$INPUT_GUARDDOG_REPORT_PATH/" in
+              *[!a-zA-Z0-9._/-]*|*//*|*/./*|*/../*|*/.git/*)
+                echo "::error::Invalid GuardDog report path"
+                exit 2
+                ;;
+            esac
+            if [[ ${#INPUT_GUARDDOG_REPORT_PATH} -gt 500 ]]; then
+              echo "::error::Invalid GuardDog report path"
+              exit 2
+            fi
+          fi
+          if [[ -n "$INPUT_VET_REPORT_PATH" ]]; then
+            case "/$INPUT_VET_REPORT_PATH/" in
+              *[!a-zA-Z0-9._/-]*|*//*|*/./*|*/../*|*/.git/*)
+                echo "::error::Invalid Vet report path"
+                exit 2
+                ;;
+            esac
+            if [[ ${#INPUT_VET_REPORT_PATH} -gt 500 ]]; then
+              echo "::error::Invalid Vet report path"
+              exit 2
+            fi
+          fi
+          for result in "$INPUT_PREPARE_RESULT" "$INPUT_GUARDDOG_RESULT" "$INPUT_VET_RESULT" "$INPUT_HEX_RESULT"; do
+            case "$result" in success|failure|cancelled|skipped) ;; *) echo "::error::Invalid job result"; exit 2 ;; esac
+          done
+          case "$INPUT_GUARDDOG_CACHE_RESULT" in ''|success|failure|cancelled|skipped) ;; *) echo "::error::Invalid cache result"; exit 2 ;; esac
+        fi
+        args=()
+        add_arg() {
+          if [[ -n "$2" ]]; then
+            args+=("$1=$2")
+          fi
+        }
+        add_arg --manifest-locks "$INPUT_MANIFEST_LOCKS"
+        add_arg --requirement-files "$INPUT_REQUIREMENT_FILES"
+        if [[ "$DEPENDENCY_SAFETY_COMMAND" = hex || "$DEPENDENCY_SAFETY_COMMAND" = hex-version || "$DEPENDENCY_SAFETY_COMMAND" = report ]]; then
+          add_arg --hex-scanner-version "$INPUT_HEX_SCANNER_VERSION"
+        fi
+        if [[ "$DEPENDENCY_SAFETY_COMMAND" = guarddog || "$DEPENDENCY_SAFETY_COMMAND" = report ]]; then
+          add_arg --guarddog-blocking-score "$DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE"
+          add_arg --guarddog-rate-limit "$INPUT_GUARDDOG_RATE_LIMIT"
+        fi
+        if [[ "$DEPENDENCY_SAFETY_COMMAND" = vet || "$DEPENDENCY_SAFETY_COMMAND" = report ]]; then
+          add_arg --vet-scanner-version "$INPUT_VET_SCANNER_VERSION"
+          add_arg --vet-blocking-score "$INPUT_VET_BLOCKING_SCORE"
+        fi
+        if [ "$DEPENDENCY_SAFETY_COMMAND" = report ]; then
+          add_arg --prepare-result "$INPUT_PREPARE_RESULT"
+          add_arg --guarddog-result "$INPUT_GUARDDOG_RESULT"
+          add_arg --guarddog-report-path "$INPUT_GUARDDOG_REPORT_PATH"
+          add_arg --vet-result "$INPUT_VET_RESULT"
+          add_arg --vet-report-path "$INPUT_VET_REPORT_PATH"
+          add_arg --vet-report "$INPUT_VET_REPORT"
+          add_arg --hex-result "$INPUT_HEX_RESULT"
+          add_arg --hex-report "$INPUT_HEX_REPORT"
+          add_arg --guarddog-cache-result "$INPUT_GUARDDOG_CACHE_RESULT"
+        fi
+        python -m scripts.ci.dependency_safety "$DEPENDENCY_SAFETY_COMMAND" "${args[@]}"
