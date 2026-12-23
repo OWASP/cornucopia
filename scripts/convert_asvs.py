@@ -11,7 +11,9 @@ import yaml
 from pathlib import Path
 from pathvalidate.argparse import validate_filepath_arg
 
-from typing import Any, List, TextIO
+from typing import Any, List, TextIO, cast
+
+AsvsCapecMapping = dict[str, dict[str, Any]]
 
 
 class ConvertVars:
@@ -117,7 +119,7 @@ def _categorize_by_level(
 
 
 def _write_subitem_content(
-    file_handle: TextIO, subitem: dict[str, Any], asvs_map: dict[str, dict[str, List[str]]], capec_version: str
+    file_handle: TextIO, subitem: dict[str, Any], asvs_map: AsvsCapecMapping, capec_version: str
 ) -> None:
     """Write a single subitem's content to the file."""
     file_handle.write("## " + subitem["Shortcode"] + "\n\n")
@@ -142,7 +144,7 @@ def _write_subitem_content(
 def _process_requirement_item(
     item: dict[str, Any],
     requirement_name: str,
-    asvs_map: dict[str, dict[str, List[str]]],
+    asvs_map: AsvsCapecMapping,
     capec_version: str,
     L1: List[dict[str, Any]],
     L2: List[dict[str, Any]],
@@ -167,9 +169,7 @@ def _process_requirement_item(
         _write_disclaimer(f)
 
 
-def create_asvs_pages(
-    data: dict[str, Any], asvs_map: dict[str, dict[str, List[str]]], capec_version: str, asvs_version: str
-) -> None:
+def create_asvs_pages(data: dict[str, Any], asvs_map: AsvsCapecMapping, capec_version: str, asvs_version: str) -> None:
     """Create ASVS documentation pages from JSON data."""
     L1: List[dict[str, Any]] = []
     L2: List[dict[str, Any]] = []
@@ -188,7 +188,7 @@ def create_asvs_pages(
     create_level_summary(3, L3)
 
 
-def has_no_capec_mapping(asvs_id: str, capec_to_asvs_map: dict[str, dict[str, List[str]]]) -> bool:
+def has_no_capec_mapping(asvs_id: str, capec_to_asvs_map: AsvsCapecMapping) -> bool:
     return not capec_to_asvs_map.get(asvs_id) or not capec_to_asvs_map.get(asvs_id, {"capec_codes": []}).get(
         "capec_codes"
     )
@@ -316,12 +316,32 @@ def load_json_file(filepath: Path) -> dict[str, Any]:
         return {}
 
 
-def load_asvs_to_capec_mapping(filepath: Path) -> dict[str, dict[str, List[str]]]:
+def load_asvs_to_capec_mapping(filepath: Path) -> AsvsCapecMapping:
     """Load ASVS to CAPEC mapping from YAML file."""
-    data: dict[str, dict[str, List[str]]] = {}
+    data: AsvsCapecMapping = {}
     try:
         with open(filepath, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f)
+            loaded: object = yaml.safe_load(f)
+        if not isinstance(loaded, dict):
+            raise ValueError("YAML mapping must be a dictionary")
+
+        validated: AsvsCapecMapping = {}
+        for key, entry in cast(dict[object, object], loaded).items():
+            if not isinstance(key, str) or not isinstance(entry, dict):
+                raise ValueError("YAML mapping entries must map strings to dictionaries")
+            raw_entry = cast(dict[object, object], entry)
+            if not all(isinstance(field, str) for field in raw_entry):
+                raise ValueError("YAML mapping fields must be strings")
+
+            capec_codes = raw_entry.get("capec_codes")
+            if capec_codes is not None and (
+                not isinstance(capec_codes, list)
+                or not all(isinstance(code, str) for code in cast(list[object], capec_codes))
+            ):
+                raise ValueError("CAPEC codes must be a list of strings")
+            validated[key] = cast(dict[str, Any], entry)
+
+        data = validated
         logging.info("Successfully loaded YAML file: %s", filepath)
         return data
     except Exception as e:
@@ -341,7 +361,7 @@ def main() -> None:
     empty_folder(Path(convert_vars.args.output_path))
     create_folder(Path(convert_vars.args.output_path))
     data = load_json_file(Path(convert_vars.args.input_path))
-    asvs_map: dict[str, dict[str, List[str]]] = load_asvs_to_capec_mapping(Path(convert_vars.args.asvs_to_capec))
+    asvs_map: AsvsCapecMapping = load_asvs_to_capec_mapping(Path(convert_vars.args.asvs_to_capec))
 
     create_asvs_pages(data, asvs_map, capec_version, asvs_version)
     logging.info("ASVS conversion process completed")

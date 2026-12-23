@@ -112,7 +112,9 @@ ThreatSutra is an AI-assisted security requirement generator that takes threat m
 
 ## Printing
 
-The latest printable files are released under the [pre-release](https://github.com/OWASP/cornucopia/releases/tag/pre-release). Please download final printable files from there.
+Printable files are available on the [releases page](https://github.com/OWASP/cornucopia/releases). Automated
+pre-releases have unique `pre-release-<run-id>` tags; select the most recent pre-release for the latest build.
+Final releases are marked separately.
 The docx/pdf files can be easily printed by any desktop printer, but for the best quality use the idml InDesign files. When sending the files to a printing facility you may have to supply the fonts that has been used in order to create the work. 
 In case the printing facility doesn't have the fonts at hand you'll find the installable fonts under `resources/templates/Fonts` in this repository. They are both open source and free for commercial use.
 The fonts can also be downloaded from the web.
@@ -175,16 +177,14 @@ This repository follows [semver](https://semver.org/) approach. Release a new
 version means to tag commit in `master` branch. Please do not use same tag
 twice.
 
-To avoid common mistakes there is a script which will guide you through process
-and push correct tag from your machine.
+Use one of the Make targets below to create the next version tag locally. The
+target does not push the tag; push it to start the automated release:
 
 To release a new patch:
 
 ```bash
 make release
-```
-
-```bash
+# or
 make release-patch
 ```
 
@@ -199,6 +199,52 @@ To release a new major version:
 ```bash
 make release-major
 ```
+
+Pushing a `v*` tag starts the `tagged-release` workflow. Release tags must be a
+lowercase `v` followed by a full SemVer 2.0 version, such as `v1.2.3`,
+`v1.2.3-rc.1` or `v1.2.3+build.5`. Major, minor and patch numbers and purely
+numeric pre-release identifiers cannot have leading zeros. Invalid versions
+(including `v1.2`, `v01.2.3` and `1.2.3v`) are rejected before the workflow creates
+or updates a release. Tags must also satisfy Git's ref-name rules.
+
+The workflow builds the release resources, creates or updates the GitHub release
+as a draft, uploads the generated files and SBOMs, then publishes after the build
+and uploads succeed.
+For example:
+
+```bash
+git push origin v1.2.3
+```
+
+Only tag pushes trigger the release workflow; manual dispatch is not supported.
+Create and push a tag using the Makefile targets above or Git, with credentials
+authorized by the repository's tag-creation rules. The workflow never creates,
+moves or recreates tags, and fails if the pushed tag no longer exists. To retry
+a failed release, rerun the failed Actions jobs rather than deleting or moving
+the tag.
+
+The resolved tag commit must be an ancestor of the current `master` branch
+(including the branch tip itself). Commits ahead of `master` or on unmerged
+branches are rejected before creating a draft.
+The workflow rechecks ancestry before uploads and publication; an unavailable
+ancestry check also blocks the release.
+
+An existing draft is found by its exact tag name and reused without replacing
+its release notes or pre-release setting. You can prepare a draft first, then
+push its exact tag to start the workflow. If no release exists for the pushed
+tag, the workflow creates a draft. Saving a draft alone does not trigger GitHub
+Actions.
+
+PDF decks, archives and SBOMs use the same resolved commit. The workflow checks
+the draft's identity and tag before uploads, verifies that every required asset
+is present and fully uploaded, then publishes that release by ID. Failures leave
+the release unpublished. Published releases are rejected before building or
+uploading: immutable releases must not receive replacement assets. Publishing
+locks the associated tag and assets under the repository's immutable-release
+policy. Tag rulesets should also restrict changes before publication.
+These workflow checks do not replace tag rulesets and trusted workflow controls:
+someone allowed to push a tag containing modified workflow code could remove
+the checks.
 
 ## Credits
 Cornucopia was originally conceived and created by Colin Watson 

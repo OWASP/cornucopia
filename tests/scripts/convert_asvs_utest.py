@@ -427,6 +427,30 @@ class TestLoadAsvsToCapecMapping(unittest.TestCase):
         self.assertEqual(result, test_data)
         self.assertIn("Successfully loaded YAML file", log.output[0])
 
+    @patch("builtins.open", new_callable=mock_open, read_data="invalid mapping")
+    @patch("yaml.safe_load", return_value=["not", "a", "mapping"])
+    def test_load_asvs_to_capec_mapping_with_invalid_structure(self, mock_yaml_load, mock_file):
+        """Reject YAML documents that do not match the mapping structure."""
+        test_path = Path("/test/mapping.yaml")
+
+        with self.assertLogs(logging.getLogger(), logging.ERROR) as log:
+            result = asvs.load_asvs_to_capec_mapping(test_path)
+
+        self.assertEqual(result, {})
+        self.assertIn("Error loading YAML file", log.output[0])
+
+    @patch("builtins.open", new_callable=mock_open, read_data="invalid mapping")
+    @patch("yaml.safe_load", return_value={"1.1.1": {"capec_codes": [120]}})
+    def test_load_asvs_to_capec_mapping_with_invalid_capec_codes(self, mock_yaml_load, mock_file):
+        """Reject CAPEC codes that are not strings."""
+        test_path = Path("/test/mapping.yaml")
+
+        with self.assertLogs(logging.getLogger(), logging.ERROR) as log:
+            result = asvs.load_asvs_to_capec_mapping(test_path)
+
+        self.assertEqual(result, {})
+        self.assertIn("Error loading YAML file", log.output[0])
+
     @patch("builtins.open", side_effect=Exception("File not found"))
     def test_load_asvs_to_capec_mapping_with_error(self, mock_file):
         """Test loading YAML mapping file when error occurs"""
