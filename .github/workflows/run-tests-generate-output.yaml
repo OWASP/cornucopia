@@ -11,14 +11,9 @@ permissions:
   contents: read
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
-  hardening:
-    permissions:
-      contents: read
-    uses: ./.github/workflows/hardening.yaml
   runtests:
     permissions:
       contents: read
-    needs: hardening
     uses: ./.github/workflows/run-tests.yaml
   # If Tests pass, generate new output files
   uploadoutputfiles:
@@ -33,7 +28,20 @@ jobs:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            ubuntu.com:443
+            *.ubuntu.com:443
+            keys.openpgp.org:443
+            azure.archive.ubuntu.com:80
+            deb.debian.org:80
+            tuf-repo-cdn.sigstore.dev:443
+            pypi.org:443
+            files.pythonhosted.org:443
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -43,7 +51,7 @@ jobs:
           lfs: true
       # Set the pip environment up
       - name: Get Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: 'pipenv' # caching pip dependencies
@@ -58,7 +66,7 @@ jobs:
           pipenv run python scripts/check_translations.py > translation_check_report.md || echo "Translation issues found, continuing..."
       - name: Upload translation check report
         if: always()
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           retention-days: 5
           name: translation-check-report
@@ -163,7 +171,7 @@ jobs:
           
       - name: Upload output files
         id: upload_artifact
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           retention-days: 5
           name: cornucopia-build-files.${{ github.event.pull_request.head.sha }}.zip

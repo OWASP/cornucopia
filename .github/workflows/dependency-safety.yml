@@ -12,9 +12,26 @@ concurrency:
 
 permissions: {}
 
+env:
+  DEPENDENCY_SAFETY_MANIFEST_LOCKS: |-
+    {
+      "Pipfile": "Pipfile.lock",
+      ".clusterfuzzlite/Pipfile": null,
+      "copi.owasp.org/assets/package.json": "copi.owasp.org/assets/package-lock.json",
+      "cornucopia.owasp.org/package.json": "cornucopia.owasp.org/pnpm-lock.yaml"
+    }
+  DEPENDENCY_SAFETY_REQUIREMENT_FILES: |-
+    [
+      "requirements.txt",
+      "install_cornucopia_deps.txt",
+      "scripts/ci/guarddog-requirements.in",
+      "scripts/ci/guarddog-requirements.txt"
+    ]
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    continue-on-error: true
     permissions:
       contents: read
       pull-requests: read
@@ -23,11 +40,26 @@ jobs:
       packages: ${{ steps.prepare.outputs.packages }}
       needs_hex: ${{ steps.prepare.outputs.needs_hex }}
       needs_scan: ${{ steps.prepare.outputs.needs_scan }}
+      job_result: ${{ steps.job_result.outputs.result }}
     steps:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            ubuntu.com:443
+            *.ubuntu.com:443
+            keys.openpgp.org:443
+            azure.archive.ubuntu.com:80
+            tuf-repo-cdn.sigstore.dev:443
+            pypi.org:443
+            files.pythonhosted.org:443
+            packages.ecosyste.ms:443
+            hugovk.github.io:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -36,34 +68,56 @@ jobs:
         id: prepare
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python -m scripts.ci.dependency_safety prepare
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: prepare
+          manifest-locks: ${{ env.DEPENDENCY_SAFETY_MANIFEST_LOCKS }}
+          requirement-files: ${{ env.DEPENDENCY_SAFETY_REQUIREMENT_FILES }}
       - name: Preserve dependency inputs and revision evidence
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dependency-audit-context-${{ github.run_attempt }}
           path: dependency-audit-context.json
           retention-days: 90
           if-no-files-found: error
+      - name: Record preparation result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
 
   guarddog:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 180
+    continue-on-error: true
     permissions:
       contents: read
     outputs:
-      report: ${{ steps.scan.outputs.report }}
+      cache_result: ${{ steps.warm_cache.outcome }}
+      job_result: ${{ steps.job_result.outputs.result }}
     steps:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            motd.ubuntu.com:443
+            keys.openpgp.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            pypi.org:443
+            files.pythonhosted.org:443
+            packages.ecosyste.ms:443
+            hugovk.github.io:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: needs.prepare.outputs.needs_scan == 'true'
         with:
           python-version: '3.12'
@@ -75,17 +129,13 @@ jobs:
       - name: Seed bundled GuardDog cache and set cache date
         if: needs.prepare.outputs.needs_scan == 'true'
         id: cache_date
-        run: |
-          source_dir="$(python -c 'import importlib.util; from pathlib import Path; print(Path(importlib.util.find_spec("guarddog").origin).parent / "analyzer" / "metadata" / "resources")')"
-          cache_dir="$RUNNER_TEMP/guarddog-top-packages"
-          echo "GUARDDOG_TOP_PACKAGES_CACHE_LOCATION=$cache_dir" >> "$GITHUB_ENV"
-          mkdir -p "$cache_dir"
-          cp "$source_dir"/top_*_packages.json "$cache_dir/"
-          echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: seed-guarddog-cache
       - name: Restore trusted GuardDog feed cache
         if: needs.prepare.outputs.needs_scan == 'true'
         id: cache
-        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/guarddog-top-packages
           key: guarddog-feeds-v1-${{ hashFiles('scripts/ci/guarddog-requirements.txt') }}-${{ steps.cache_date.outputs.date }}
@@ -95,13 +145,9 @@ jobs:
         if: needs.prepare.outputs.needs_scan == 'true'
         id: warm_cache
         continue-on-error: true
-        run: python -m scripts.ci.dependency_safety warm-guarddog-cache
-      - name: Save successfully refreshed GuardDog feed cache
-        if: needs.prepare.outputs.needs_scan == 'true' && steps.warm_cache.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: ./.github/actions/dependency-safety
         with:
-          path: ${{ runner.temp }}/guarddog-top-packages
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          command: warm-guarddog-cache
       - name: Download this run's prepared source-review inputs
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
         with:
@@ -110,34 +156,125 @@ jobs:
       - name: Test source review
         if: needs.prepare.outputs.needs_scan == 'true'
         run: python -m unittest discover -s tests/scripts/ci -t . -p '*_utest.py'
-      - name: Scan added or updated npm and PyPI versions
+      - name: Scan lockfiles and changed npm, PyPI and GitHub Actions dependencies
         id: scan
         env:
           PACKAGES: ${{ needs.prepare.outputs.packages }}
           DEPENDENCY_CONTEXT: dependency-inputs/dependency-audit-context.json
-        run: python -m scripts.ci.dependency_safety guarddog
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: guarddog
+          manifest-locks: ${{ env.DEPENDENCY_SAFETY_MANIFEST_LOCKS }}
+          requirement-files: ${{ env.DEPENDENCY_SAFETY_REQUIREMENT_FILES }}
+          guarddog-blocking-score: '7.0'
       - name: Preserve GuardDog result
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dependency-audit-guarddog-${{ github.run_attempt }}
           path: dependency-audit-guarddog.json
           retention-days: 90
           if-no-files-found: error
+      - name: Record GuardDog job result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
 
-  hex:
+  vet:
     needs: prepare
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    if: needs.prepare.outputs.needs_hex == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
     permissions:
       contents: read
     outputs:
-      report: ${{ steps.scan.outputs.report }}
+      job_result: ${{ steps.job_result.outputs.result }}
     steps:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            builds.hex.pm:443
+            github-cloud.githubusercontent.com:443
+            github.com:443
+            motd.ubuntu.com:443
+            repo.hex.pm:443
+            tuf-repo-cdn.sigstore.dev:443
+            tuf-repo.github.com:443
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: erlef/setup-beam@e6d7c94229049569db56a7ad5a540c051a010af9 # v1.20.4
+        with:
+          elixir-version: '1.18.2'
+          otp-version: '27.3.3'
+      - name: Install pinned Vet scanner
+        working-directory: scripts/ci/vet-scanner
+        run: |
+          mix local.hex 2.8.0 --force
+          mix deps.get --check-locked
+          mix deps.compile
+          mix compile
+      - name: Download this run's prepared Vet inputs
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: dependency-audit-context-${{ github.run_attempt }}
+          path: dependency-inputs
+      - name: Scan locked Hex dependency source
+        env:
+          NEEDS_HEX: ${{ needs.prepare.outputs.needs_hex }}
+          DEPENDENCY_CONTEXT: dependency-inputs/dependency-audit-context.json
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: vet
+          manifest-locks: ${{ env.DEPENDENCY_SAFETY_MANIFEST_LOCKS }}
+          requirement-files: ${{ env.DEPENDENCY_SAFETY_REQUIREMENT_FILES }}
+          vet-scanner-version: '0.1.0'
+          vet-blocking-score: '50'
+      - name: Preserve Vet result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-audit-vet-${{ github.run_attempt }}
+          path: dependency-audit-vet.json
+          retention-days: 90
+          if-no-files-found: warn
+      - name: Record Vet job result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
+
+  hex:
+    needs: prepare
+    if: needs.prepare.outputs.needs_hex == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.scan.outputs.report }}
+      job_result: ${{ steps.job_result.outputs.result }}
+    steps:
+      - name: Observe runner network activity
+        uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            motd.ubuntu.com:443
+            keys.openpgp.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            pypi.org:443
+            files.pythonhosted.org:443
+            packages.ecosyste.ms:443
+            hugovk.github.io:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -147,11 +284,19 @@ jobs:
         with:
           elixir-version: '1.18.2'
           otp-version: '27.3.3'
+      - name: Resolve configured Hex version
+        id: hex_version
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: hex-version
+          hex-scanner-version: '2.8.0'
       - name: Install Hex
         if: needs.prepare.outputs.needs_hex == 'true'
+        env:
+          HEX_VERSION: ${{ steps.hex_version.outputs.hex_version }}
         run: |
           python -m unittest discover -s tests/scripts/ci -t . -p '*_itest.py'
-          mix local.hex 2.8.0 --force
+          mix local.hex "$HEX_VERSION" --force
       - name: Download this run's prepared Hex inputs
         if: needs.prepare.outputs.needs_hex == 'true'
         uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
@@ -163,19 +308,28 @@ jobs:
         env:
           NEEDS_HEX: ${{ needs.prepare.outputs.needs_hex }}
           DEPENDENCY_CONTEXT: dependency-inputs/dependency-audit-context.json
-        run: python -m scripts.ci.dependency_safety hex
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: hex
+          manifest-locks: ${{ env.DEPENDENCY_SAFETY_MANIFEST_LOCKS }}
+          requirement-files: ${{ env.DEPENDENCY_SAFETY_REQUIREMENT_FILES }}
+          hex-scanner-version: ${{ steps.hex_version.outputs.hex_version }}
       - name: Preserve Hex result
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dependency-audit-hex-${{ github.run_attempt }}
           path: dependency-audit-hex.json
           retention-days: 90
-          if-no-files-found: error
+          if-no-files-found: warn
+      - name: Record Hex job result
+        if: always()
+        id: job_result
+        run: echo "result=${{ job.status }}" >> "$GITHUB_OUTPUT"
 
   report:
     name: Dependency safety gate
-    needs: [prepare, guarddog, hex]
+    needs: [prepare, guarddog, vet, hex]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -186,23 +340,130 @@ jobs:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            motd.ubuntu.com:443
+            keys.openpgp.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            pypi.org:443
+            files.pythonhosted.org:443
+            packages.ecosyste.ms:443
+            hugovk.github.io:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
+      - name: Download this run's GuardDog risk evidence
+        continue-on-error: true
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: dependency-audit-guarddog-${{ github.run_attempt }}
+          path: dependency-results
+      - name: Download this run's Vet risk evidence
+        continue-on-error: true
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          name: dependency-audit-vet-${{ github.run_attempt }}
+          path: dependency-results
+      - name: Preparation completed
+        id: prepare_completed
+        if: ${{ (needs.prepare.outputs.job_result || needs.prepare.result) == 'success' }}
+        run: echo 'result=success' >> "$GITHUB_OUTPUT"
+      - name: Preparation incomplete
+        id: prepare_incomplete
+        if: ${{ (needs.prepare.outputs.job_result || needs.prepare.result) != 'success' }}
+        env:
+          RESULT: ${{ needs.prepare.outputs.job_result || needs.prepare.result }}
+        run: |
+          case "$RESULT" in failure|cancelled|skipped) ;; *) echo "::error::Invalid preparation result"; exit 1 ;; esac
+          echo "Preparation result: $RESULT; reporting will include a coverage warning."
+          printf 'result=%s\n' "$RESULT" >> "$GITHUB_OUTPUT"
+      - name: GuardDog scan completed
+        id: guarddog_completed
+        if: ${{ (needs.guarddog.outputs.job_result || needs.guarddog.result) == 'success' && needs.prepare.outputs.needs_scan != 'false' }}
+        run: echo 'result=success' >> "$GITHUB_OUTPUT"
+      - name: GuardDog scan not required
+        id: guarddog_not_required
+        if: ${{ (needs.guarddog.outputs.job_result || needs.guarddog.result) == 'success' && needs.prepare.outputs.needs_scan == 'false' }}
+        run: echo 'result=success' >> "$GITHUB_OUTPUT"
+      - name: GuardDog scan incomplete
+        id: guarddog_incomplete
+        if: ${{ (needs.guarddog.outputs.job_result || needs.guarddog.result) != 'success' }}
+        env:
+          RESULT: ${{ needs.guarddog.outputs.job_result || needs.guarddog.result }}
+        run: |
+          case "$RESULT" in failure|cancelled|skipped) ;; *) echo "::error::Invalid GuardDog result"; exit 1 ;; esac
+          echo "GuardDog result: $RESULT; reporting will include a coverage warning."
+          printf 'result=%s\n' "$RESULT" >> "$GITHUB_OUTPUT"
+      - name: Hex scan not required
+        id: hex_not_required
+        if: ${{ needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false' }}
+        run: |
+          echo 'result=success' >> "$GITHUB_OUTPUT"
+          echo 'report={"scanned":false,"findings":[],"manualReview":[]}' >> "$GITHUB_OUTPUT"
+      - name: Hex scan completed
+        id: hex_completed
+        if: ${{ !(needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false') && (needs.hex.outputs.job_result || needs.hex.result) == 'success' }}
+        run: echo 'result=success' >> "$GITHUB_OUTPUT"
+      - name: Hex scan incomplete
+        id: hex_incomplete
+        if: ${{ !(needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false') && (needs.hex.outputs.job_result || needs.hex.result) != 'success' }}
+        env:
+          RESULT: ${{ needs.hex.outputs.job_result || needs.hex.result }}
+        run: |
+          case "$RESULT" in failure|cancelled|skipped) ;; *) echo "::error::Invalid Hex result"; exit 1 ;; esac
+          echo "Hex result: $RESULT; reporting will include a coverage warning."
+          printf 'result=%s\n' "$RESULT" >> "$GITHUB_OUTPUT"
+      - name: Vet scan not required
+        id: vet_not_required
+        if: ${{ needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false' }}
+        run: |
+          echo 'result=success' >> "$GITHUB_OUTPUT"
+          echo 'report={"scanned":0,"findings":[],"manualReview":[]}' >> "$GITHUB_OUTPUT"
+      - name: Vet scan completed
+        id: vet_completed
+        if: ${{ !(needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false') && (needs.vet.outputs.job_result || needs.vet.result) == 'success' }}
+        run: echo 'result=success' >> "$GITHUB_OUTPUT"
+      - name: Vet scan incomplete
+        id: vet_incomplete
+        if: ${{ !(needs.prepare.outputs.job_result == 'success' && needs.prepare.outputs.needs_hex == 'false') && (needs.vet.outputs.job_result || needs.vet.result) != 'success' }}
+        env:
+          RESULT: ${{ needs.vet.outputs.job_result || needs.vet.result }}
+        run: |
+          case "$RESULT" in failure|cancelled|skipped) ;; *) echo "::error::Invalid Vet result"; exit 1 ;; esac
+          echo "Vet result: $RESULT; reporting will include a coverage warning."
+          printf 'result=%s\n' "$RESULT" >> "$GITHUB_OUTPUT"
+      - name: GuardDog feed refresh incomplete
+        if: ${{ needs.guarddog.outputs.cache_result == 'failure' }}
+        run: echo 'Reporting will warn that GuardDog feed data may be stale.'
       - name: Report dependency safety results
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PREPARE_RESULT: ${{ needs.prepare.result }}
-          GUARDDOG_RESULT: ${{ needs.guarddog.result }}
-          HEX_RESULT: ${{ needs.hex.result }}
-          GUARDDOG_REPORT: ${{ needs.guarddog.outputs.report }}
-          HEX_REPORT: ${{ needs.hex.outputs.report }}
-        run: python -m scripts.ci.dependency_safety report
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: report
+          manifest-locks: ${{ env.DEPENDENCY_SAFETY_MANIFEST_LOCKS }}
+          requirement-files: ${{ env.DEPENDENCY_SAFETY_REQUIREMENT_FILES }}
+          hex-scanner-version: '2.8.0'
+          vet-scanner-version: '0.1.0'
+          vet-blocking-score: '50'
+          guarddog-blocking-score: '7.0'
+          prepare-result: ${{ steps.prepare_completed.outputs.result || steps.prepare_incomplete.outputs.result }}
+          guarddog-result: ${{ steps.guarddog_completed.outputs.result || steps.guarddog_not_required.outputs.result || steps.guarddog_incomplete.outputs.result }}
+          guarddog-report-path: dependency-results/dependency-audit-guarddog.json
+          vet-result: ${{ steps.vet_not_required.outputs.result || steps.vet_completed.outputs.result || steps.vet_incomplete.outputs.result }}
+          vet-report-path: dependency-results/dependency-audit-vet.json
+          vet-report: ${{ steps.vet_not_required.outputs.report }}
+          hex-result: ${{ steps.hex_not_required.outputs.result || steps.hex_completed.outputs.result || steps.hex_incomplete.outputs.result }}
+          hex-report: ${{ steps.hex_not_required.outputs.report || needs.hex.outputs.report }}
+          guarddog-cache-result: ${{ needs.guarddog.outputs.cache_result }}
       - name: Preserve dependency gate decision
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dependency-audit-decision-${{ github.run_attempt }}
           path: dependency-audit-decision.json
@@ -211,4 +472,6 @@ jobs:
       - name: Mark clean scans successful only after preserving audit evidence
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python -m scripts.ci.dependency_safety complete
+        uses: ./.github/actions/dependency-safety
+        with:
+          command: complete

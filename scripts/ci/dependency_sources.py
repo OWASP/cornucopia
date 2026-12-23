@@ -89,17 +89,91 @@ def source_risk(location: tuple[str, ...], value: object, ecosystem: str) -> boo
     return risky
 
 
+def source_owner(name: str, location: tuple[str, ...]) -> tuple[str, ...]:
+    if (
+        name in {"package-lock.json", "npm-shrinkwrap.json"}
+        and len(location) >= 4
+        and location[0] == "packages"
+        and location[1] == ""
+        and location[2] in {"dependencies", "devDependencies", "optionalDependencies", "peerDependencies"}
+    ):
+        return location[:4]
+    return next(
+        (
+            location[: index + 2]
+            for index, part in enumerate(location[:-1])
+            if part
+            in {
+                "packages",
+                "dev-packages",
+                "default",
+                "develop",
+                "dependencies",
+                "devDependencies",
+                "optionalDependencies",
+                "peerDependencies",
+                "patchedDependencies",
+            }
+        ),
+        (),
+    )
+
+
+def npm_lock_metadata(name: str, location: tuple[str, ...], value: object, owner: tuple[str, ...]) -> bool:
+    if not location or name not in {"package-lock.json", "npm-shrinkwrap.json"}:
+        return False
+    registry_resolution = (
+        location[-1] == "resolved"
+        and isinstance(value, str)
+        and registry_url(value, "npm")
+        and (
+            (len(location) == 3 and location[0] == "packages" and bool(location[1]))
+            or (
+                len(location) >= 3
+                and len(location) % 2 == 1
+                and location[0] == "dependencies"
+                and all(part == "dependencies" for part in location[2:-1:2])
+            )
+        )
+    )
+    return bool(
+        registry_resolution or (owner and len(location) > len(owner) + 1 and location[len(owner)] in {"bin", "funding"})
+    )
+
+
 def inspect_source(source: dict[str, str | None]) -> list[str]:
+    findings, warnings = inspect_source_report(source)
+    return findings + warnings
+
+
+def inspect_source_report(
+    source: dict[str, str | None], requirement_files: tuple[str, ...] = ()
+) -> tuple[list[str], list[str]]:
     filename = source["filename"]
     if not isinstance(filename, str) or not isinstance(source["after"], str):
         raise ValueError("Invalid source-review input")
     before, after = source["before"], source["after"]
     name = PurePosixPath(filename).name
-    if re.search(r"(?:^|[-_])requirements[^/]*\.(txt|in)$", name):
+    if name in {".npmrc", ".pypirc", "pip.conf"}:
+        return ([f"{filename}: registry configuration changed; manual review required."] if before != after else []), []
+    return inspect_source_document(filename, name, before, after, filename in requirement_files)
+
+
+def inspect_source_document(
+    filename: str, name: str, before: str | None, after: str, is_requirement: bool = False
+) -> tuple[list[str], list[str]]:
+    if (
+        is_requirement
+        or name == "install_cornucopia_deps.txt"
+        or re.search(r"(?:^|[-_])requirements[^/]*\.(txt|in)$", name)
+    ):
         return (
-            [f"{filename}: direct URLs, include files or unsupported pip options require manual review."]
-            if requirement_risks(after)
-            else []
+            (
+                [f"{filename}: direct URLs, include files or unsupported pip options require manual review."]
+                if requirement_risks(after)
+                else []
+            ),
+            [],
         )
     try:
         old = parse_document(filename, before) if before is not None else {}
@@ -121,33 +195,17 @@ def inspect_source(source: dict[str, str | None]) -> list[str]:
         for location, value in new_leaves.items():
             if not source_risk(location, value, ecosystem):
                 continue
-            owner = next(
-                (
-                    location[: index + 2]
-                    for index, part in enumerate(location[:-1])
-                    if part
-                    in {
-                        "packages",
-                        "dev-packages",
-                        "default",
-                        "develop",
-                        "dependencies",
-                        "devDependencies",
-                        "optionalDependencies",
-                        "peerDependencies",
-                        "patchedDependencies",
-                    }
-                ),
-                (),
-            )
+            owner = source_owner(name, location)
+            if npm_lock_metadata(name, location, value, owner):
+                continue
             if not any(candidate[: len(owner)] == owner for candidate in changed):
                 continue
             reasons.append(
                 f"{filename}: {'.'.join(location)} uses a non-registry/alias/patch source "
                 "or insecure registry setting for changed input; review separately."
             )
-        return reasons
+        return reasons, []
     except (ValueError, TypeError, AttributeError, RecursionError, yaml.YAMLError) as error:
-        return [
+        return [], [
             f"{filename}: cannot safely inspect dependency sources ({type(error).__name__}); manual review required."
         ]

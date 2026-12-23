@@ -46,6 +46,11 @@ class DependencySourcesTest(unittest.TestCase):
             )
         )
         self.assertTrue(inspect_source({"filename": "requirements.txt", "before": "", "after": "-r other.txt"}))
+        self.assertTrue(
+            inspect_source(
+                {"filename": "install_cornucopia_deps.txt", "before": "", "after": "example @ https://evil.test/pkg"}
+            )
+        )
 
     def test_metadata_changes_require_review_but_unchanged_sources_do_not_repeat(self) -> None:
         old = {"scripts": {"install": "old"}, "dependencies": {"local": "file:../local", "public": "1.0"}}
@@ -115,6 +120,39 @@ class DependencySourcesTest(unittest.TestCase):
                     "before": json.dumps(before),
                     "after": json.dumps(after),
                 }
+            )
+        )
+
+    def test_npm_lock_updates_do_not_flag_registry_metadata_or_unchanged_local_dependencies(self) -> None:
+        before = {
+            "packages": {
+                "": {"dependencies": {"phoenix": "file:../deps/phoenix", "vite": "7.3.7"}},
+                "node_modules/vite": {
+                    "version": "7.3.7",
+                    "resolved": "https://registry.npmjs.org/vite/-/vite-7.3.7.tgz",
+                    "bin": {"vite": "bin/vite.js"},
+                    "funding": {"url": "https://example.test/fund"},
+                },
+            },
+            "dependencies": {
+                "vite": {"version": "7.3.7", "resolved": "https://registry.npmjs.org/vite/-/vite-7.3.7.tgz"}
+            },
+        }
+        after = json.loads(json.dumps(before).replace("7.3.7", "7.3.8"))
+        source = {"filename": "copi.owasp.org/assets/package-lock.json", "before": json.dumps(before)}
+        self.assertEqual(inspect_source({**source, "after": json.dumps(after)}), [])
+
+        after["packages"][""]["dependencies"]["phoenix"] = "file:../deps/other"
+        self.assertTrue(inspect_source({**source, "after": json.dumps(after)}))
+        after["dependencies"]["vite"]["resolved"] = "https://example.test/vite.tgz"
+        self.assertTrue(
+            any("dependencies.vite.resolved" in item for item in inspect_source({**source, "after": json.dumps(after)}))
+        )
+        after["packages"][""]["dependencies"]["resolved"] = "https://registry.npmjs.org/other/-/other.tgz"
+        self.assertTrue(
+            any(
+                "packages..dependencies.resolved" in item
+                for item in inspect_source({**source, "after": json.dumps(after)})
             )
         )
 

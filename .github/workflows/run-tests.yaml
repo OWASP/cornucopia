@@ -5,18 +5,27 @@ on:
 permissions:
   contents: read
 jobs:
-  hardening:
-    name: Harden runner
-    uses: ./.github/workflows/hardening.yaml
   runtests:
     name: Run Tests
-    needs: hardening
     runs-on: ubuntu-latest
     steps:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            ubuntu.com:443
+            *.ubuntu.com:443
+            keys.openpgp.org:443
+            azure.archive.ubuntu.com:80
+            deb.debian.org:80
+            tuf-repo-cdn.sigstore.dev:443
+            pypi.org:443
+            files.pythonhosted.org:443
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -26,7 +35,7 @@ jobs:
           lfs: true
       # Set the pip environment up
       - name: Get Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
           cache: 'pipenv' # caching pip dependencies
