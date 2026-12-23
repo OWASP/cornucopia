@@ -13,7 +13,7 @@
         permissions:
           contents: read
       pre-release:
-        needs: [hardening, pdf-decks]
+        needs: [pdf-decks]
         name: "Pre Release"
         permissions:
           contents: write
@@ -296,7 +296,7 @@
                 output/owasp_cornucopia_companion_1.0_en.zip
                 output/owasp_cornucopia_companion_1.0_fa.zip
       sbom:
-        needs: [hardening, pre-release]
+        needs: [pre-release]
         name: SBOM
         uses: ./.github/workflows/sbom-generate.yml
         secrets: inherit
@@ -308,7 +308,7 @@
           release_id: ${{ needs.pre-release.outputs.release_id }}
           uploaded_release_id: ${{ needs.pre-release.outputs.uploaded_release_id }}
       publish-release:
-        needs: [hardening, pre-release, sbom]
+        needs: [pre-release, sbom]
         name: Publish Pre-release
         runs-on: ubuntu-latest
         permissions:

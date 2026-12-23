@@ -129,7 +129,6 @@ jobs:
             .github/workflows/deploy-website-production.yml
             .github/workflows/deploy-website-staging.yml
             .github/workflows/guarddog-cache.yml
-            .github/workflows/hardening.yaml
             .github/workflows/pdf-decks.yaml
             .github/workflows/pre-release.yml
             .github/workflows/release.yml

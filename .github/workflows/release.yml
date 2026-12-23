@@ -50,7 +50,7 @@
             run: python -m scripts.ci.release prepare
       pdf-decks:
         name: Build PDF card decks
-        needs: [hardening, prepare-release]
+        needs: [prepare-release]
         uses: ./.github/workflows/pdf-decks.yaml
         permissions:
           contents: read
@@ -58,7 +58,7 @@
           commit_sha: ${{ needs.prepare-release.outputs.commit_sha }}
       tagged-release:
         name: "Tagged Release"
-        needs: [hardening, prepare-release, pdf-decks]
+        needs: [prepare-release, pdf-decks]
         permissions:
           contents: write
         runs-on: ubuntu-latest
@@ -278,7 +278,7 @@
                 resources/case/owasp_cornucopia_mobileapp_2.0_case_*.pdf
                 resources/case/owasp_cornucopia_companion_1.0_case_*.pdf
       sbom:
-        needs: [hardening, prepare-release, tagged-release]
+        needs: [prepare-release, tagged-release]
         name: SBOM
         uses: ./.github/workflows/sbom-generate.yml
         secrets: inherit
@@ -290,7 +290,7 @@
           release_id: ${{ needs.prepare-release.outputs.release_id }}
           uploaded_release_id: ${{ needs.tagged-release.outputs.release_id }}
       publish-release:
-        needs: [hardening, prepare-release, tagged-release, sbom]
+        needs: [prepare-release, tagged-release, sbom]
         name: Publish Release
         runs-on: ubuntu-latest
         permissions:
