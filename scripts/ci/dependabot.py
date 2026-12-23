@@ -9,21 +9,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from scripts.ci.dependency_safety import escape_markdown
 from scripts.ci.github import GitHub, output
 
-ALLOWED_PATHS = {
-    "requirements.txt",
-    "Pipfile",
-    "Pipfile.lock",
-    ".clusterfuzzlite/Pipfile",
-    "cornucopia.owasp.org/package.json",
-    "cornucopia.owasp.org/pnpm-lock.yaml",
-    "copi.owasp.org/package-lock.json",
-    "copi.owasp.org/assets/package.json",
-    "copi.owasp.org/assets/package-lock.json",
-    "copi.owasp.org/mix.exs",
-    "copi.owasp.org/mix.lock",
-}
+POLICY_COMMENT = "<!-- dependabot-approval:major-version -->"
 
 
 def files_digest(files: list[dict[str, Any]], expected_count: int) -> str:
@@ -33,10 +22,10 @@ def files_digest(files: list[dict[str, Any]], expected_count: int) -> str:
     return hashlib.sha256(json.dumps(paths, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
-def files_allowed(files: list[dict[str, Any]]) -> bool:
+def files_allowed(files: list[dict[str, Any]], allowed_paths: set[str]) -> bool:
     return bool(files) and all(
-        file["filename"] in ALLOWED_PATHS
-        and (not file.get("previous_filename") or file["previous_filename"] in ALLOWED_PATHS)
+        file["filename"] in allowed_paths
+        and (not file.get("previous_filename") or file["previous_filename"] in allowed_paths)
         for file in files
     )
 
@@ -74,13 +63,19 @@ def start_policy(github: GitHub) -> None:
 
 
 def file_policy(github: GitHub) -> None:
+    allowed_paths = os.environ.get("ALLOWED_DEPENDENCY_FILES", "").splitlines()
+    if not allowed_paths or any(
+        not re.fullmatch(r"[a-zA-Z0-9._/-]+", path) or any(part in {"", ".", ".."} for part in path.split("/"))
+        for path in allowed_paths
+    ):
+        raise ValueError("Invalid dependency-file allowlist")
     before = current_event_pr(github)
     files = github.pages(f"pulls/{before['number']}/files")
     digest = files_digest(files, before["changed_files"])
     after = current_event_pr(github)
     if revision(before) != revision(after) or before["changed_files"] != after["changed_files"]:
         raise ValueError("Pull request changed while checking its files")
-    output("files_allowed", files_allowed(files))
+    output("files_allowed", files_allowed(files, set(allowed_paths)))
     output("files_sha", digest)
 
 
@@ -93,31 +88,65 @@ def leading_version_number(version: object) -> int:
     return int(match[1])
 
 
-def versions_allowed(metadata: str) -> bool:
+def version_changes(metadata: str) -> list[tuple[str, str, str]] | None:
     try:
         dependencies = json.loads(metadata)
         if not isinstance(dependencies, list) or not dependencies:
             raise ValueError("Missing updated dependency metadata")
+        changes: list[tuple[str, str, str]] = []
         for dependency in dependencies:
             if not isinstance(dependency, dict):
                 raise ValueError("Invalid updated dependency metadata")
-            previous = leading_version_number(dependency.get("prevVersion"))
-            current = leading_version_number(dependency.get("newVersion"))
-            if previous != current:
-                logging.info("A dependency's leftmost version number changed; manual approval required")
-                return False
+            previous, current = dependency.get("prevVersion"), dependency.get("newVersion")
+            if not isinstance(previous, str) or not isinstance(current, str):
+                raise ValueError("Missing or invalid dependency version")
+            if leading_version_number(previous) != leading_version_number(current):
+                name = dependency.get("dependencyName")
+                name = re.sub(r"[\x00-\x1f\x7f]", " ", name[:200]) if isinstance(name, str) and name else "Dependency"
+                changes.append((name, previous, current))
     except ValueError as error:
         logging.warning("Cannot confirm dependency version eligibility: %s", error)
-        return False
-    return True
+        return None
+    if changes:
+        logging.info("A dependency's leftmost version number changed; manual approval required")
+    return changes
+
+
+def comment_version_changes(github: GitHub, pr: dict[str, Any], changes: list[tuple[str, str, str]]) -> None:
+    lines = [
+        POLICY_COMMENT,
+        "### Dependabot automatic approval: manual review required",
+        f"Revision: {pr['head']['sha']}",
+        "",
+        "The leftmost version number changed; this update is not eligible for automatic approval:",
+    ]
+    unique_changes = sorted(set(changes))
+    for name, previous, current in unique_changes[:50]:
+        lines.append(f"- {escape_markdown(name)}: `{previous}` to `{current}`")
+    if len(unique_changes) > 50:
+        lines.append("Additional changes are omitted; see the Dependabot metadata in the workflow logs.")
+    body = "\n".join(lines)
+    comments = github.pages(f"issues/{pr['number']}/comments")
+    if any(
+        comment.get("user", {}).get("login") == "github-actions[bot]" and comment.get("body") == body
+        for comment in comments
+    ):
+        return
+    current_event_pr(github)
+    github.repo(f"issues/{pr['number']}/comments", "POST", {"body": body})
 
 
 def record_policy(github: GitHub) -> None:
     pr = current_event_pr(github)
     digest = os.environ["FILES_SHA"]
+    changes = (
+        version_changes(os.environ.get("UPDATED_DEPENDENCIES", ""))
+        if os.environ["METADATA_RESULT"] == "success"
+        else None
+    )
     allowed = (
         os.environ["METADATA_RESULT"] == "success"
-        and versions_allowed(os.environ.get("UPDATED_DEPENDENCIES", ""))
+        and changes == []
         and os.environ["FILES_ALLOWED"] == "true"
         and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
     )
@@ -127,6 +156,8 @@ def record_policy(github: GitHub) -> None:
         "success",
         f"files-sha256:{digest}" if allowed else "Not eligible for automatic approval",
     )
+    if changes:
+        comment_version_changes(github, pr, changes)
 
 
 def discover(github: GitHub) -> None:
@@ -226,6 +257,22 @@ def matching_build(runs: dict[str, Any], pr: dict[str, Any], repository: str) ->
     return latest is not None and latest["status"] == "completed" and latest["conclusion"] == "success"
 
 
+def matching_dependency_review(runs: dict[str, Any], pr: dict[str, Any], repository: str) -> bool:
+    if runs["total_count"] > 100:
+        raise ValueError("Too many matching dependency review runs to select safely")
+    matching = [
+        run
+        for run in runs["workflow_runs"]
+        if run["head_sha"] == pr["head"]["sha"]
+        and run["head_branch"] == pr["head"]["ref"]
+        and (run["head_repository"] or {}).get("full_name", "").lower() == repository.lower()
+        and run["event"] == "pull_request"
+        and run["path"] == ".github/workflows/dependency-review.yml"
+    ]
+    latest = max(matching, key=lambda run: run["id"]) if matching else None
+    return latest is not None and latest["status"] == "completed" and latest["conclusion"] == "success"
+
+
 def patch_evidence(github: GitHub, pr: dict[str, Any], statuses: list[dict[str, Any]]) -> bool:
     head, number = pr["head"]["sha"], pr["number"]
     policy = latest_status(statuses, f"dependabot-patch-policy/pr-{number}")
@@ -308,6 +355,12 @@ def approve(github: GitHub, number: int, now: datetime | None = None) -> None:
     if not matching_build(runs, pr, github.repository):
         logging.info("The latest matching build is not successful; waiting for a later evaluation")
         return
+    dependency_reviews = github.repo(
+        f"actions/workflows/dependency-review.yml/runs?event=pull_request&head_sha={head}&per_page=100"
+    )
+    if not matching_dependency_review(dependency_reviews, pr, github.repository):
+        logging.info("The latest matching dependency review is not successful; waiting for a later evaluation")
+        return
     if not safety_evidence(github, pr, statuses):
         return
     review = github.review_state(number)
@@ -340,7 +393,7 @@ def approve(github: GitHub, number: int, now: datetime | None = None) -> None:
         logging.info("Approved the checked revision")
     if review["autoMergeRequest"] is None:
         subprocess.run(
-            ["gh", "pr", "merge", "--auto", f"{github.server}/{github.repository}/pull/{number}"], check=True
+            ["gh", "pr", "merge", "--auto", "--merge", f"{github.server}/{github.repository}/pull/{number}"], check=True
         )
     logging.info("Approval and auto-merge evaluation completed")
 

@@ -3,6 +3,7 @@ import base64
 import concurrent.futures
 import hashlib
 import html
+import importlib.metadata
 import importlib.util
 import json
 import logging
@@ -10,14 +11,17 @@ import math
 import os
 import re
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
 import time
 import tomllib
+from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, TypeGuard
 from urllib.parse import quote, unquote, urlsplit
 from urllib.request import Request, build_opener
 
@@ -26,25 +30,199 @@ from scripts.ci.github import GitHub, NoRedirect, output
 STATUS = "Dependency safety"
 MARKER = "<!-- dependency-safety:first:"
 FOLLOW_UP = "<!-- dependency-safety:follow-up -->"
-SCANNER_VERSIONS = {"guarddog": "3.2.0", "hex": "2.8.0"}
-GUARDDOG_BLOCKING_SCORE = 7.0
-LOCKFILES = (
-    "Pipfile.lock",
-    "copi.owasp.org/package-lock.json",
-    "copi.owasp.org/assets/package-lock.json",
-    "cornucopia.owasp.org/pnpm-lock.yaml",
-)
-MANIFEST_LOCKS = {
-    "Pipfile": "Pipfile.lock",
-    ".clusterfuzzlite/Pipfile": None,
-    "copi.owasp.org/assets/package.json": "copi.owasp.org/assets/package-lock.json",
-    "cornucopia.owasp.org/package.json": "cornucopia.owasp.org/pnpm-lock.yaml",
-}
-SCAN_INPUTS = (*LOCKFILES, "requirements.txt", *MANIFEST_LOCKS)
-GUARDDOG_RATE_LIMIT = re.compile(
+DEFAULT_GUARDDOG_RATE_LIMIT = (
     r"(?:Network error: 429 Client Error: Too Many Requests for url: (?P<url>https://\S+)\r?\n"
     r"Failed to download new cache data from (?P=url)\r?\n?)+"
 )
+
+
+@dataclass(frozen=True)
+class SafetySettings:
+    hex_scanner_version: str
+    vet_scanner_version: str
+    vet_blocking_score: float
+    guarddog_blocking_score: float
+    guarddog_rate_limit: str
+    manifest_locks: dict[str, str | None]
+    requirement_files: tuple[str, ...]
+
+    @property
+    def lockfiles(self) -> tuple[str, ...]:
+        return tuple(lock for lock in self.manifest_locks.values() if lock is not None)
+
+    @property
+    def scan_inputs(self) -> tuple[str, ...]:
+        return (*self.lockfiles, *self.requirement_files, *self.manifest_locks)
+
+    def digest(self, command: str | None = None) -> str:
+        data = self.__dict__.copy()
+        if command == "common":
+            data = {key: value for key, value in data.items() if key in {"manifest_locks", "requirement_files"}}
+        elif command == "guarddog":
+            data = {
+                key: value for key, value in data.items() if not key.startswith("vet_") and key != "hex_scanner_version"
+            }
+        elif command == "vet":
+            data = {
+                key: value
+                for key, value in data.items()
+                if key.startswith("vet_") or key in {"manifest_locks", "requirement_files"}
+            }
+        elif command == "hex":
+            data = {
+                key: value
+                for key, value in data.items()
+                if key in {"hex_scanner_version", "manifest_locks", "requirement_files"}
+            }
+        return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def valid_config_path(path: object) -> TypeGuard[str]:
+    return (
+        isinstance(path, str)
+        and len(path) <= 500
+        and bool(re.fullmatch(r"[a-zA-Z0-9._/-]+", path))
+        and all(part not in {"", ".", "..", ".git"} for part in path.split("/"))
+    )
+
+
+def parse_config_json(value: str) -> Any:
+    def unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in result:
+                raise ValueError("Duplicate dependency safety configuration key")
+            result[key] = item
+        return result
+
+    return json.loads(value, object_pairs_hook=unique_keys)
+
+
+def is_config_object(value: object) -> TypeGuard[dict[str, Any]]:
+    return isinstance(value, dict) and all(isinstance(key, str) for key in value)
+
+
+def is_config_list(value: object) -> TypeGuard[list[Any]]:
+    return isinstance(value, list)
+
+
+def validate_hex_version(version: object) -> str:
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", version):
+        raise ValueError("Invalid Hex scanner version")
+    return version
+
+
+def validate_report_path(value: str) -> str:
+    if not valid_config_path(value):
+        raise argparse.ArgumentTypeError("Invalid GuardDog report path")
+    return value
+
+
+def validate_job_result(value: str) -> str:
+    if value not in {"success", "failure", "cancelled", "skipped"}:
+        raise argparse.ArgumentTypeError("Invalid dependency safety job result")
+    return value
+
+
+def parse_requirement_files(raw_requirements: object) -> tuple[str, ...]:
+    if not is_config_list(raw_requirements):
+        raise ValueError("Invalid configured requirements paths")
+    requirements: list[str] = []
+    for path in raw_requirements:
+        if not valid_config_path(path):
+            raise ValueError("Invalid configured requirements path")
+        if PurePosixPath(path).suffix not in {".in", ".txt"}:
+            raise ValueError("Unsupported configured requirements file type")
+        requirements.append(path)
+    return tuple(requirements)
+
+
+def parse_manifest_locks(raw_manifests: object) -> dict[str, str | None]:
+    if not is_config_object(raw_manifests):
+        raise ValueError("Invalid manifest-to-lockfile mapping")
+    manifests: dict[str, str | None] = {}
+    for manifest, lock in raw_manifests.items():
+        if not valid_config_path(manifest) or (lock is not None and not valid_config_path(lock)):
+            raise ValueError("Invalid manifest-to-lockfile path")
+        name = PurePosixPath(manifest).name
+        if name not in {"Pipfile", "package.json"} or (name == "package.json" and lock is None):
+            raise ValueError("Unsupported manifest-to-lockfile mapping")
+        if lock is not None and (
+            PurePosixPath(lock).parent != PurePosixPath(manifest).parent
+            or PurePosixPath(lock).name
+            not in ({"Pipfile.lock"} if name == "Pipfile" else {"package-lock.json", "pnpm-lock.yaml"})
+        ):
+            raise ValueError("Manifest companion must be a matching lockfile in the same directory")
+        manifests[manifest] = lock
+    return manifests
+
+
+def parse_scanner_settings(data: Mapping[str, Any]) -> tuple[str, str, float, float, str]:
+    hex_version = validate_hex_version(data["hex_scanner_version"])
+    vet_version = validate_hex_version(data["vet_scanner_version"])
+    pattern = data["guarddog_rate_limit"]
+    allowed_pattern_chars = set(string.ascii_letters + string.digits + r" ()[]{}?*+.^$\|:,/_<>=!%@-")
+    if (
+        not isinstance(pattern, str)
+        or not pattern
+        or len(pattern) > 2048
+        or any(char not in allowed_pattern_chars for char in pattern)
+    ):
+        raise ValueError("Invalid GuardDog rate-limit pattern")
+    try:
+        re.compile(pattern)
+        guarddog_score_text = str(data["guarddog_blocking_score"])
+        vet_score_text = str(data["vet_blocking_score"])
+        if not re.fullmatch(r"[0-9]{1,2}(?:\.[0-9]{1,4})?", guarddog_score_text) or not re.fullmatch(
+            r"[0-9]{1,3}(?:\.[0-9]{1,4})?", vet_score_text
+        ):
+            raise ValueError("Invalid GuardDog blocking score")
+        guarddog_score = float(guarddog_score_text)
+        vet_score = float(vet_score_text)
+    except (KeyError, TypeError, ValueError, re.error) as error:
+        raise ValueError("Invalid dependency safety threshold or rate-limit pattern") from error
+    if (
+        not math.isfinite(guarddog_score)
+        or not 0 <= guarddog_score <= 10
+        or isinstance(data["guarddog_blocking_score"], bool)
+    ):
+        raise ValueError("GuardDog blocking score must be between 0 and 10")
+    if not math.isfinite(vet_score) or not 0 <= vet_score <= 100 or isinstance(data["vet_blocking_score"], bool):
+        raise ValueError("Vet blocking score must be between 0 and 100")
+    return hex_version, vet_version, vet_score, guarddog_score, pattern
+
+
+def load_settings(values: Mapping[str, str | None]) -> SafetySettings:
+    required = {
+        "hex_scanner_version",
+        "vet_scanner_version",
+        "vet_blocking_score",
+        "guarddog_blocking_score",
+        "guarddog_rate_limit",
+        "manifest_locks",
+        "requirement_files",
+    }
+    if set(values) != required:
+        raise ValueError("Missing or unknown dependency safety configuration inputs")
+    data: dict[str, Any] = {}
+    for key, value in values.items():
+        if key == "guarddog_rate_limit" and value is None:
+            value = DEFAULT_GUARDDOG_RATE_LIMIT
+        if value is None:
+            raise ValueError(f"Missing dependency safety configuration input: {key}")
+        if len(value) > 50000:
+            raise ValueError("Dependency safety configuration input is too large")
+        data[key] = parse_config_json(value) if key in {"manifest_locks", "requirement_files"} else value
+    hex_version, vet_version, vet_score, guarddog_score, pattern = parse_scanner_settings(data)
+    requirements = parse_requirement_files(data.get("requirement_files"))
+    manifests = parse_manifest_locks(data.get("manifest_locks"))
+    settings = SafetySettings(hex_version, vet_version, vet_score, guarddog_score, pattern, manifests, requirements)
+    if len(settings.scan_inputs) != len(set(settings.scan_inputs)):
+        raise ValueError("Duplicate dependency safety input paths")
+    return settings
+
+
+SETTINGS: SafetySettings
 
 # ASVS V1.5: Mix evaluates locks. Its own parser must reject all non-literal AST nodes first.
 HEX_VALIDATOR = """
@@ -68,6 +246,16 @@ sources = Enum.flat_map(entries, fn
   {name, value} -> [{to_string(name), Macro.to_string(value)}]
 end) |> Map.new()
 File.write!(Path.join(directory, "source-review.json"), JSON.encode!(sources))
+dependencies = Enum.flat_map(entries, fn
+  {name, {:{}, _, [:hex, package, version, _, _, _, "hexpm", _]}}
+      when is_atom(package) and is_binary(version) ->
+    [%{"name" => to_string(name), "package" => to_string(package), "version" => version}]
+  {name, {:{}, _, [:hex, package, version, _, _, _, "hexpm"]}}
+      when is_atom(package) and is_binary(version) ->
+    [%{"name" => to_string(name), "package" => to_string(package), "version" => version}]
+  _ -> []
+end)
+File.write!(Path.join(directory, "dependencies.json"), JSON.encode!(dependencies))
 File.write!(Path.join(directory, "mix.lock"), lock)
 """
 
@@ -75,6 +263,17 @@ File.write!(Path.join(directory, "mix.lock"), lock)
 def audit(name: str, **details: Any) -> None:
     record = {"timestamp": datetime.now(timezone.utc).isoformat(), **details}
     Path(f"dependency-audit-{name}.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+
+
+def scanner_version(command: str) -> str:
+    if command == "hex":
+        return SETTINGS.hex_scanner_version
+    if command == "vet":
+        return SETTINGS.vet_scanner_version
+    try:
+        return importlib.metadata.version("guarddog")
+    except importlib.metadata.PackageNotFoundError:
+        return "not installed"
 
 
 def packages_from_diff(diff: list[dict[str, Any]]) -> list[dict[str, str]]:
@@ -111,15 +310,21 @@ def dependency_kind(filename: str) -> str | None:
     name = PurePosixPath(filename).name
     if name in {"package.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", ".npmrc"}:
         return "npm"
-    if name in {
-        "Pipfile",
-        "Pipfile.lock",
-        "pyproject.toml",
-        "poetry.lock",
-        "uv.lock",
-        ".pypirc",
-        "pip.conf",
-    } or re.search(r"(?:^|[-_])requirements[^/]*\.(txt|in)$", name):
+    if (
+        filename in SETTINGS.requirement_files
+        or name
+        in {
+            "Pipfile",
+            "Pipfile.lock",
+            "pyproject.toml",
+            "poetry.lock",
+            "uv.lock",
+            ".pypirc",
+            "pip.conf",
+            "install_cornucopia_deps.txt",
+        }
+        or re.search(r"(?:^|[-_])requirements[^/]*\.(txt|in)$", name)
+    ):
         return "pip"
     if name in {"mix.exs", "mix.lock"}:
         return "hex"
@@ -333,9 +538,9 @@ def pnpm_lock_packages(filename: str, data: dict[str, Any]) -> tuple[list[tuple[
 def locked_packages(filename: str, content: str) -> tuple[list[dict[str, str]], dict[str, str]]:
     from scripts.ci.dependency_sources import leaves
 
-    if filename not in (*LOCKFILES, "requirements.txt"):
+    if filename not in (*SETTINGS.lockfiles, *SETTINGS.requirement_files):
         raise ValueError("Unsupported lockfile")
-    if filename == "requirements.txt":
+    if filename in SETTINGS.requirement_files:
         candidates, skipped = requirement_packages(content)
     else:
         if filename.endswith("pnpm-lock.yaml"):
@@ -349,7 +554,7 @@ def locked_packages(filename: str, content: str) -> tuple[list[dict[str, str]], 
             raise ValueError(f"{filename}: invalid lockfile")
         parser = (
             pipfile_packages
-            if filename == "Pipfile.lock"
+            if PurePosixPath(filename).name == "Pipfile.lock"
             else npm_lock_packages if filename.endswith("package-lock.json") else pnpm_lock_packages
         )
         candidates, skipped = parser(filename, data)
@@ -368,7 +573,7 @@ def pip_manifest_lock(filename: str, content: str | None) -> dict[str, Any]:
     lock = json.loads(content)
     if not isinstance(lock, dict):
         raise ValueError(f"{filename}: invalid companion lockfile")
-    locked_packages("Pipfile.lock", content)
+    pipfile_packages(filename, lock)
     return lock
 
 
@@ -490,7 +695,7 @@ def npm_manifest_packages(
 def manifest_packages(
     filename: str, content: str, lock_content: str | None
 ) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
-    lock_name = MANIFEST_LOCKS[filename]
+    lock_name = SETTINGS.manifest_locks[filename]
     if filename.endswith("Pipfile"):
         return pip_manifest_packages(filename, content, lock_content)
     if lock_name is None or lock_content is None:
@@ -523,14 +728,14 @@ def prepare_lockfiles(
     github: GitHub, head: str, files: list[dict[str, Any]], sources: list[dict[str, str | None]], policy: dict[str, Any]
 ) -> list[dict[str, str | None]]:
     inventory = discover_lockfiles()
-    missing = set(LOCKFILES) - set(inventory)
+    missing = set(SETTINGS.lockfiles) - set(inventory)
     if missing:
         raise ValueError(f"Expected lockfiles are missing from the trusted checkout: {sorted(missing)}")
     for filename in inventory:
-        if filename not in LOCKFILES and filename != "copi.owasp.org/mix.lock":
+        if filename not in SETTINGS.lockfiles and filename != "copi.owasp.org/mix.lock":
             policy["warnings"].append(f"{filename}: lockfile is not included in the diff scan inventory.")
     lock_files = []
-    for filename in SCAN_INPUTS:
+    for filename in SETTINGS.scan_inputs:
         changed = next((source for source in sources if source["filename"] == filename), None)
         content = changed["after"] if changed else read_content(github, filename, head)
         lock_files.append(
@@ -541,7 +746,7 @@ def prepare_lockfiles(
         if (
             PurePosixPath(filename).name
             in {"Pipfile.lock", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml"}
-            and filename not in LOCKFILES
+            and filename not in SETTINGS.lockfiles
         ):
             policy["warnings"].append(f"{filename}: lockfile is not included in the diff scan inventory.")
     return lock_files
@@ -559,6 +764,7 @@ def prepare(github: GitHub) -> None:
         "run": github.run_id,
         "attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
         "event": os.environ["GITHUB_EVENT_NAME"],
+        "settingsDigest": SETTINGS.digest("common"),
     }
     audit("context", **details)
     github.status(head, STATUS, "pending", "Checking npm, PyPI, Hex and Actions dependencies")
@@ -750,14 +956,33 @@ def blocking_guarddog_finding(finding: dict[str, Any]) -> bool:
         isinstance(score, (int, float))
         and not isinstance(score, bool)
         and math.isfinite(score)
-        and GUARDDOG_BLOCKING_SCORE <= score <= 10
+        and SETTINGS.guarddog_blocking_score <= score <= 10
     )
+
+
+def is_guarddog_rate_limit(diagnostic: str) -> bool:
+    # ASVS V1.3.8: Bound execution of a configurable regex against scanner output.
+    program = "import json,re,sys; p,s=json.load(sys.stdin); sys.exit(0 if re.fullmatch(p,s) else 1)"
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", program],
+            input=json.dumps([SETTINGS.guarddog_rate_limit, diagnostic]),
+            text=True,
+            capture_output=True,
+            timeout=2,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("GuardDog rate-limit pattern timed out") from error
+    if result.returncode not in {0, 1}:
+        raise ValueError("GuardDog rate-limit pattern could not be evaluated")
+    return result.returncode == 0
 
 
 def run_guarddog(args: list[str], directory: str) -> subprocess.CompletedProcess[str]:
     for delay in (5, 15, 0):
         result = run_bounded(args, directory, 300)
-        if not result.stderr or not GUARDDOG_RATE_LIMIT.fullmatch(result.stderr) or not delay:
+        if not result.stderr or not delay or not is_guarddog_rate_limit(result.stderr):
             return result
         try:
             data = json.loads(result.stdout)
@@ -998,7 +1223,7 @@ def scan_guarddog(packages: list[dict[str, str]], context: dict[str, Any]) -> di
         from scripts.ci.dependency_sources import inspect_source_report
 
         for source in context["sources"]:
-            reasons, source_warnings = inspect_source_report(source)
+            reasons, source_warnings = inspect_source_report(source, SETTINGS.requirement_files)
             manual.extend(reasons)
             warnings.extend(source_warnings)
         manual = sorted(set(manual))
@@ -1030,11 +1255,11 @@ def prepare_locked_source(
     before = source["before"]
     if before is not None and not isinstance(before, str):
         raise ValueError("invalid baseline")
-    if filename not in MANIFEST_LOCKS:
+    if filename not in SETTINGS.manifest_locks:
         selected, skipped = locked_packages(filename, content)
         previous, previous_skipped = locked_packages(filename, before) if before is not None else ([], {})
         return selected, previous, skipped, previous_skipped
-    companion = MANIFEST_LOCKS[filename]
+    companion = SETTINGS.manifest_locks[filename]
     lock_source = sources.get(companion) if companion is not None else None
     lock_content = lock_source["content"] if lock_source else None
     selected, skipped, problems = manifest_packages(filename, content, lock_content)
@@ -1065,9 +1290,11 @@ def prepare_locked_jobs(
 ) -> tuple[dict[str, dict[str, Any]], dict[tuple[str, str, str, str], dict[str, str]]]:
     from yaml import YAMLError
 
-    sources_by_name = {source["filename"]: source for source in inputs if source.get("filename") in SCAN_INPUTS}
-    unknown_projects = {dependency_project(filename) for filename in set(SCAN_INPUTS) - set(sources_by_name)}
-    if len(inputs) != len(SCAN_INPUTS) or set(sources_by_name) != set(SCAN_INPUTS):
+    sources_by_name = {
+        source["filename"]: source for source in inputs if source.get("filename") in SETTINGS.scan_inputs
+    }
+    unknown_projects = {dependency_project(filename) for filename in set(SETTINGS.scan_inputs) - set(sources_by_name)}
+    if len(inputs) != len(SETTINGS.scan_inputs) or set(sources_by_name) != set(SETTINGS.scan_inputs):
         warnings.append("Lockfile inventory is incomplete or contains unexpected entries.")
     projects: dict[str, dict[str, Any]] = {}
     jobs: dict[tuple[str, str, str, str], dict[str, str]] = {}
@@ -1146,7 +1373,7 @@ def scan_locked_guarddog(packages: list[dict[str, str]], context: dict[str, Any]
     manual = list(context["manualReview"])
     warnings = list(context.get("warnings", []))
     for source in context["sources"]:
-        reasons, source_warnings = inspect_source_report(source)
+        reasons, source_warnings = inspect_source_report(source, SETTINGS.requirement_files)
         manual.extend(reasons)
         warnings.extend(source_warnings)
     findings: list[dict[str, Any]] = []
@@ -1279,18 +1506,172 @@ def scan_hex(lock: str, baseline: str = "") -> dict[str, Any]:
         return report
 
 
-def flagged(guarddog: dict[str, Any], hex_report: dict[str, Any]) -> bool:
+def vet_scanner_project() -> Path:
+    project = Path(os.environ.get("VET_SCANNER_PROJECT", "scripts/ci/vet-scanner")).resolve()
+    if not (project / "mix.exs").is_file() or not (project / "mix.lock").is_file():
+        raise ValueError("Vet scanner project is unavailable")
+    return project
+
+
+def vet_dependencies(root: Path) -> list[dict[str, str]]:
+    raw = json.loads((root / "dependencies.json").read_text(encoding="utf-8"))
+    if not isinstance(raw, list):
+        raise ValueError("Invalid validated Hex dependency inventory")
+    dependencies: list[dict[str, str]] = []
+    for item in raw:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("name"), str)
+            or not isinstance(item.get("package"), str)
+            or not isinstance(item.get("version"), str)
+            or not re.fullmatch(r"[a-z][a-z0-9_]*", item["name"])
+            or not re.fullmatch(r"[a-z][a-z0-9_]*", item["package"])
+            or not re.fullmatch(r"[0-9][0-9A-Za-z.!+_-]*", item["version"])
+        ):
+            raise ValueError("Invalid Hex dependency inventory entry")
+        dependencies.append(item)
+    return dependencies
+
+
+def vet_result(report: dict[str, Any], status: int, download_warnings: list[str]) -> dict[str, Any]:
+    dependencies = report.get("dependencies")
+    if not isinstance(dependencies, list):
+        raise ValueError("Vet scan did not produce a complete JSON report")
+    warnings = list(download_warnings)
+    findings: list[dict[str, Any]] = []
+    scanned = 0
+    for dependency in dependencies:
+        if not isinstance(dependency, dict):
+            warnings.append("Vet audit returned an invalid dependency result.")
+            continue
+        name, version = dependency.get("name"), dependency.get("version")
+        score, items = dependency.get("risk_score"), dependency.get("findings")
+        level = dependency.get("risk_level")
+        if (
+            not isinstance(name, str)
+            or not isinstance(version, str)
+            or not isinstance(score, (int, float))
+            or isinstance(score, bool)
+            or not math.isfinite(score)
+            or not 0 <= score <= 100
+            or not isinstance(level, str)
+            or not isinstance(items, list)
+        ):
+            warnings.append("Vet audit returned an invalid dependency result.")
+            continue
+        scanned += 1
+        normalized_items = [item for item in items if isinstance(item, dict)]
+        if len(normalized_items) != len(items):
+            warnings.append(f"Vet {name}: invalid finding omitted.")
+        findings.append(
+            {
+                "name": name,
+                "version": version,
+                "risk_score": float(score),
+                "risk_level": level,
+                "findings": normalized_items,
+            }
+        )
+    if status != 0:
+        warnings.append("Vet audit failed or returned inconsistent results.")
+    return {
+        "scanned": scanned,
+        "findings": findings,
+        "manualReview": [],
+        "warnings": compact_warnings(warnings),
+    }
+
+
+def fetch_vet_dependency(root: Path, dependency: dict[str, str]) -> str | None:
+    # ASVS V5.3: validated identifiers and exact locked versions prevent path and package substitution.
+    target = root / "deps" / dependency["name"]
+    result = run_bounded(
+        [
+            "mix",
+            "hex.package",
+            "fetch",
+            dependency["package"],
+            dependency["version"],
+            "--unpack",
+            "--output",
+            str(target),
+        ],
+        str(root),
+        180,
+    )
+    if result.returncode != 0:
+        return f"Vet could not fetch {dependency['package']} {dependency['version']}: {result.stderr.strip()}"
+    return None
+
+
+def scan_vet(lock: str) -> dict[str, Any]:
+    if not lock:
+        return {"scanned": 0, "findings": [], "manualReview": []}
+    with tempfile.TemporaryDirectory(prefix="vet-audit-") as directory:
+        root = Path(directory) / "copi.owasp.org"
+        root.mkdir()
+        sources = validate_hex_lock(lock, root)
+        dependencies = vet_dependencies(root)
+        (root / "deps").mkdir()
+        warnings: list[str] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+            futures = [executor.submit(fetch_vet_dependency, root, item) for item in dependencies]
+            for future in concurrent.futures.as_completed(futures):
+                warning = future.result()
+                if warning:
+                    warnings.append(warning)
+        result = run_bounded(
+            [
+                "mix",
+                "vet",
+                "--path",
+                str(root),
+                "--format",
+                "json",
+                "--threshold",
+                "101",
+                "--skip-hex",
+            ],
+            str(vet_scanner_project()),
+            600,
+        )
+        report = vet_result(json.loads(result.stdout), result.returncode, warnings)
+        report["manualReview"] = [
+            f"Vet {name}: non-default registry or Git source was not fetched and requires manual review."
+            for name in sources
+        ]
+        return report
+
+
+def blocking_vet_finding(finding: dict[str, Any]) -> bool:
+    score = finding.get("risk_score")
+    return (
+        isinstance(score, (int, float))
+        and not isinstance(score, bool)
+        and math.isfinite(score)
+        and score >= SETTINGS.vet_blocking_score
+    )
+
+
+def flagged(guarddog: dict[str, Any], hex_report: dict[str, Any], vet_report: dict[str, Any] | None = None) -> bool:
+    vet_report = vet_report or {"findings": []}
     return bool(
         any(blocking_guarddog_finding(finding) for finding in guarddog["findings"])
         or guarddog.get("manualReview")
+        or any(blocking_vet_finding(finding) for finding in vet_report["findings"])
+        or vet_report.get("manualReview")
         or any(item.get("kind") != "advisory" or item.get("severity") == "critical" for item in hex_report["findings"])
         or hex_report.get("manualReview")
     )
 
 
-def result_id(guarddog: dict[str, Any], hex_report: dict[str, Any]) -> str:
-    normalized = json.loads(json.dumps({"guarddog": guarddog, "hex": hex_report}))
+def result_id(guarddog: dict[str, Any], hex_report: dict[str, Any], vet_report: dict[str, Any] | None = None) -> str:
+    reports = {"guarddog": guarddog, "hex": hex_report}
+    if vet_report and any(vet_report.get(field) for field in ("scanned", "findings", "manualReview", "warnings")):
+        reports["vet"] = vet_report
+    normalized = json.loads(json.dumps(reports))
     for report in normalized.values():
+        report.setdefault("findings", [])
         report["manualReview"] = sorted(report.get("manualReview", []))
         report["warnings"] = sorted(report.get("warnings", []))
         for finding in report["findings"]:
@@ -1328,7 +1709,7 @@ def guarddog_score_alert(displayed: list[dict[str, Any]], total: int) -> list[st
         return []
     alert = [
         "> [!WARNING]",
-        f"> **GuardDog blocking risk scores** (threshold: {GUARDDOG_BLOCKING_SCORE:.1f}/10):",
+        f"> **GuardDog blocking risk scores** (threshold: {SETTINGS.guarddog_blocking_score:.1f}/10):",
         ">",
     ]
     for item in displayed:
@@ -1342,15 +1723,34 @@ def guarddog_score_alert(displayed: list[dict[str, Any]], total: int) -> list[st
     return ["\n".join(alert)]
 
 
-def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str, url: str, first: bool) -> str:
-    suspicious = flagged(guarddog, hex_report)
+def vet_finding_line(item: dict[str, Any]) -> str:
+    findings = item.get("findings", [])
+    detail = f"; {len(findings)} source finding(s)" if findings else ""
+    return (
+        f"- Vet: {escape_markdown(item['name'])} {escape_markdown(item['version'])}: "
+        f"risk score {item['risk_score']}/100 ({escape_markdown(item['risk_level'])}){detail}"
+    )
+
+
+def comment_body(
+    guarddog: dict[str, Any],
+    hex_report: dict[str, Any],
+    sha: str,
+    url: str,
+    first: bool,
+    vet_report: dict[str, Any] | None = None,
+) -> str:
+    vet_report = vet_report or {"scanned": 0, "findings": [], "manualReview": [], "warnings": []}
+    suspicious = flagged(guarddog, hex_report, vet_report)
     blocking = [finding for finding in guarddog["findings"] if blocking_guarddog_finding(finding)]
+    vet_blocking = [finding for finding in vet_report["findings"] if blocking_vet_finding(finding)]
     displayed = blocking[:50]
-    warnings = guarddog.get("warnings", []) + hex_report.get("warnings", [])
+    displayed_vet = vet_blocking[:50]
+    warnings = guarddog.get("warnings", []) + vet_report.get("warnings", []) + hex_report.get("warnings", [])
     marker = f"{MARKER}{'flagged' if suspicious else 'warning' if warnings else 'clean'} -->" if first else FOLLOW_UP
     lines = [
         marker,
-        f"<!-- dependency-safety:result:{result_id(guarddog, hex_report)} -->",
+        f"<!-- dependency-safety:result:{result_id(guarddog, hex_report, vet_report)} -->",
         f"### Dependency safety: {'findings detected' if suspicious else 'no blocking findings detected'}"
         + (" (scan warnings)" if warnings else ""),
         f"Revision: {sha}",
@@ -1367,11 +1767,16 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
             else "Hex audit was not completed or was not needed."
         ),
         (
-            f"GuardDog blocks at a package risk score >= {GUARDDOG_BLOCKING_SCORE:.1f}/10 "
-            "(high risk or higher). "
+            f"Vet scanned {vet_report['scanned']} locked Hex dependencies for supply-chain indicators."
+            if vet_report["scanned"]
+            else "Vet did not complete a dependency scan or was not needed."
+        ),
+        (
+            f"GuardDog blocks at a package risk score >= {SETTINGS.guarddog_blocking_score:.1f}/10. "
             f"{len(guarddog['findings']) - len(blocking)} informational package matches do not block merging. "
             "All rule matches and available risk assessments are retained in the GuardDog audit artifact."
         ),
+        f"Vet blocks at a package risk score >= {SETTINGS.vet_blocking_score:.1f}/100.",
         "Hex critical advisories and retired packages block merging; other advisories are reported for review.",
     ]
     lines[4:4] = guarddog_score_alert(displayed, len(blocking))
@@ -1399,9 +1804,14 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
                 f"{', '.join(map(escape_markdown, item['rules']))}"
             )
     lines.extend(hex_finding_line(item) for item in hex_report["findings"])
+    lines.extend(vet_finding_line(item) for item in displayed_vet)
     if len(blocking) > len(displayed):
         lines.append(f"{len(blocking) - len(displayed)} additional blocking packages; see the GuardDog audit artifact.")
-    manual = guarddog.get("manualReview", []) + hex_report.get("manualReview", [])
+    if len(vet_blocking) > len(displayed_vet):
+        lines.append(
+            f"{len(vet_blocking) - len(displayed_vet)} additional blocking Vet packages; see its audit artifact."
+        )
+    manual = guarddog.get("manualReview", []) + vet_report.get("manualReview", []) + hex_report.get("manualReview", [])
     if manual:
         lines.extend(
             [
@@ -1419,7 +1829,8 @@ def comment_body(guarddog: dict[str, Any], hex_report: dict[str, Any], sha: str,
     lines.extend(
         [
             (
-                "**Merging is blocked by this check. Findings require review; they are not proof of malware.**"
+                "**Risky dependencies detected. This pull-request require a manual review. "
+                "If the dependencies stated has been updated, ensure they are not malicious.**"
                 if suspicious
                 else "No blocking findings does not guarantee that dependencies are safe."
             ),
@@ -1438,21 +1849,22 @@ def current_pr(github: GitHub) -> bool:
     return current["state"] == "open" and all(current[key]["sha"] == expected[key]["sha"] for key in ["head", "base"])
 
 
-def read_job_report(name: str) -> dict[str, Any]:
-    report_path = os.environ.get(f"{name.upper()}_REPORT_PATH")
-    if report_path:
+def read_job_report(name: str, inputs: Mapping[str, str]) -> dict[str, Any]:
+    report_path = inputs.get(f"{name}_report_path")
+    inline = inputs.get(f"{name}_report", "")
+    if report_path and (Path(report_path).is_file() or name != "vet" or not inline):
         evidence = json.loads(Path(report_path).read_text(encoding="utf-8"))
         if not isinstance(evidence, dict):
             raise ValueError("Invalid audit evidence shape")
         data = evidence.get("result")
     else:
-        data = json.loads(os.environ.get(f"{name.upper()}_REPORT", ""))
+        data = json.loads(inline)
     if not isinstance(data, dict):
         raise ValueError("Invalid report shape")
     return data
 
 
-def job_report(name: str, job_status: str) -> dict[str, Any]:
+def job_report(name: str, job_status: str, inputs: Mapping[str, str]) -> dict[str, Any]:
     empty: dict[str, Any] = {
         "scanned": False if name == "hex" else 0,
         "findings": [],
@@ -1460,7 +1872,7 @@ def job_report(name: str, job_status: str) -> dict[str, Any]:
         "warnings": [],
     }
     try:
-        report = read_job_report(name)
+        report = read_job_report(name, inputs)
     except (ValueError, OSError) as error:
         report = empty
         report["warnings"].append(f"{name}: scan report unavailable or invalid: {error}")
@@ -1483,43 +1895,68 @@ def job_report(name: str, job_status: str) -> dict[str, Any]:
     return report
 
 
-def report(github: GitHub) -> None:
+def report(github: GitHub, inputs: Mapping[str, str]) -> None:
     pr = github.event["pull_request"]
     details = {"pr": pr["number"], "head": pr["head"]["sha"], "base": pr["base"]["sha"], "url": github.run_url}
     if not current_pr(github):
         audit("decision", **details, decision="stale")
         raise ValueError("Pull request changed during scanning; the current revision needs a new scan")
     state, comment_id = "failure", None
-    jobs = {job: os.environ[f"{job.upper()}_RESULT"] for job in ["prepare", "guarddog", "hex"]}
+    jobs = {job: inputs[f"{job}_result"] for job in ["prepare", "guarddog", "hex"]}
+    if "vet_result" in inputs:
+        jobs["vet"] = inputs["vet_result"]
     try:
-        guarddog = job_report("guarddog", jobs["guarddog"])
-        hex_report = job_report("hex", jobs["hex"])
+        guarddog = job_report("guarddog", jobs["guarddog"], inputs)
+        vet_report: dict[str, Any] = (
+            job_report("vet", jobs["vet"], inputs)
+            if "vet" in jobs
+            else {"scanned": 0, "findings": [], "manualReview": [], "warnings": []}
+        )
+        hex_report = job_report("hex", jobs["hex"], inputs)
+        expected_guarddog_digest = SETTINGS.digest("guarddog")
+        if guarddog.get("settingsDigest") is not None and guarddog["settingsDigest"] not in {
+            expected_guarddog_digest,
+            SETTINGS.digest(),
+        }:
+            guarddog["manualReview"].append("Dependency safety settings differ between scanning and reporting.")
+        if vet_report.get("settingsDigest") is not None and vet_report["settingsDigest"] not in {
+            SETTINGS.digest("vet"),
+            SETTINGS.digest(),
+        }:
+            vet_report["manualReview"].append("Dependency safety settings differ between scanning and reporting.")
         if jobs["prepare"] != "success":
             guarddog.setdefault("warnings", []).append(
                 f"Dependency scan preparation {jobs['prepare']}; scan coverage may be incomplete."
             )
-        if os.environ.get("GUARDDOG_CACHE_RESULT") == "failure":
+        if inputs.get("guarddog_cache_result") == "failure":
             guarddog.setdefault("warnings", []).append("GuardDog feed refresh failed; feed data may be stale.")
         comments = github.pages(f"issues/{pr['number']}/comments")
         if (
             guarddog["scanned"]
             or hex_report["scanned"]
-            or flagged(guarddog, hex_report)
+            or vet_report["scanned"]
+            or flagged(guarddog, hex_report, vet_report)
             or guarddog.get("warnings")
+            or vet_report.get("warnings")
             or hex_report.get("warnings")
             or bot_comments(comments)
-        ) and should_comment(comments, result_id(guarddog, hex_report)):
+        ) and should_comment(comments, result_id(guarddog, hex_report, vet_report)):
             comment = github.repo(
                 f"issues/{pr['number']}/comments",
                 "POST",
                 {
                     "body": comment_body(
-                        guarddog, hex_report, pr["head"]["sha"], github.run_url, not bot_comments(comments)
+                        guarddog,
+                        hex_report,
+                        pr["head"]["sha"],
+                        github.run_url,
+                        not bot_comments(comments),
+                        vet_report,
                     )
                 },
             )
             comment_id = comment["id"]
-        if flagged(guarddog, hex_report):
+        if flagged(guarddog, hex_report, vet_report):
             raise ValueError("Dependency safety findings require review")
         state = "success"
     finally:
@@ -1537,35 +1974,141 @@ def complete(github: GitHub) -> None:
     github.status(pr["head"]["sha"], STATUS, "success", f"base:{pr['base']['sha']}")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "command",
-        choices=["prepare", "guarddog", "seed-guarddog-cache", "warm-guarddog-cache", "hex", "report", "complete"],
-    )
-    command = parser.parse_args().command
-    if command in {"seed-guarddog-cache", "warm-guarddog-cache"}:
-        {"seed-guarddog-cache": seed_guarddog_cache, "warm-guarddog-cache": warm_guarddog_cache}[command]()
-        return
-    if command in {"prepare", "report", "complete"}:
-        {"prepare": prepare, "report": report, "complete": complete}[command](GitHub())
-        return
+def run_scanner(command: str) -> None:
     try:
+        result: dict[str, Any]
         if command == "guarddog" or os.environ.get("NEEDS_HEX") == "true":
             context = json.loads(Path(os.environ["DEPENDENCY_CONTEXT"]).read_text(encoding="utf-8"))
-            result = (
-                scan_guarddog(json.loads(os.environ["PACKAGES"]), context)
-                if command == "guarddog"
-                else scan_hex(context["hexLock"], context["hexBaseline"])
-            )
+            expected_digest = context.get("settingsDigest")
+            if expected_digest != SETTINGS.digest("common"):
+                result = {
+                    "scanned": False if command == "hex" else 0,
+                    "findings": [],
+                    "manualReview": ["Dependency safety settings differ between preparation and scanning."],
+                }
+            else:
+                result = (
+                    scan_guarddog(json.loads(os.environ["PACKAGES"]), context)
+                    if command == "guarddog"
+                    else (
+                        scan_vet(context["hexLock"])
+                        if command == "vet"
+                        else scan_hex(context["hexLock"], context["hexBaseline"])
+                    )
+                )
         else:
-            result = scan_hex("")
-        audit(command, scanner=command, scannerVersion=SCANNER_VERSIONS[command], result=result)
+            result = scan_vet("") if command == "vet" else scan_hex("")
+        if command == "guarddog":
+            result["settingsDigest"] = SETTINGS.digest(command)
+        elif command == "vet":
+            result["settingsDigest"] = SETTINGS.digest(command)
+        audit(command, scanner=command, scannerVersion=scanner_version(command), result=result)
         if command == "hex":
             output("report", json.dumps(result, separators=(",", ":")))
     except (ValueError, OSError, subprocess.SubprocessError) as error:
-        audit(command, scanner=command, scannerVersion=SCANNER_VERSIONS[command], error=str(error))
+        audit(command, scanner=command, scannerVersion=scanner_version(command), error=str(error))
         raise
+
+
+def main() -> None:
+    global SETTINGS
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "command",
+        choices=[
+            "prepare",
+            "guarddog",
+            "vet",
+            "seed-guarddog-cache",
+            "warm-guarddog-cache",
+            "hex-version",
+            "hex",
+            "report",
+            "complete",
+        ],
+    )
+    settings_options = (
+        "manifest_locks",
+        "requirement_files",
+        "hex_scanner_version",
+        "vet_scanner_version",
+        "vet_blocking_score",
+        "guarddog_blocking_score",
+        "guarddog_rate_limit",
+    )
+    for name in settings_options:
+        parser.add_argument(f"--{name.replace('_', '-')}")
+    parser.set_defaults(guarddog_blocking_score=os.environ.get("DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE") or None)
+    report_options = (
+        "prepare_result",
+        "guarddog_result",
+        "guarddog_report_path",
+        "vet_result",
+        "vet_report_path",
+        "vet_report",
+        "hex_result",
+        "hex_report",
+        "guarddog_cache_result",
+    )
+    parser.add_argument("--prepare-result", type=validate_job_result)
+    parser.add_argument("--guarddog-result", type=validate_job_result)
+    parser.add_argument("--guarddog-report-path", type=validate_report_path)
+    parser.add_argument("--vet-result", type=validate_job_result)
+    parser.add_argument("--vet-report-path", type=validate_report_path)
+    parser.add_argument("--vet-report")
+    parser.add_argument("--hex-result", type=validate_job_result)
+    parser.add_argument("--hex-report")
+    parser.add_argument("--guarddog-cache-result", type=lambda value: validate_job_result(value) if value else "")
+    args = parser.parse_args()
+    command = args.command
+    if command == "hex-version":
+        output("hex_version", validate_hex_version(args.hex_scanner_version))
+        return
+    if command in {"seed-guarddog-cache", "warm-guarddog-cache"}:
+        {"seed-guarddog-cache": seed_guarddog_cache, "warm-guarddog-cache": warm_guarddog_cache}[command]()
+        return
+    if command != "complete":
+        values = {name: getattr(args, name) for name in settings_options}
+        if command == "prepare":
+            defaults = {
+                "hex_scanner_version": "0.0.0",
+                "vet_scanner_version": "0.0.0",
+                "vet_blocking_score": "0",
+                "guarddog_blocking_score": "0",
+                "guarddog_rate_limit": DEFAULT_GUARDDOG_RATE_LIMIT,
+            }
+            values.update({key: values[key] or value for key, value in defaults.items()})
+        elif command == "guarddog":
+            values.update(
+                hex_scanner_version=values["hex_scanner_version"] or "0.0.0",
+                vet_scanner_version=values["vet_scanner_version"] or "0.0.0",
+                vet_blocking_score=values["vet_blocking_score"] or "0",
+            )
+        elif command == "vet":
+            values.update(
+                hex_scanner_version=values["hex_scanner_version"] or "0.0.0",
+                guarddog_blocking_score=values["guarddog_blocking_score"] or "0",
+                guarddog_rate_limit=values["guarddog_rate_limit"] or DEFAULT_GUARDDOG_RATE_LIMIT,
+            )
+        elif command == "hex":
+            values.update(
+                vet_scanner_version=values["vet_scanner_version"] or "0.0.0",
+                vet_blocking_score=values["vet_blocking_score"] or "0",
+                guarddog_blocking_score=values["guarddog_blocking_score"] or "0",
+                guarddog_rate_limit=values["guarddog_rate_limit"] or DEFAULT_GUARDDOG_RATE_LIMIT,
+            )
+        SETTINGS = load_settings(values)
+    if command == "report":
+        for name in ("prepare_result", "guarddog_result", "vet_result", "hex_result"):
+            if getattr(args, name) is None:
+                parser.error(f"--{name.replace('_', '-')} is required for report")
+        values = {name: value for name in report_options if (value := getattr(args, name)) is not None}
+        report(GitHub(), values)
+        return
+    if command in {"prepare", "complete"}:
+        {"prepare": prepare, "complete": complete}[command](GitHub())
+        return
+    run_scanner(command)
 
 
 if __name__ == "__main__":

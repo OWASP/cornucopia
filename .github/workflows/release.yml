@@ -11,12 +11,8 @@
       group: release-${{ github.ref_name }}
       cancel-in-progress: false
     jobs:
-      hardening:
-        name: Harden runner
-        uses: ./.github/workflows/hardening.yaml
       prepare-release:
         name: Prepare release tag and draft
-        needs: hardening
         permissions:
           contents: write
         runs-on: ubuntu-latest
@@ -28,7 +24,15 @@
           - name: Observe runner network activity
             uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
             with:
-              egress-policy: audit
+              egress-policy: block
+              allowed-endpoints: >
+                githubusercontent.com:443
+                *.githubusercontent.com:443
+                github.com:443
+                *.github.com:443
+                tuf-repo-cdn.sigstore.dev:443
+                pypi.org:443
+                files.pythonhosted.org:443
           - name: Checkout trusted release helpers
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:
@@ -45,7 +49,7 @@
             run: python -m scripts.ci.release prepare
       pdf-decks:
         name: Build PDF card decks
-        needs: [hardening, prepare-release]
+        needs: [prepare-release]
         uses: ./.github/workflows/pdf-decks.yaml
         permissions:
           contents: read
@@ -53,7 +57,7 @@
           commit_sha: ${{ needs.prepare-release.outputs.commit_sha }}
       tagged-release:
         name: "Tagged Release"
-        needs: [hardening, prepare-release, pdf-decks]
+        needs: [prepare-release, pdf-decks]
         permissions:
           contents: write
         runs-on: ubuntu-latest
@@ -64,7 +68,15 @@
           - name: Observe runner network activity
             uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
             with:
-              egress-policy: audit
+              egress-policy: block
+              allowed-endpoints: >
+                githubusercontent.com:443
+                *.githubusercontent.com:443
+                github.com:443
+                *.github.com:443
+                tuf-repo-cdn.sigstore.dev:443
+                pypi.org:443
+                files.pythonhosted.org:443
           - name: Checkout repository
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:
@@ -80,7 +92,7 @@
               persist-credentials: false
           # Set the pip environment up
           - name: Get Python
-            uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+            uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
             with:
               python-version: '3.12'
               cache: 'pipenv' # caching pip dependencies
@@ -264,7 +276,7 @@
                 resources/case/owasp_cornucopia_mobileapp_2.0_case_*.pdf
                 resources/case/owasp_cornucopia_companion_1.0_case_*.pdf
       sbom:
-        needs: [hardening, prepare-release, tagged-release]
+        needs: [prepare-release, tagged-release]
         name: SBOM
         uses: ./.github/workflows/sbom-generate.yml
         secrets: inherit
@@ -276,7 +288,7 @@
           release_id: ${{ needs.prepare-release.outputs.release_id }}
           uploaded_release_id: ${{ needs.tagged-release.outputs.release_id }}
       publish-release:
-        needs: [hardening, prepare-release, tagged-release, sbom]
+        needs: [prepare-release, tagged-release, sbom]
         name: Publish Release
         runs-on: ubuntu-latest
         permissions:
@@ -285,7 +297,13 @@
           - name: Observe runner network activity
             uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
             with:
-              egress-policy: audit
+              egress-policy: block
+              allowed-endpoints: >
+                githubusercontent.com:443
+                *.githubusercontent.com:443
+                github.com:443
+                *.github.com:443
+                tuf-repo-cdn.sigstore.dev:443
           - name: Checkout trusted release helpers
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:

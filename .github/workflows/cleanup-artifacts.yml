@@ -5,24 +5,28 @@ on:
 permissions:
   contents: read
 jobs:
-  hardening:
-    name: Harden runner
-    uses: ./.github/workflows/hardening.yaml
   cleanup:
     permissions:
       # Required to delete artifact, otherwise you'll get
       # "Error: Resource not accessible by integration"
       contents: write
     name: Run Tests
-    needs: hardening
     runs-on: ubuntu-latest
     steps:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            motd.ubuntu.com:443
+            keys.openpgp.org:443
+            tuf-repo-cdn.sigstore.dev:443
       - name: Delete Old Artifacts
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         id: artifact
         with:
           script: |

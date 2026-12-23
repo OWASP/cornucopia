@@ -19,12 +19,22 @@ jobs:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            motd.ubuntu.com:443
+            keys.openpgp.org:443
+            pypi.org:443
+            files.pythonhosted.org:443
+            tuf-repo-cdn.sigstore.dev:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Install hash-locked GuardDog
@@ -38,7 +48,7 @@ jobs:
           command: seed-guarddog-cache
       - name: Restore feed cache
         id: cache
-        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/guarddog-top-packages
           key: guarddog-feeds-v1-${{ hashFiles('scripts/ci/guarddog-requirements.txt') }}-${{ steps.cache_date.outputs.date }}
@@ -52,14 +62,14 @@ jobs:
           command: warm-guarddog-cache
       - name: Save refreshed feed cache
         if: steps.refresh.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/guarddog-top-packages
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Verify cache is available
         if: steps.refresh.outcome == 'success'
         id: verify_cache
-        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/guarddog-top-packages
           key: ${{ steps.cache.outputs.cache-primary-key }}

@@ -34,7 +34,14 @@ jobs:
     steps:
       - uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            motd.ubuntu.com:443
+            keys.openpgp.org:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -54,7 +61,23 @@ jobs:
     steps:
       - uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            ubuntu.com:443
+            *.ubuntu.com:443
+            keys.openpgp.org:443
+            tuf-repo-cdn.sigstore.dev:443
+            docker.io:443
+            *.docker.io:443
+            production.cloudfront.docker.com:443
+            deb.debian.org:443
+            deb.debian.org:80
+            keys.openpgp.org:443
+            azure.archive.ubuntu.com:80
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}
@@ -66,6 +89,55 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Check changed files against the dependency-file allowlist
         id: file_policy
+        env:
+          ALLOWED_DEPENDENCY_FILES: |
+            requirements.txt
+            install_cornucopia_deps.txt
+            Pipfile
+            Pipfile.lock
+            .clusterfuzzlite/Pipfile
+            .clusterfuzzlite/Dockerfile
+            Dockerfile
+            scripts/ci/guarddog-requirements.in
+            scripts/ci/guarddog-requirements.txt
+            cornucopia.owasp.org/Dockerfile
+            cornucopia.owasp.org/package.json
+            cornucopia.owasp.org/pnpm-lock.yaml
+            copi.owasp.org/Dockerfile
+            copi.owasp.org/docker-compose.test.yml
+            copi.owasp.org/assets/package.json
+            copi.owasp.org/assets/package-lock.json
+            copi.owasp.org/mix.exs
+            copi.owasp.org/mix.lock
+            .github/workflows/build-website-staging.yml
+            .github/workflows/build-website.yml
+            .github/workflows/cflite_pr.yml
+            .github/workflows/cleanup-artifacts.yml
+            .github/workflows/codeql.yml
+            .github/workflows/comment-build-output.yaml
+            .github/workflows/copi-build.yml
+            .github/workflows/copi-deploy-production.yml
+            .github/workflows/copi-deploy-staging.yml
+            .github/workflows/dependabot-approval.yml
+            .github/workflows/dependabot-auto-merge.yml
+            .github/workflows/dependabot-rebase-conflicts.yml
+            .github/workflows/dependency-review.yml
+            .github/workflows/dependency-safety.yml
+            .github/workflows/deploy-website-production.yml
+            .github/workflows/deploy-website-staging.yml
+            .github/workflows/guarddog-cache.yml
+            .github/workflows/pdf-decks.yaml
+            .github/workflows/pre-release.yml
+            .github/workflows/release.yml
+            .github/workflows/run-tests-for-patches.yaml
+            .github/workflows/run-tests-generate-output.yaml
+            .github/workflows/run-tests.yaml
+            .github/workflows/sbom-generate.yml
+            .github/workflows/scorecard.yml
+            .github/workflows/smoke-tests.yaml
+            .github/workflows/validate-source-files.yaml
+            .github/workflows/zap-nightly-scan-website.yml
+            .github/workflows/zap-nightly-scan.yml
         run: python -m scripts.ci.dependabot file-policy
 
   record-policy:
@@ -74,12 +146,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
       statuses: write
     steps:
       - uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            motd.ubuntu.com:443
+            keys.openpgp.org:443
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ github.event.pull_request.base.sha }}

@@ -32,14 +32,19 @@ NOW = datetime(2026, 1, 3, tzinfo=timezone.utc)
 
 
 class DependabotTest(unittest.TestCase):
-    def test_approval_runs_on_completed_gate_workflows_and_nightly(self) -> None:
-        workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-nightly-approval.yml"
+    def test_approval_runs_on_completed_gate_workflows_and_hourly(self) -> None:
+        workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-approval.yml"
         config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
-        self.assertEqual(config[True]["schedule"], [{"cron": "0 0,2,4 * * *"}])
+        self.assertEqual(config[True]["schedule"], [{"cron": "0 * * * *"}])
         self.assertEqual(
             config[True]["workflow_run"],
             {
-                "workflows": ["Dependabot approval eligibility", "Dependency safety", "Run tests status check."],
+                "workflows": [
+                    "Dependabot approval eligibility",
+                    "Dependency Review",
+                    "Dependency safety",
+                    "Run tests status check.",
+                ],
                 "types": ["completed"],
             },
         )
@@ -116,6 +121,21 @@ class DependabotTest(unittest.TestCase):
                 }
             ],
         }
+        self.dependency_review: dict[str, Any] = {
+            "total_count": 1,
+            "workflow_runs": [
+                {
+                    "id": 12,
+                    "head_sha": "head",
+                    "head_branch": "dependabot/example",
+                    "head_repository": {"full_name": "owner/repo"},
+                    "event": "pull_request",
+                    "path": ".github/workflows/dependency-review.yml",
+                    "status": "completed",
+                    "conclusion": "success",
+                }
+            ],
+        }
         self.reviews: list[dict[str, Any]] = []
         self.github.pages.side_effect = self.pages
         self.github.repo.side_effect = self.repo
@@ -126,11 +146,14 @@ class DependabotTest(unittest.TestCase):
             "commits/head/statuses": [self.policy, self.safety],
             "pulls/1/files": self.files,
             "pulls/1/reviews": self.reviews,
+            "issues/1/comments": [],
         }[endpoint]
 
     def repo(self, endpoint: str, method: str = "GET", data: Any = None) -> Any:
         if method == "POST":
             return {}
+        if endpoint.startswith("actions/workflows/dependency-review.yml/"):
+            return self.dependency_review
         if endpoint.startswith("actions/workflows/"):
             return self.build
         return {
@@ -142,14 +165,16 @@ class DependabotTest(unittest.TestCase):
     def test_allowlist_fingerprint_and_source_branches(self) -> None:
         expected = hashlib.sha256(json.dumps([("Pipfile", "")], separators=(",", ":")).encode()).hexdigest()
         self.assertEqual(dependabot.files_digest(FILES, 1), expected)
-        self.assertTrue(dependabot.files_allowed(FILES))
+        allowed_paths = {"Pipfile"}
+        self.assertTrue(dependabot.files_allowed(FILES, allowed_paths))
         for files in [[], [{"filename": "CODEOWNERS"}], [{"filename": "Pipfile", "previous_filename": "evil.py"}]]:
-            self.assertFalse(dependabot.files_allowed(files))
+            self.assertFalse(dependabot.files_allowed(files, allowed_paths))
         with self.assertRaises(ValueError):
             dependabot.files_digest(FILES, 2)
         self.assertTrue(dependabot.eligible(PR, "OWNER/REPO"))
         self.assertFalse(dependabot.eligible({**PR, "head": {**PR["head"], "repo": None}}, "owner/repo"))
 
+    @patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": "Pipfile"})
     @patch.object(dependabot, "output")
     def test_event_policy_outputs_pending_and_same_leading_number_status(self, output: Mock) -> None:
         dependabot.start_policy(self.github)
@@ -179,6 +204,75 @@ class DependabotTest(unittest.TestCase):
         self.github.pull_request.return_value["head"] = {"sha": "changed"}
         with self.assertRaises(ValueError):
             dependabot.start_policy(self.github)
+
+    @patch.object(dependabot, "output")
+    def test_file_policy_uses_workflow_allowlist_and_rejects_invalid_configuration(self, output: Mock) -> None:
+        workflow = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-auto-merge.yml"
+        config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        step = next(step for step in config["jobs"]["dependabot-metadata"]["steps"] if step.get("id") == "file_policy")
+        allowed_paths = step["env"]["ALLOWED_DEPENDENCY_FILES"]
+        self.files = [{"filename": "install_cornucopia_deps.txt", "status": "modified"}]
+        with patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": allowed_paths}):
+            dependabot.file_policy(self.github)
+        output.assert_any_call("files_allowed", True)
+        with patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": "Pipfile"}):
+            dependabot.file_policy(self.github)
+        self.assertEqual(output.call_args_list[-2].args, ("files_allowed", False))
+        for invalid in ["", "../Pipfile", "/Pipfile", "Pipfile\n*.txt", "Pipfile\n\nrequirements.txt"]:
+            with self.subTest(invalid=invalid), patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": invalid}):
+                with self.assertRaisesRegex(ValueError, "allowlist"):
+                    dependabot.file_policy(self.github)
+
+    @patch.object(dependabot, "output")
+    def test_file_policy_allows_all_existing_workflows(self, output: Mock) -> None:
+        root = Path(__file__).resolve().parents[3]
+        workflow_dir = root / ".github" / "workflows"
+        config = yaml.safe_load((workflow_dir / "dependabot-auto-merge.yml").read_text(encoding="utf-8"))
+        step = next(step for step in config["jobs"]["dependabot-metadata"]["steps"] if step.get("id") == "file_policy")
+        allowed_paths = step["env"]["ALLOWED_DEPENDENCY_FILES"]
+        self.files = [
+            {"filename": path.relative_to(root).as_posix(), "status": "modified"}
+            for path in workflow_dir.iterdir()
+            if path.suffix in {".yml", ".yaml"} and path.is_file()
+        ]
+        self.github.pull_request.return_value["changed_files"] = len(self.files)
+        with patch.dict(os.environ, {"ALLOWED_DEPENDENCY_FILES": allowed_paths}):
+            dependabot.file_policy(self.github)
+        output.assert_any_call("files_allowed", True)
+
+    def test_docker_and_scanner_updates_are_configured_and_allowed(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        updates = yaml.safe_load((root / ".github" / "dependabot.yml").read_text(encoding="utf-8"))["updates"]
+        configured = {(item["package-ecosystem"], item["directory"].strip("/")) for item in updates}
+        self.assertTrue(
+            {
+                ("docker", ""),
+                ("docker", ".clusterfuzzlite"),
+                ("docker", "copi.owasp.org"),
+                ("docker", "cornucopia.owasp.org"),
+                ("docker-compose", "copi.owasp.org"),
+                ("pip", "scripts/ci"),
+            }
+            <= configured
+        )
+        workflow = root / ".github" / "workflows" / "dependabot-auto-merge.yml"
+        config = yaml.safe_load(workflow.read_text(encoding="utf-8"))
+        step = next(step for step in config["jobs"]["dependabot-metadata"]["steps"] if step.get("id") == "file_policy")
+        paths = {
+            "Dockerfile",
+            ".clusterfuzzlite/Dockerfile",
+            "copi.owasp.org/Dockerfile",
+            "cornucopia.owasp.org/Dockerfile",
+            "copi.owasp.org/docker-compose.test.yml",
+            "scripts/ci/guarddog-requirements.in",
+            "scripts/ci/guarddog-requirements.txt",
+        }
+        self.assertTrue(all((root / path).is_file() for path in paths))
+        self.assertTrue(
+            dependabot.files_allowed(
+                [{"filename": path} for path in paths], set(step["env"]["ALLOWED_DEPENDENCY_FILES"].splitlines())
+            )
+        )
 
     def test_version_policy_accepts_non_semver_updates_and_checks_every_group_member(self) -> None:
         environment = {"FILES_SHA": "a" * 64, "METADATA_RESULT": "success", "FILES_ALLOWED": "true"}
@@ -225,12 +319,79 @@ class DependabotTest(unittest.TestCase):
         ]
         for metadata in invalid_metadata:
             with self.subTest(metadata=metadata), self.assertLogs("root", level="WARNING") as logs:
-                self.assertFalse(dependabot.versions_allowed(metadata))
+                self.assertIsNone(dependabot.version_changes(metadata))
             self.assertIn("Cannot confirm dependency version eligibility", logs.output[0])
+
+    def test_major_version_change_is_commented_even_when_files_are_ineligible(self) -> None:
+        environment = {
+            "FILES_SHA": "a" * 64,
+            "METADATA_RESULT": "success",
+            "UPDATED_DEPENDENCIES": json.dumps(
+                [
+                    {"dependencyName": "actions/example", "prevVersion": "4.8.2", "newVersion": "5.0.1"},
+                    {"dependencyName": "@team/pkg\nnotice", "prevVersion": "1.0", "newVersion": "2.0"},
+                    {"prevVersion": "2.0", "newVersion": "2.1"},
+                ]
+            ),
+            "FILES_ALLOWED": "false",
+        }
+        with patch.dict(os.environ, environment):
+            dependabot.record_policy(self.github)
+        self.assertEqual(self.github.status.call_args.args[2:], ("success", "Not eligible for automatic approval"))
+        comment = next(
+            call.args[2]["body"]
+            for call in self.github.repo.call_args_list
+            if call.args[:2] == ("issues/1/comments", "POST")
+        )
+        self.assertIn("actions/example", comment)
+        self.assertIn("&#64;team/pkg notice", comment)
+        self.assertIn("`1.0` to `2.0`", comment)
+        self.assertIn("4.8.2", comment)
+        self.assertIn("5.0.1", comment)
+        self.assertIn("head", comment)
+        self.assertIn("manual", comment.lower())
+        self.assertNotIn("2.1", comment)
+        self.github.repo.reset_mock()
+        self.github.pages.side_effect = lambda endpoint: (
+            [{"user": {"login": "github-actions[bot]"}, "body": comment}] if endpoint == "issues/1/comments" else []
+        )
+        with patch.dict(os.environ, environment):
+            dependabot.record_policy(self.github)
+        self.assertFalse(
+            any(call.args[:2] == ("issues/1/comments", "POST") for call in self.github.repo.call_args_list)
+        )
+        self.github.pages.side_effect = lambda endpoint: (
+            [{"user": {"login": "someone-else"}, "body": comment}] if endpoint == "issues/1/comments" else []
+        )
+        with patch.dict(os.environ, environment):
+            dependabot.record_policy(self.github)
+        self.github.repo.assert_any_call("issues/1/comments", "POST", {"body": comment})
+
+    def test_incomplete_or_same_version_metadata_does_not_claim_major_change(self) -> None:
+        environment = {"FILES_SHA": "a" * 64, "METADATA_RESULT": "success", "FILES_ALLOWED": "true"}
+        for metadata in [
+            json.dumps([{"prevVersion": "4.8", "newVersion": "4.9"}]),
+            json.dumps([{"prevVersion": "4.8", "newVersion": "unknown"}]),
+        ]:
+            with self.subTest(metadata=metadata), patch.dict(
+                os.environ, {**environment, "UPDATED_DEPENDENCIES": metadata}
+            ):
+                self.github.repo.reset_mock()
+                dependabot.record_policy(self.github)
+                self.assertFalse(
+                    any(call.args[:2] == ("issues/1/comments", "POST") for call in self.github.repo.call_args_list)
+                )
+
+    def test_major_version_comment_is_not_posted_for_a_stale_revision(self) -> None:
+        self.github.pull_request.return_value["head"]["sha"] = "new-head"
+        with self.assertRaisesRegex(ValueError, "revision changed"):
+            dependabot.comment_version_changes(self.github, PR, [("example", "1.0", "2.0")])
+        self.github.repo.assert_not_called()
 
     def test_workflow_passes_all_updated_dependency_versions_not_semver_classification(self) -> None:
         workflow_path = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "dependabot-auto-merge.yml"
         jobs = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))["jobs"]
+        self.assertEqual(jobs["record-policy"]["permissions"]["pull-requests"], "write")
         self.assertEqual(
             jobs["dependabot-metadata"]["outputs"]["updated_dependencies"],
             "${{ steps.metadata.outputs.updated-dependencies-json }}",
@@ -399,7 +560,9 @@ class DependabotTest(unittest.TestCase):
         self.github.pull_request.return_value["created_at"] = NOW.isoformat()
         dependabot.approve(self.github, 1, NOW)
         self.github.repo.assert_any_call("pulls/1/reviews", "POST", {"commit_id": "head", "event": "APPROVE"})
-        run.assert_called_once_with(["gh", "pr", "merge", "--auto", "https://github.com/owner/repo/pull/1"], check=True)
+        run.assert_called_once_with(
+            ["gh", "pr", "merge", "--auto", "--merge", "https://github.com/owner/repo/pull/1"], check=True
+        )
         self.github.repo.reset_mock()
         run.reset_mock()
         self.github.review_state.return_value = {
@@ -431,6 +594,7 @@ class DependabotTest(unittest.TestCase):
         _, _, state, description = self.github.status.call_args.args
         self.assertEqual((state, description), ("success", "Not eligible for automatic approval"))
         self.policy.update(state=state, description=description)
+        self.github.repo.reset_mock()
         dependabot.approve(self.github, 1, NOW)
         self.assertFalse(any(call.args[1:2] == ("POST",) for call in self.github.repo.call_args_list))
         run.assert_not_called()
@@ -446,6 +610,8 @@ class DependabotTest(unittest.TestCase):
             (self.policy_run, "head_sha", "old"),
             (self.policy_run, "path", "other.yml"),
             (self.build["workflow_runs"][0], "conclusion", "failure"),
+            (self.dependency_review["workflow_runs"][0], "conclusion", "failure"),
+            (self.dependency_review["workflow_runs"][0], "head_sha", "old"),
             (self.safety, "description", "base:old"),
             (self.safety, "state", "failure"),
             (self.safety_run, "display_title", "wrong revision"),
@@ -476,7 +642,12 @@ class DependabotTest(unittest.TestCase):
             dependabot.evidence_run(self.github, self.policy)
         with self.assertRaises(ValueError):
             dependabot.matching_build({"total_count": 101}, PR, "owner/repo")
+        with self.assertRaises(ValueError):
+            dependabot.matching_dependency_review({"total_count": 101}, PR, "owner/repo")
         self.assertFalse(dependabot.matching_build({"total_count": 0, "workflow_runs": []}, PR, "owner/repo"))
+        self.assertFalse(
+            dependabot.matching_dependency_review({"total_count": 0, "workflow_runs": []}, PR, "owner/repo")
+        )
         self.assertIsNone(dependabot.latest_status([], "unknown"))
         self.assertEqual(
             dependabot.latest_status([self.policy, {**self.policy, "id": 3}], self.policy["context"]),

@@ -12,12 +12,8 @@ on:
 permissions: read-all
 
 jobs:
-  hardening:
-    name: Harden runner
-    uses: ./.github/workflows/hardening.yaml
   analysis:
     name: Scorecard analysis
-    needs: hardening
     runs-on: ubuntu-latest
     permissions:
       # Needed if using Code scanning alerts
@@ -28,7 +24,22 @@ jobs:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
         with:
-          egress-policy: audit
+          egress-policy: block
+          allowed-endpoints: >
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            api.osv.dev:443
+            api.deps.dev:443
+            keys.openpgp.org:443
+            sigstore.dev:443
+            *.sigstore.dev:443
+            oss-fuzz-build-logs.storage.googleapis.com:443
+            www.bestpractices.dev:443
+            api.scorecard.dev:443
+            deb.debian.org:80
+            deb.debian.org:443
       - name: "Checkout code"
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
