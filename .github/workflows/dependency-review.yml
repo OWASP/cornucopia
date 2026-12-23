@@ -32,6 +32,7 @@ jobs:
             azure.archive.ubuntu.com:443
             archive.ubuntu.com:443
             azure.archive.ubuntu.com:80
+            api.deps.dev:443
             security.ubuntu.com:443
             tuf-repo-cdn.sigstore.dev:443
             tuf-repo.github.com:443
