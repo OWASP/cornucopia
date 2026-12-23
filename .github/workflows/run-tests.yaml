@@ -18,6 +18,7 @@ jobs:
             github-cloud.githubusercontent.com:443
             github.com:443
             motd.ubuntu.com:443
+            deb.debian.org:443
             keys.openpgp.org:443
             tuf-repo-cdn.sigstore.dev:443
             tuf-repo.github.com:443
