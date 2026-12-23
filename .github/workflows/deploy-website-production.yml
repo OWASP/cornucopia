@@ -21,6 +21,7 @@
                 motd.ubuntu.com:443
                 keys.openpgp.org:443
                 registry.npmjs.org:443
+                s3.us-east-1.amazonaws.com:443
                 sparrow.cloudflare.com:443
                 api.cloudflare.com:443
                 tuf-repo-cdn.sigstore.dev:443
