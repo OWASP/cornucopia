@@ -1,5 +1,6 @@
 import base64
 import copy
+import importlib.metadata
 import json
 import os
 import shutil
@@ -26,18 +27,21 @@ FLAGGED: dict[str, Any] = {
     ],
 }
 NO_HEX: dict[str, Any] = {"scanned": False, "findings": [], "manualReview": []}
+NO_VET: dict[str, Any] = {"scanned": 0, "findings": [], "manualReview": []}
 
 
 def workflow_settings() -> dict[str, str]:
     root = Path(__file__).resolve().parents[3]
     workflow = yaml.safe_load((root / ".github" / "workflows" / "dependency-safety.yml").read_text(encoding="utf-8"))
-    prepare = next(
-        step for step in workflow["jobs"]["prepare"]["steps"] if step.get("with", {}).get("command") == "prepare"
+    report = next(
+        step for step in workflow["jobs"]["report"]["steps"] if step.get("with", {}).get("command") == "report"
     )
     return {
         "guarddog_rate_limit": safety.DEFAULT_GUARDDOG_RATE_LIMIT,
-        "hex_scanner_version": prepare["with"]["hex-scanner-version"],
-        "guarddog_blocking_score": prepare["with"]["guarddog-blocking-score"],
+        "hex_scanner_version": report["with"]["hex-scanner-version"],
+        "vet_scanner_version": report["with"]["vet-scanner-version"],
+        "vet_blocking_score": report["with"]["vet-blocking-score"],
+        "guarddog_blocking_score": report["with"]["guarddog-blocking-score"],
         **{key.removeprefix("DEPENDENCY_SAFETY_").lower(): value for key, value in workflow["env"].items()},
     }
 
@@ -170,7 +174,13 @@ class ScannerTest(unittest.TestCase):
             "requirement-files": "REQUIREMENT_FILES",
         }
         settings = workflow_settings()
-        for job, command in (("prepare", "prepare"), ("guarddog", "guarddog"), ("hex", "hex"), ("report", "report")):
+        for job, command in (
+            ("prepare", "prepare"),
+            ("guarddog", "guarddog"),
+            ("vet", "vet"),
+            ("hex", "hex"),
+            ("report", "report"),
+        ):
             step = next(
                 step for step in workflow["jobs"][job]["steps"] if step.get("with", {}).get("command") == command
             )
@@ -178,15 +188,31 @@ class ScannerTest(unittest.TestCase):
             for name, suffix in inputs.items():
                 expected = "${{ env.DEPENDENCY_SAFETY_" + suffix + " }}"
                 self.assertEqual(step["with"][name], expected)
-            self.assertEqual(step["with"]["guarddog-blocking-score"], settings["guarddog_blocking_score"])
-            self.assertEqual(
-                step["with"]["hex-scanner-version"],
-                "${{ steps.hex_version.outputs.hex_version }}" if job == "hex" else settings["hex_scanner_version"],
-            )
+            if command in {"guarddog", "report"}:
+                self.assertEqual(step["with"]["guarddog-blocking-score"], settings["guarddog_blocking_score"])
+            else:
+                self.assertNotIn("guarddog-blocking-score", step["with"])
+            if command in {"vet", "report"}:
+                self.assertEqual(step["with"]["vet-scanner-version"], settings["vet_scanner_version"])
+                self.assertEqual(step["with"]["vet-blocking-score"], settings["vet_blocking_score"])
+            else:
+                self.assertNotIn("vet-scanner-version", step["with"])
+                self.assertNotIn("vet-blocking-score", step["with"])
+            if command in {"hex", "report"}:
+                self.assertEqual(
+                    step["with"]["hex-scanner-version"],
+                    "${{ steps.hex_version.outputs.hex_version }}" if job == "hex" else settings["hex_scanner_version"],
+                )
+            else:
+                self.assertNotIn("hex-scanner-version", step["with"])
         hex_version = next(
             step for step in workflow["jobs"]["hex"]["steps"] if step.get("with", {}).get("command") == "hex-version"
         )
         self.assertEqual(hex_version["with"]["hex-scanner-version"], settings["hex_scanner_version"])
+        scanner_mix = (root / "scripts" / "ci" / "vet-scanner" / "mix.exs").read_text(encoding="utf-8")
+        scanner_lock = (root / "scripts" / "ci" / "vet-scanner" / "mix.lock").read_text(encoding="utf-8")
+        self.assertIn(f'{{:vet_cli, "{settings["vet_scanner_version"]}", runtime: false}}', scanner_mix)
+        self.assertIn(f'"vet_cli": {{:hex, :vet_cli, "{settings["vet_scanner_version"]}"', scanner_lock)
 
     def test_generic_rate_limit_default_can_be_overridden(self) -> None:
         settings = safety.load_settings({**workflow_settings(), "guarddog_rate_limit": None})
@@ -224,7 +250,7 @@ class ScannerTest(unittest.TestCase):
         settings = workflow_settings()
         environment = {f"DEPENDENCY_SAFETY_{name.upper()}": value for name, value in settings.items()}
         with patch.dict(os.environ, environment), patch.object(safety, "GitHub"), patch.object(safety, "prepare"):
-            for name in ("manifest_locks", "requirement_files", "hex_scanner_version"):
+            for name in ("manifest_locks", "requirement_files"):
                 arguments = [f"--{key.replace('_', '-')}={value}" for key, value in settings.items() if key != name]
                 with self.subTest(name=name), patch.object(sys, "argv", ["dependency_safety", "prepare", *arguments]):
                     with self.assertRaises(ValueError):
@@ -245,6 +271,8 @@ class ScannerTest(unittest.TestCase):
                 "manifest_locks": '{"project/Pipfile":"project/Pipfile.lock"}',
                 "requirement_files": '["project/deps.txt"]',
                 "hex_scanner_version": "3.1.4",
+                "vet_scanner_version": "0.1.0",
+                "vet_blocking_score": "50",
                 "guarddog_blocking_score": "8.5",
                 "guarddog_rate_limit": r"rate limit \d+",
             }
@@ -309,6 +337,8 @@ class ScannerTest(unittest.TestCase):
             {"requirement_files": '["other.txt\\nmalicious"]'},
             {"hex_scanner_version": "2.8.0;command"},
             {"hex_scanner_version": "٢.8.0"},
+            {"vet_scanner_version": "0.1.0;command"},
+            {"vet_blocking_score": "100.1"},
             {"guarddog_blocking_score": "NaN"},
             {"guarddog_blocking_score": "10.1"},
             {"guarddog_blocking_score": ""},
@@ -368,12 +398,22 @@ class ScannerTest(unittest.TestCase):
         self.assertNotIn("${{", step["run"])
         self.assertEqual(step["shell"], "bash")
         self.assertEqual(step["working-directory"], "${{ github.workspace }}")
-        for name in ("manifest-locks", "requirement-files", "hex-scanner-version", "guarddog-rate-limit"):
+        for name in (
+            "manifest-locks",
+            "requirement-files",
+            "hex-scanner-version",
+            "vet-scanner-version",
+            "vet-blocking-score",
+            "guarddog-rate-limit",
+        ):
             self.assertEqual(step["env"]["INPUT_" + name.upper().replace("-", "_")], "${{ inputs." + name + " }}")
         for name in (
             "prepare-result",
             "guarddog-result",
             "guarddog-report-path",
+            "vet-result",
+            "vet-report-path",
+            "vet-report",
             "hex-result",
             "hex-report",
             "guarddog-cache-result",
@@ -405,6 +445,7 @@ class ScannerTest(unittest.TestCase):
                 "seed-guarddog-cache",
                 "warm-guarddog-cache",
                 "guarddog",
+                "vet",
                 "hex-version",
                 "hex",
                 "report",
@@ -436,6 +477,7 @@ class ScannerTest(unittest.TestCase):
         allowed = [
             "prepare",
             "guarddog",
+            "vet",
             "seed-guarddog-cache",
             "warm-guarddog-cache",
             "hex-version",
@@ -467,6 +509,7 @@ class ScannerTest(unittest.TestCase):
                         "DEPENDENCY_SAFETY_COMMAND": command,
                         "INPUT_PREPARE_RESULT": "success",
                         "INPUT_GUARDDOG_RESULT": "success",
+                        "INPUT_VET_RESULT": "success",
                         "INPUT_HEX_RESULT": "success",
                         "INPUT_GUARDDOG_CACHE_RESULT": "",
                     },
@@ -509,11 +552,16 @@ class ScannerTest(unittest.TestCase):
             "INPUT_MANIFEST_LOCKS": '{\n  "Pipfile": "Pipfile.lock"\n}',
             "INPUT_REQUIREMENT_FILES": '["requirements.txt"]',
             "INPUT_HEX_SCANNER_VERSION": "2.8.0",
+            "INPUT_VET_SCANNER_VERSION": "0.1.0",
+            "INPUT_VET_BLOCKING_SCORE": "50",
             "DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE": "7.0",
             "INPUT_GUARDDOG_RATE_LIMIT": r"rate limit \d+",
             "INPUT_PREPARE_RESULT": "success",
             "INPUT_GUARDDOG_RESULT": "failure",
             "INPUT_GUARDDOG_REPORT_PATH": "dependency-results/guarddog.json",
+            "INPUT_VET_RESULT": "success",
+            "INPUT_VET_REPORT_PATH": "dependency-results/vet.json",
+            "INPUT_VET_REPORT": "",
             "INPUT_HEX_RESULT": "skipped",
             "INPUT_HEX_REPORT": report,
             "INPUT_GUARDDOG_CACHE_RESULT": "failure",
@@ -535,11 +583,15 @@ class ScannerTest(unittest.TestCase):
                 ("manifest-locks", "INPUT_MANIFEST_LOCKS"),
                 ("requirement-files", "INPUT_REQUIREMENT_FILES"),
                 ("hex-scanner-version", "INPUT_HEX_SCANNER_VERSION"),
+                ("vet-scanner-version", "INPUT_VET_SCANNER_VERSION"),
+                ("vet-blocking-score", "INPUT_VET_BLOCKING_SCORE"),
                 ("guarddog-blocking-score", "DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE"),
                 ("guarddog-rate-limit", "INPUT_GUARDDOG_RATE_LIMIT"),
                 ("prepare-result", "INPUT_PREPARE_RESULT"),
                 ("guarddog-result", "INPUT_GUARDDOG_RESULT"),
                 ("guarddog-report-path", "INPUT_GUARDDOG_REPORT_PATH"),
+                ("vet-result", "INPUT_VET_RESULT"),
+                ("vet-report-path", "INPUT_VET_REPORT_PATH"),
                 ("hex-result", "INPUT_HEX_RESULT"),
                 ("hex-report", "INPUT_HEX_REPORT"),
                 ("guarddog-cache-result", "INPUT_GUARDDOG_CACHE_RESULT"),
@@ -563,6 +615,48 @@ class ScannerTest(unittest.TestCase):
             self.assertEqual(process.returncode, 0, process.stderr)
             arguments = (Path(directory) / "invocation").read_bytes().decode().split("\0")
             self.assertFalse(any(arg.startswith("--guarddog-report-path=") for arg in arguments))
+
+    def test_scanner_commands_keep_only_their_configuration(self) -> None:
+        bash = (
+            str(Path(os.environ.get("ProgramFiles", "")) / "Git" / "bin" / "bash.exe")
+            if os.name == "nt"
+            else shutil.which("bash")
+        )
+        if bash is None or not Path(bash).is_file():
+            self.skipTest("Bash is required to execute the composite Action script")
+        root = Path(__file__).resolve().parents[3]
+        action = yaml.safe_load(
+            (root / ".github" / "actions" / "dependency-safety" / "action.yml").read_text(encoding="utf-8")
+        )
+        script = 'python() { printf "%s\\0" "$@" > invocation; }\n' + action["runs"]["steps"][0]["run"]
+        common = {
+            **os.environ,
+            "INPUT_MANIFEST_LOCKS": "{}",
+            "INPUT_REQUIREMENT_FILES": "[]",
+            "INPUT_HEX_SCANNER_VERSION": "2.8.0",
+            "INPUT_VET_SCANNER_VERSION": "0.1.0",
+            "INPUT_VET_BLOCKING_SCORE": "50",
+            "DEPENDENCY_SAFETY_GUARDDOG_BLOCKING_SCORE": "7.0",
+            "INPUT_GUARDDOG_RATE_LIMIT": "rate limited",
+        }
+        for command, expected, excluded in [
+            ("prepare", "--manifest-locks={}", "--vet-scanner-version"),
+            ("guarddog", "--guarddog-blocking-score=7.0", "--vet-scanner-version"),
+            ("vet", "--vet-blocking-score=50", "--guarddog-blocking-score"),
+        ]:
+            with self.subTest(command=command), tempfile.TemporaryDirectory() as directory:
+                subprocess.run(
+                    [bash, "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", script],
+                    cwd=directory,
+                    env={**common, "DEPENDENCY_SAFETY_COMMAND": command},
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    check=True,
+                )
+                arguments = (Path(directory) / "invocation").read_bytes().decode().split("\0")
+                self.assertIn(expected, arguments)
+                self.assertFalse(any(argument.startswith(excluded) for argument in arguments))
 
     @patch.object(safety, "run_guarddog")
     def test_native_package_risk_score_controls_blocking_not_rule_matches(self, run: Mock) -> None:
@@ -1249,6 +1343,11 @@ class ScannerTest(unittest.TestCase):
             "prepare_completed": ("success", "result=success\n"),
             "guarddog_completed": ("success", "result=success\n"),
             "guarddog_not_required": ("success", "result=success\n"),
+            "vet_completed": ("success", "result=success\n"),
+            "vet_not_required": (
+                "success",
+                'result=success\nreport={"scanned":0,"findings":[],"manualReview":[]}\n',
+            ),
             "hex_completed": ("success", "result=success\n"),
             "hex_not_required": (
                 "success",
@@ -1257,7 +1356,7 @@ class ScannerTest(unittest.TestCase):
         }
         cases.update(
             (f"{name}_incomplete", (result, f"result={result}\n"))
-            for name in ("prepare", "guarddog", "hex")
+            for name in ("prepare", "guarddog", "vet", "hex")
             for result in ("failure",)
         )
         for step_id, (result, expected) in cases.items():
@@ -1308,6 +1407,7 @@ class ScannerTest(unittest.TestCase):
         statuses = {
             "INPUT_PREPARE_RESULT": "success",
             "INPUT_GUARDDOG_RESULT": "success",
+            "INPUT_VET_RESULT": "success",
             "INPUT_HEX_RESULT": "success",
             "INPUT_GUARDDOG_CACHE_RESULT": "",
         }
@@ -1367,6 +1467,7 @@ class ScannerTest(unittest.TestCase):
                         "DEPENDENCY_SAFETY_COMMAND": "report",
                         "INPUT_PREPARE_RESULT": "success",
                         "INPUT_GUARDDOG_RESULT": "success",
+                        "INPUT_VET_RESULT": "success",
                         "INPUT_HEX_RESULT": "success",
                         "INPUT_GUARDDOG_CACHE_RESULT": "",
                         "INPUT_GUARDDOG_REPORT_PATH": path,
@@ -1589,6 +1690,75 @@ class ScannerTest(unittest.TestCase):
         run.return_value = subprocess.CompletedProcess([], 1, "")
         with self.assertRaisesRegex(ValueError, "validation failed"):
             safety.scan_hex("JXt9")
+
+    def test_vet_threshold_controls_blocking_and_preserves_source_findings(self) -> None:
+        raw = {
+            "dependencies": [
+                {
+                    "name": "risky",
+                    "version": "1.0.0",
+                    "risk_score": 50,
+                    "risk_level": "high",
+                    "findings": [
+                        {
+                            "check_id": "system_exec",
+                            "description": "compile-time command execution",
+                            "severity": "critical",
+                        }
+                    ],
+                },
+                {
+                    "name": "review",
+                    "version": "2.0.0",
+                    "risk_score": 49.9,
+                    "risk_level": "medium",
+                    "findings": [],
+                },
+            ]
+        }
+        report = safety.vet_result(raw, 0, [])
+        self.assertEqual(report["scanned"], 2)
+        self.assertTrue(safety.flagged(CLEAN, NO_HEX, report))
+        self.assertFalse(safety.flagged(CLEAN, NO_HEX, {**report, "findings": report["findings"][1:]}))
+        body = safety.comment_body(CLEAN, NO_HEX, "sha", "https://example.test", True, report)
+        self.assertIn("Vet: risky 1\\.0\\.0", body)
+        self.assertIn("risk score 50.0/100", body)
+        self.assertIn("1 source finding(s)", body)
+
+    @patch.object(safety, "vet_scanner_project", return_value=Path("scanner"))
+    @patch.object(safety, "fetch_vet_dependency", return_value=None)
+    @patch.object(safety, "vet_dependencies")
+    @patch.object(safety, "validate_hex_lock")
+    @patch.object(safety, "run_bounded")
+    def test_vet_scans_fetched_lock_sources_without_loading_project_code(
+        self, run: Mock, validate: Mock, dependencies: Mock, fetch: Mock, scanner_project: Mock
+    ) -> None:
+        validate.return_value = {"heroicons": "git source"}
+        dependencies.return_value = [{"name": "jason", "package": "jason", "version": "1.4.5"}]
+        scanned_roots = []
+
+        def scan(args: list[str], directory: str, timeout: int) -> subprocess.CompletedProcess[str]:
+            scanned_roots.append((Path(directory) / "mix.exs").exists())
+            return subprocess.CompletedProcess(
+                args,
+                0,
+                '{"dependencies":[{"name":"jason","version":"1.4.5",'
+                '"risk_score":0,"risk_level":"low","findings":[]}]}',
+                "",
+            )
+
+        run.side_effect = scan
+        report = safety.scan_vet(base64.b64encode(b"%{}").decode())
+        validate.assert_called_once()
+        fetch.assert_called_once()
+        scanner_project.assert_called_once()
+        self.assertEqual(report["scanned"], 1)
+        self.assertIn("heroicons", report["manualReview"][0])
+        command = run.call_args.args[0]
+        self.assertEqual(command[:2], ["mix", "vet"])
+        self.assertEqual(run.call_args.args[1], "scanner")
+        self.assertIn("--skip-hex", command)
+        self.assertEqual(scanned_roots, [False])
 
     def test_process_output_and_runtime_are_bounded(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -1828,8 +1998,10 @@ class ReportingTest(unittest.TestCase):
         self.inputs = {
             "prepare_result": "success",
             "guarddog_result": "success",
+            "vet_result": "success",
             "hex_result": "success",
             "guarddog_report": json.dumps(CLEAN),
+            "vet_report": json.dumps(NO_VET),
             "hex_report": json.dumps(NO_HEX),
         }
         environment = patch.dict(os.environ, {})
@@ -1911,8 +2083,10 @@ class ReportingTest(unittest.TestCase):
         ]
         job_report.side_effect = [
             {**CLEAN, "scanned": 1000, "findings": findings},
+            NO_VET,
             NO_HEX,
             {**CLEAN, "findings": findings + FLAGGED["findings"]},
+            NO_VET,
             NO_HEX,
         ]
         safety.report(self.github, self.inputs)
@@ -1929,7 +2103,7 @@ class ReportingTest(unittest.TestCase):
     @patch.object(safety, "job_report")
     def test_large_blocking_reports_are_summarized_but_still_block(self, job_report: Mock) -> None:
         findings = [{**FLAGGED["findings"][0], "name": f"suspicious-{index}"} for index in range(1000)]
-        job_report.side_effect = [{**CLEAN, "findings": findings}, NO_HEX]
+        job_report.side_effect = [{**CLEAN, "findings": findings}, NO_VET, NO_HEX]
         with self.assertRaisesRegex(ValueError, "findings require review"):
             safety.report(self.github, self.inputs)
         body = self.github.repo.call_args.args[2]["body"]
@@ -2075,6 +2249,8 @@ class ReportingTest(unittest.TestCase):
             "--prepare-result=failure",
             "--guarddog-result=failure",
             "--guarddog-report-path=guarddog.json",
+            "--vet-result=success",
+            f"--vet-report={json.dumps(NO_VET)}",
             "--hex-result=skipped",
             f"--hex-report={json.dumps(NO_HEX)}",
             "--guarddog-cache-result=failure",
@@ -2109,6 +2285,8 @@ class ReportingTest(unittest.TestCase):
             *settings_args(),
             "--prepare-result=success",
             "--guarddog-result=success",
+            "--vet-result=success",
+            f"--vet-report={json.dumps(NO_VET)}",
             "--hex-result=success",
             f"--hex-report={json.dumps(NO_HEX)}",
         ]
@@ -2154,21 +2332,41 @@ class ReportingTest(unittest.TestCase):
     @patch.object(safety, "GitHub")
     def test_cli_dispatch_scanner_audits_and_errors(self, constructor: Mock) -> None:
         Path("context.json").write_text(
-            json.dumps({"manualReview": [], "sources": [], "settingsDigest": safety.SETTINGS.digest()})
+            json.dumps(
+                {
+                    "manualReview": [],
+                    "sources": [],
+                    "settingsDigest": safety.SETTINGS.digest("common"),
+                }
+            )
         )
-        os.environ.update({"PACKAGES": "[]", "DEPENDENCY_CONTEXT": "context.json", "GITHUB_OUTPUT": "outputs"})
-        for command in ["guarddog", "hex"]:
-            with patch.object(sys, "argv", ["dependency_safety", command, *settings_args()]), patch(
-                "importlib.metadata.version", return_value="3.3.0"
+        for command in ["guarddog", "vet", "hex"]:
+            with (
+                patch.dict(
+                    os.environ,
+                    {
+                        "DEPENDENCY_CONTEXT": "context.json",
+                        "GITHUB_OUTPUT": "github-output.txt",
+                        "PACKAGES": "[]",
+                    },
+                ),
+                patch.object(sys, "argv", ["dependency_safety", command, *settings_args()]),
+                patch.object(importlib.metadata, "version", return_value="3.3.0"),
             ):
                 safety.main()
             report = json.loads(Path(f"dependency-audit-{command}.json").read_text())
             self.assertIn("result", report)
-            self.assertEqual(report["scannerVersion"], "3.3.0" if command == "guarddog" else "2.8.0")
+            expected_version = {"guarddog": "3.3.0", "vet": "0.1.0", "hex": "2.8.0"}[command]
+            self.assertEqual(report["scannerVersion"], expected_version)
         for command in ["prepare", "report", "complete"]:
             arguments = ["dependency_safety", command, *settings_args()]
             if command == "report":
-                arguments += ["--prepare-result=success", "--guarddog-result=success", "--hex-result=success"]
+                arguments += [
+                    "--prepare-result=success",
+                    "--guarddog-result=success",
+                    "--vet-result=success",
+                    "--hex-result=success",
+                ]
             with patch.object(sys, "argv", arguments), patch.object(safety, command) as target:
                 safety.main()
                 self.assertEqual(target.call_count, 1)
@@ -2180,7 +2378,7 @@ class ReportingTest(unittest.TestCase):
         ) as warm:
             safety.main()
             warm.assert_called_once_with()
-        os.environ["PACKAGES"] = "invalid"
+        os.environ.update({"DEPENDENCY_CONTEXT": "context.json", "PACKAGES": "invalid"})
         with patch.object(sys, "argv", ["dependency_safety", "guarddog", *settings_args()]), self.assertRaises(
             ValueError
         ):

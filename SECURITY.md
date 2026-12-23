@@ -44,8 +44,12 @@ do not run Hex; executable Mix manifest changes still require manual review. Rem
 require manual review. The Hex job uses Ubuntu 24.04 for compatibility with its pinned setup action. PR project code and dependency
 install scripts are not executed; only a validated literal Hex lockfile is used.
 New/changed non-default Hex sources are compared with the base lockfile and require separate review; an unchanged
-Git entry is not treated as a newly introduced source. Hex audit is not a detector for previously unknown malware
-so we are looking into how we can use Vet https://github.com/code-of-kai/vet in order to close the remaining gap.
+Git entry is not treated as a newly introduced source. Hex audit is not a detector for previously unknown malware.
+Vet 0.1.0 now runs in a separate job to statically inspect locked Hex dependency source for risky compile-time
+and runtime capabilities, obfuscation, network access and other supply-chain indicators. The workflow fetches
+exact Hex package tarballs without loading or compiling the PR's Mix project. Packages at or above Vet's configured
+50/100 risk score block the dependency-safety gate. Git and non-default registry entries remain explicit
+manual-review items because their source is not fetched by the Vet job.
 Guard Dog also does not detect malware, but it identifies risky capabilities that may be an indicator that the 
 depedency can run malicious code. By independently identifying and reviewing risky dependencies, it becomes possible
 to reduce the possibility for remote code execution. We therefor can better assert whether a specific dependency is
@@ -193,6 +197,8 @@ failed. An ordinary approval, label or comment cannot clear failures.
 
 Partial dependency-graph coverage, unexamined distribution
 artifacts, compromised publishers, false negatives and previously unknown malware still remain plausible threats.
-Hex audit is advisory/retirement-based, but should still report any malicious dependency as critical so that we catch it.
-That said, unknown-malware residual risk cannot be eliminated by these scanners and therefore remains open.
-The biggest risk is that we end up with malicious Elixir dependencies. Therefore, we should look into also adding Vet: https://elixirforum.com/t/vet-elixir-dependency-security-scanner/74896
+Hex audit is advisory/retirement-based, while Vet adds source-level supply-chain indicators. Neither tool proves
+that a dependency is malicious or guarantees complete coverage, including generated BEAM behavior, native code
+and deliberately evaded patterns. That residual risk cannot be eliminated by these scanners and therefore remains open.
+Malicious Elixir dependencies remain the largest supply-chain risk. Vet reduces this gap but does not replace
+package-source, publisher and release review.

@@ -46,6 +46,9 @@ Install the result with `pip install --require-hashes --only-binary=:all: --inde
 Dependabot monitors this directory, and scanner requirements are eligible for automatic approval.
 The existing scanner from the base revision reviews these updates; review scanner changes carefully because
 the updated dependencies run in later safety checks.
+The Elixir Vet runner is declared in [ci/vet-scanner/mix.exs](ci/vet-scanner/mix.exs) with a committed
+[mix.lock](ci/vet-scanner/mix.lock). Regenerate that lock in a trusted environment when updating Vet, and keep
+the `vet-scanner-version` Action input and scanner project dependency on the same exact release.
 Configure exact repository-relative approval paths in `ALLOWED_DEPENDENCY_FILES` in the
 [Dependabot eligibility workflow](../.github/workflows/dependabot-auto-merge.yml). Changes to this list
 require workflow-level review.
@@ -61,6 +64,9 @@ is at least 7.0/10. The threshold and scanner inventory are passed to the
 Raw heuristic matches and scores below the configured threshold are informational.
 The GuardDog audit artifact retains all matched rules and available native `risk_score` and `risks` data;
 the reporting job reads that artifact directly to avoid Actions job-output size limits.
+Vet 0.1.0 runs in a separate job when the Copi lockfile changes. It fetches verified, exact-version Hex
+tarballs into a temporary project and statically scans their source with its risk threshold set to 50/100;
+the PR's `mix.exs` and target dependency build hooks are not executed.
 PR comments summarize informational matches and show at most 50 blocking packages.
 Missing or invalid risk assessments and scanner failures produce explicit coverage warnings.
 Hex advisory findings block the gate only when the SARIF rule's security-severity score is 9.0 or above
