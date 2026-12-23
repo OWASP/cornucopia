@@ -18,7 +18,13 @@ name: Build PDF card decks
 #       - "master"
 # ---------------------------------------------------------------------------
 "on":
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      commit_sha:
+        description: Exact release commit to build; defaults to the caller revision
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       edition:
@@ -33,22 +39,37 @@ permissions:
   contents: read
 
 jobs:
-  hardening:
-    name: Harden runner
-    uses: ./.github/workflows/hardening.yaml
 
   # Works out which edition and language pairs to build. A manual run can
   # narrow this to one combination, which is how to try a single deck without
   # spending the full build.
   plan:
-    needs: hardening
     name: Plan the build
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.build-matrix.outputs.matrix }}
     steps:
+      - name: Observe runner network activity
+        uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            ubuntu.com:443
+            *.ubuntu.com:443
+            azure.archive.ubuntu.com:80
+            hosted-compute-watchdog-gccus02-01.githubapp.com:443
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            keys.openpgp.org:443
+            packages.microsoft.com:443
+            tuf-repo-cdn.sigstore.dev:443
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ inputs.commit_sha || github.sha }}
+          persist-credentials: false
       - name: Work out the combinations to build
         id: build-matrix
         env:
@@ -85,20 +106,40 @@ jobs:
   # One job per edition and language. Each produces the decks for both card
   # sizes, so a failure in one language does not stop the others.
   build:
-    needs: [hardening, plan]
+    needs: [plan]
     name: "Decks: ${{ matrix.edition }} ${{ matrix.language }}"
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
+      - name: Observe runner network activity
+        uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            hosted-compute-watchdog-gccus02-01.githubapp.com:443
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
+            ubuntu.com:443
+            *.ubuntu.com:443
+            keys.openpgp.org:443
+            azure.archive.ubuntu.com:80
+            packages.microsoft.com:443
+            pypi.org:443
+            files.pythonhosted.org:443
+            tuf-repo-cdn.sigstore.dev:443
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          ref: ${{ inputs.commit_sha || github.sha }}
           lfs: true
+          persist-credentials: false
 
       - name: Get Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
 
@@ -154,7 +195,7 @@ jobs:
           ls -lh output/
 
       - name: Keep the decks
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: decks-${{ matrix.edition }}-${{ matrix.language }}
           path: scripts/pdf_generation/output/*.pdf
