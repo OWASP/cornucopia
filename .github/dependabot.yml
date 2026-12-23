@@ -43,27 +43,43 @@ updates:
   # Maintain dependencies for docker for copi.owasp.org
   - package-ecosystem: "docker"
     directory: "copi.owasp.org"
+    registries:
+      - dockerhub
     open-pull-requests-limit: 20
     schedule:
       interval: "daily"
   # Maintain dependencies for Docker
   - package-ecosystem: "docker"
     directory: /
+    registries:
+      - dockerhub
     open-pull-requests-limit: 20
     schedule:
       interval: "daily"
   - package-ecosystem: docker
     directory: /.clusterfuzzlite
+    registries:
+      - dockerhub
     open-pull-requests-limit: 20
     schedule:
       interval: daily
   - package-ecosystem: "docker"
     directory: "/cornucopia.owasp.org"
+    registries:
+      - dockerhub
     open-pull-requests-limit: 20
     schedule:
       interval: "daily"
   - package-ecosystem: "docker-compose"
     directory: "/copi.owasp.org"
+    registries:
+      - dockerhub
     open-pull-requests-limit: 20
     schedule:
       interval: "daily"
+registries:
+  dockerhub:
+    type: docker-registry
+    url: https://registry.hub.docker.com
+    username: ${{ secrets.DOCKERHUB_USERNAME }}
+    password: ${{ secrets.DOCKERHUB_TOKEN }}

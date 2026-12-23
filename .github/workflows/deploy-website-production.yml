@@ -15,16 +15,17 @@
             with:
               egress-policy: block
               allowed-endpoints: >
-                api.github.com:443
-                github-cloud.githubusercontent.com:443
+                githubusercontent.com:443
+                *.githubusercontent.com:443
                 github.com:443
+                *.github.com:443
                 motd.ubuntu.com:443
                 keys.openpgp.org:443
                 registry.npmjs.org:443
-                sparrow.cloudflare.com:443
-                api.cloudflare.com:443
+                s3.us-east-1.amazonaws.com:443
+                cloudflare.com:443
+                *.cloudflare.com:443
                 tuf-repo-cdn.sigstore.dev:443
-                tuf-repo.github.com:443
           - name: Checkout repository
             uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
             with:

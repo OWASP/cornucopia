@@ -28,27 +28,24 @@ jobs:
       with:
         egress-policy: block
         allowed-endpoints: >
-          api.github.com:443
-          github-cloud.githubusercontent.com:443
+          githubusercontent.com:443
+          *.githubusercontent.com:443
           github.com:443
-          motd.ubuntu.com:443
+          *.github.com:443
+          ubuntu.com:443
+          *.ubuntu.com:443
           keys.openpgp.org:443
           pypi.org:443
           files.pythonhosted.org:443
-          registry-1.docker.io:443
+          docker.io:443
+          *.docker.io:443
           tuf-repo-cdn.sigstore.dev:443
-          tuf-repo.github.com:443
-          auth.docker.io:443
           production.cloudfront.docker.com:443
           deb.debian.org:443
           deb.debian.org:80
-          motd.ubuntu.com:443
-          esm.ubuntu.com:443
           keys.openpgp.org:443
-          azure.archive.ubuntu.com:443
-          archive.ubuntu.com:443
           azure.archive.ubuntu.com:80
-          security.ubuntu.com:443
+          gcr.io:443
     - name: Build Fuzzers (${{ matrix.sanitizer }})
       id: build
       uses: google/clusterfuzzlite/actions/build_fuzzers@52ecc61cb587ee99c26825a112a21abf19c7448c # main

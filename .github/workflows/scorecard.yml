@@ -26,17 +26,17 @@ jobs:
         with:
           egress-policy: block
           allowed-endpoints: >
-            api.github.com:443
+            githubusercontent.com:443
+            *.githubusercontent.com:443
+            github.com:443
+            *.github.com:443
             api.osv.dev:443
             api.deps.dev:443
-            github-cloud.githubusercontent.com:443
-            github.com:443
             keys.openpgp.org:443
-            fulcio.sigstore.dev:443
+            sigstore.dev:443
+            *.sigstore.dev:443
             oss-fuzz-build-logs.storage.googleapis.com:443
             www.bestpractices.dev:443
-            tuf-repo-cdn.sigstore.dev:443
-            rekor.sigstore.dev:443
             api.scorecard.dev:443
             deb.debian.org:80
             deb.debian.org:443
