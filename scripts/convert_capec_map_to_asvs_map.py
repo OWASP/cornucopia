@@ -313,7 +313,12 @@ def main() -> None:
     logging.debug(" --- args = %s", str(convert_vars.args))
 
     # Resolve paths
-    directory = resolve_output_directory(Path(convert_vars.args.output_path))
+    try:
+        directory = resolve_output_directory(Path(convert_vars.args.output_path))
+    except OSError as exc:
+        logging.error("Failed to resolve output directory %s: %s", convert_vars.args.output_path, exc)
+        sys.exit(1)
+        return
 
     if convert_vars.args.input_path:
         input_path = Path(convert_vars.args.input_path).resolve()
