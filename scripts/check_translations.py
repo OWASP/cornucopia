@@ -46,28 +46,38 @@ class TranslationChecker:
         return tags
 
     def get_file_groups(self) -> Dict[str, List[Path]]:
-        """Group YAML files by their base name (e.g., webapp-cards-2.2)."""
+        """Group the latest card version of each edition by its base name."""
         file_groups = defaultdict(list)
+        edition_versions: Dict[str, List[Tuple[Tuple[int, ...], str]]] = defaultdict(list)
+        file_pattern = re.compile(
+            r"^(?P<edition>.+)-cards-(?P<version>\d+(?:\.\d+)*)-(?P<language>[a-z]{2}(?:_[a-z]{2})?)$"
+        )
 
         for yaml_file in self.source_dir.glob("*-*.yaml"):
             # Skip archived files
             if "archive" in str(yaml_file):
                 continue
 
-            # Extract base name and language
-            # Format: {edition}-{component}-{version}-{lang}.yaml
-            parts = yaml_file.stem.split("-")
-            if len(parts) >= 3:
-                # Find language code (usually last part or second to last)
-                lang = parts[-1]
-                base_name = "-".join(parts[:-1])
+            match = file_pattern.fullmatch(yaml_file.stem)
+            if not match:
+                continue
 
-                # Only process card files with language codes
-                # Accept 2-char codes (e.g. "en", "es") and compound codes (e.g. "no_nb", "pt_br")
-                if "cards" in base_name and re.match(r"^[a-z]{2}(_[a-z]{2})?$", lang):
-                    file_groups[base_name].append(yaml_file)
+            edition = match.group("edition")
+            version = match.group("version")
+            edition_versions[edition].append((self._version_key(version), version))
+            file_groups[f"{edition}-cards-{version}"].append(yaml_file)
 
-        return file_groups
+        latest_groups: Dict[str, List[Path]] = {}
+        for edition, versions in edition_versions.items():
+            latest_version = max(versions, key=lambda item: item[0])[1]
+            base_name = f"{edition}-cards-{latest_version}"
+            latest_groups[base_name] = file_groups[base_name]
+        return latest_groups
+
+    @staticmethod
+    def _version_key(version: str) -> Tuple[int, ...]:
+        """Return a numeric version key so 1.10 sorts after 1.9."""
+        return tuple(int(part) for part in version.split("."))
 
     def _separate_english_and_translations(self, files: List[Path]) -> Tuple[Path | None, List[Path]]:
         """Separate English reference file from translation files."""

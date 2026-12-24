@@ -893,9 +893,8 @@ def get_language_data(
 def is_mapping_file_for_version(path: str, version: str, edition: str) -> bool:
     """Check if file is a mapping file for the specified version and edition."""
     base = os.path.basename(path)
-    return (
-        not base.startswith(".") and base.find("mappings") >= 0 and base.find(edition) >= 0 and base.find(version) >= 0
-    )
+    # Match the version exactly: a plain substring test let "2.0" pick up "...-mappings-2.00.yaml".
+    return not base.startswith(".") and base.find(edition) >= 0 and base.find(f"mappings-{version}.") >= 0
 
 
 def is_lang_file_for_version(path: str, version: str, lang: str, edition: str) -> bool:
@@ -909,7 +908,7 @@ def is_lang_file_for_version(path: str, version: str, lang: str, edition: str) -
 
     return (
         filename.find(edition.lower()) != -1
-        and filename.find(version.lower()) != -1
+        and filename.find(f"-{version.lower()}-") != -1
         and has_lang
         and filename.find("mappings") == -1
     )
