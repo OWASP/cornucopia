@@ -465,7 +465,7 @@ end
 
   def lead_suit_cards(cards) do
     Enum.group_by(cards, fn card -> card.played_in_round end) # Convert to map where {round, [played_cards]}
-      |> Map.new(fn {round, played_cards} -> {round, Enum.sort_by(played_cards, &(&1.updated_at))} end) # Sort played cards in rounds by when played
+      |> Map.new(fn {round, played_cards} -> {round, order_played_cards(played_cards)} end) # Sort played cards in rounds by when played
       |> Enum.flat_map(fn {_round, ordered_played_cards} -> Enum.filter(ordered_played_cards, fn card -> card.card.category == List.first(ordered_played_cards).card.category or card.card.value in ["JokerA", "JokerB"] or String.upcase(card.card.category) == "CORNUCOPIA" or String.upcase(card.card.category) == "DATASET RISK"  or String.upcase(card.card.category) == "ELEVATION OF PRIVILEGE" end) end) # Back to a list of just the lead suit cards in each round (plus jokers and trump cards)
   end
 
@@ -476,6 +476,12 @@ end
   def ordered_cards_played_in_round(game, round) do
     all_dealt_cards(game)
       |> Enum.filter(fn card -> card.played_in_round == round end)
-      |> Enum.sort_by(&(&1.updated_at))
+      |> order_played_cards()
+  end
+
+  defp order_played_cards(cards) do
+    cards
+    |> Enum.sort_by(& &1.updated_at, NaiveDateTime)
+    |> Enum.sort_by(&(&1.play_order || 0))
   end
 end

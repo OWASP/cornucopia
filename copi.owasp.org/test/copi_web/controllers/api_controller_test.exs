@@ -102,6 +102,53 @@ defmodule CopiWeb.ApiControllerTest do
 
     updated = Repo.get(DealtCard, dealt_card.id)
     assert updated.played_in_round == 1
+    assert is_integer(updated.play_order)
+  end
+
+  test "play order determines the lead suit and scoring despite deal timestamps",
+       %{conn: conn, game: game, player: player, dealt_card: lead} do
+    {:ok, other_player} = Cornucopia.create_player(%{name: "Other Player", game_id: game.id})
+    lead_card = Repo.get!(Copi.Cornucopia.Card, lead.card_id)
+    {:ok, _} = Cornucopia.update_card(lead_card, %{category: "Cloud"})
+    {:ok, other_card} = Cornucopia.create_card(%{
+      category: "Other", value: "K", description: "desc", misc: "misc",
+      edition: "webapp", external_id: "2", language: "en", version: "1",
+      owasp_scp: [], owasp_devguide: [], owasp_asvs: [], owasp_appsensor: [],
+      capec: [], safecode: [], owasp_mastg: [], owasp_masvs: [],
+      biml: "biml", url: "http://example.com"
+    })
+    other = Repo.insert!(%DealtCard{player_id: other_player.id, card_id: other_card.id})
+    Repo.update!(Ecto.Changeset.change(lead, updated_at: ~N[2026-02-02 00:00:00]))
+    Repo.update!(Ecto.Changeset.change(other, updated_at: ~N[2026-01-01 00:00:00]))
+    {:ok, _game} = Cornucopia.update_game(game, %{started_at: DateTime.utc_now()})
+
+    conn = put(conn, "/api/games/#{game.id}/players/#{player.id}/card", %{
+      "dealt_card_id" => to_string(lead.id)
+    })
+    assert json_response(conn, 200)["id"] == lead.id
+
+    other_conn =
+      build_conn()
+      |> init_test_session(%{"resume_player_session" => %{"game_id" => game.id, "player_id" => other_player.id}})
+      |> put("/api/games/#{game.id}/players/#{other_player.id}/card", %{
+        "dealt_card_id" => to_string(other.id)
+      })
+    assert json_response(other_conn, 200)["id"] == other.id
+
+    lead = Repo.get!(DealtCard, lead.id)
+    other = Repo.get!(DealtCard, other.id)
+    assert lead.play_order < other.play_order
+    Repo.insert!(%Copi.Cornucopia.Vote{dealt_card_id: lead.id, player_id: other_player.id})
+    Repo.insert!(%Copi.Cornucopia.Vote{dealt_card_id: other.id, player_id: player.id})
+
+    game = Cornucopia.get_game!(game.id) |> Repo.preload(players: [dealt_cards: [:card, :votes]])
+    assert Enum.map(Cornucopia.ordered_cards_played_in_round(game, 1), & &1.id) == [lead.id, other.id]
+    assert Cornucopia.highest_scoring_card_in_round(game, 1).id == lead.id
+
+    Repo.update!(Ecto.Changeset.change(other, updated_at: lead.updated_at))
+    game = Cornucopia.get_game!(game.id) |> Repo.preload(players: [dealt_cards: [:card, :votes]])
+    assert Enum.map(Cornucopia.ordered_cards_played_in_round(game, 1), & &1.id) == [lead.id, other.id]
+    assert Cornucopia.highest_scoring_card_in_round(game, 1).id == lead.id
   end
 
   test "play_card requires a player session", %{conn: conn, game: game, player: player, dealt_card: dealt_card} do

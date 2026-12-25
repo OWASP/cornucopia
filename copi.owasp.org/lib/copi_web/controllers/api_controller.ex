@@ -151,9 +151,15 @@ defmodule CopiWeb.ApiController do
                                              select: pc.id
                                            )
                                          )
-                                       )
+                                       ),
+                                     update: [
+                                       set: [
+                                         played_in_round: ^current_round,
+                                         play_order: fragment("nextval('dealt_card_play_order_seq')")
+                                       ]
+                                     ]
                                    ),
-                                   set: [played_in_round: current_round]
+                                   []
                                  ) do
                               {1, _} ->
                                 :ok

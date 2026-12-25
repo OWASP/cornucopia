@@ -87,6 +87,24 @@ defmodule Copi.CornucopiaLogicTest do
     assert List.last(cards).id == d2.id
   end
 
+  test "legacy cards are ordered chronologically before new plays", %{game: game, p1: p1, p2: p2} do
+    {:ok, c1} = create_card("A", "1")
+    {:ok, c2} = create_card("B", "2")
+    {:ok, c3} = create_card("C", "3")
+
+    d1 = Repo.insert!(%DealtCard{player_id: p1.id, card_id: c1.id, played_in_round: 1})
+    d2 = Repo.insert!(%DealtCard{player_id: p2.id, card_id: c2.id, played_in_round: 1})
+    d3 = Repo.insert!(%DealtCard{player_id: p2.id, card_id: c3.id, played_in_round: 1, play_order: 1})
+    Repo.update!(Ecto.Changeset.change(d1, updated_at: ~N[2026-01-31 23:59:59]))
+    Repo.update!(Ecto.Changeset.change(d2, updated_at: ~N[2026-02-01 00:00:00]))
+    Repo.update!(Ecto.Changeset.change(d3, updated_at: ~N[2026-01-01 00:00:00]))
+
+    game = Cornucopia.get_game!(game.id) |> Repo.preload(players: [dealt_cards: :card])
+    cards = Cornucopia.ordered_cards_played_in_round(game, 1)
+    assert Enum.map(cards, & &1.id) == [d1.id, d2.id, d3.id]
+    assert Enum.map(Cornucopia.lead_suit_cards(cards), & &1.id) == [d1.id]
+  end
+
   test "list_cards_shuffled returns cards" do
     create_card("S", "10")
     # list_cards_shuffled(edition, suits, version)
