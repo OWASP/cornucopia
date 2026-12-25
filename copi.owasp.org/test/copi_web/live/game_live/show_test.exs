@@ -423,13 +423,25 @@ defmodule CopiWeb.GameLive.ShowTest do
           rounds_played: 2
         })
 
-      {:ok, _view, final_round_html} = live(conn, "/games/#{finished_game.id}")
+      {:ok, final_round_view, final_round_html} = live(conn, "/games/#{finished_game.id}")
       assert final_round_html =~ "Viewing round <strong>2</strong>:"
+      assert has_element?(
+               final_round_view,
+               ".round-nav a.pointer-events-none span.hero-arrow-right-solid"
+             )
+      refute has_element?(final_round_view, ".round-nav a[href=\"?round=3\"]")
       refute final_round_html =~ "?round=current"
 
-      {:ok, _view, prev_round_html} = live(conn, "/games/#{finished_game.id}?round=1")
+      {:ok, prev_round_view, prev_round_html} = live(conn, "/games/#{finished_game.id}?round=1")
       assert prev_round_html =~ "Viewing round <strong>1</strong>:"
-      assert prev_round_html =~ "?round=current"
+      assert has_element?(
+               prev_round_view,
+               ".round-nav a[href=\"?round=current\"] span.hero-arrow-right-solid"
+             )
+      refute has_element?(
+               prev_round_view,
+               ".round-nav a.pointer-events-none span.hero-arrow-right-solid"
+             )
 
       {:ok, _view, current_round_html} = live(conn, "/games/#{finished_game.id}?round=current")
       assert current_round_html =~ "Viewing round <strong>2</strong>:"
