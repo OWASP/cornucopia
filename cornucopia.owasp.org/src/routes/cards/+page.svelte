@@ -25,9 +25,73 @@
     let mappingData = $derived(data.mappingData);
     let cardImages = $derived(data.cardImages);
     let suitStyling = $derived(data.suitStyling);
+    let cardVersions = $derived(data.cardVersions);
 
 
     let browsableDecks = $derived(data.browsableDecks);
+    let searchTerm = $state('');
+    let selectedEdition = $state('all');
+    let selectedVersion = $state('all');
+    let selectedSuit = $state('all');
+
+    let allSearchCards = $derived.by(() => {
+        const result: Card[] = [];
+        const seen = new Set<string>();
+
+        for (const deckCards of cardVersions.values()) {
+            for (const searchCard of deckCards.values()) {
+                const key = `${searchCard.edition}-${searchCard.version}-${searchCard.id}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    result.push(searchCard);
+                }
+            }
+        }
+
+        return result;
+    });
+
+    let availableVersions = $derived.by(() => {
+        const editions = selectedEdition === 'all'
+            ? browsableDecks
+            : browsableDecks.filter((deck) => deck.edition === selectedEdition);
+        return [...new Set(editions.flatMap((deck) => deck.versions.map((item) => item.version)))];
+    });
+
+    let availableSuits = $derived.by(() => {
+        const suits = new Map<string, string>();
+        for (const searchCard of allSearchCards) {
+            if (selectedEdition !== 'all' && searchCard.edition !== selectedEdition) continue;
+            if (selectedVersion !== 'all' && searchCard.version !== selectedVersion) continue;
+            suits.set(searchCard.suit, searchCard.suitName);
+        }
+        return [...suits.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    });
+
+    let filteredSearchCards = $derived.by(() => {
+        const query = searchTerm.trim().toLocaleLowerCase();
+        return allSearchCards
+            .filter((searchCard) => {
+                if (selectedEdition !== 'all' && searchCard.edition !== selectedEdition) return false;
+                if (selectedVersion !== 'all' && searchCard.version !== selectedVersion) return false;
+                if (selectedSuit !== 'all' && searchCard.suit !== selectedSuit) return false;
+                if (!query) return true;
+
+                return [
+                    searchCard.id,
+                    searchCard.suit,
+                    searchCard.suitName,
+                    searchCard.name,
+                    searchCard.desc,
+                    searchCard.summary
+                ].some((value) => value?.toLocaleLowerCase().includes(query));
+            })
+            .sort((a, b) => a.id.localeCompare(b.id));
+    });
+
+    let hasSearchFilters = $derived(
+        searchTerm.trim() !== '' || selectedEdition !== 'all' || selectedVersion !== 'all' || selectedSuit !== 'all'
+    );
 
     function getSuitsForEdition(edition: string): Suit[] {
         return (suits?.get(`${edition}-${$lang}`) || suits?.get(`${edition}-en`)) as Suit[];
@@ -79,6 +143,17 @@
         card = cards?.get(cardParam) as Card;
         mapping = (new MappingController(mappingData?.get(version))).getCardMappings(card.id);
     }
+
+    function changeEdition(edition: string) {
+        selectedEdition = edition;
+        selectedVersion = 'all';
+        selectedSuit = 'all';
+    }
+
+    function changeVersionFilter(versionParam: string) {
+        selectedVersion = versionParam;
+        selectedSuit = 'all';
+    }
 </script>
 {#if data.metadata}<Metadata metadata={data.metadata} />{/if}
 <div>
@@ -106,6 +181,66 @@
         {@html $t(currentDeck.descriptionBodyKey ?? '')}
     </p>
     {/if}
+    <section class="search-panel" aria-label="Search and filter cards">
+        <h2>Search cards</h2>
+        <div class="search-controls">
+            <label>
+                Search
+                <input
+                    type="search"
+                    placeholder="Search by card ID, suit, or text"
+                    bind:value={searchTerm}
+                />
+            </label>
+            <label>
+                Edition
+                <select value={selectedEdition} onchange={(event) => changeEdition((event.currentTarget as HTMLSelectElement).value)}>
+                    <option value="all">All editions</option>
+                    {#each browsableDecks as deck (deck.edition)}
+                        <option value={deck.edition}>{deck.displayName}</option>
+                    {/each}
+                </select>
+            </label>
+            <label>
+                Version
+                <select value={selectedVersion} onchange={(event) => changeVersionFilter((event.currentTarget as HTMLSelectElement).value)}>
+                    <option value="all">All versions</option>
+                    {#each availableVersions as availableVersion (availableVersion)}
+                        <option value={availableVersion}>v{availableVersion}</option>
+                    {/each}
+                </select>
+            </label>
+            <label>
+                Suit
+                <select bind:value={selectedSuit}>
+                    <option value="all">All suits</option>
+                    {#each availableSuits as suit (suit[0])}
+                        <option value={suit[0]}>{Text.Format(suit[1])}</option>
+                    {/each}
+                </select>
+            </label>
+        </div>
+
+        {#if hasSearchFilters}
+            <div class="search-results" aria-live="polite">
+                <p>{filteredSearchCards.length} card{filteredSearchCards.length === 1 ? '' : 's'} found</p>
+                {#if filteredSearchCards.length > 0}
+                    <ul>
+                        {#each filteredSearchCards as searchCard (`${searchCard.edition}-${searchCard.version}-${searchCard.id}`)}
+                            <li>
+                                <a href={searchCard.url}>
+                                    {searchCard.id} — {Text.Format(searchCard.suitName)}
+                                    <span>{searchCard.edition} · v{searchCard.version} · {searchCard.language}</span>
+                                </a>
+                            </li>
+                        {/each}
+                    </ul>
+                {:else}
+                    <p>No cards match these search filters.</p>
+                {/if}
+            </div>
+        {/if}
+    </section>
     <div class="container">
         <div class="tree">
             {#each currentSuits as suit (suit.name)}
@@ -186,6 +321,81 @@
     {
         margin-top: 1rem;
         width:auto;
+    }
+
+    .search-panel
+    {
+        margin: 2rem 0;
+        padding: 1rem;
+        border: 1px solid var(--background);
+        background: rgba(255, 255, 255, 0.7);
+    }
+
+    .search-panel h2
+    {
+        cursor: default;
+        margin-bottom: 1rem;
+    }
+
+    .search-controls
+    {
+        display: grid;
+        grid-template-columns: minmax(14rem, 2fr) repeat(3, minmax(9rem, 1fr));
+        gap: 1rem;
+    }
+
+    .search-controls label
+    {
+        display: flex;
+        flex-direction: column;
+        gap: .35rem;
+        font-weight: bold;
+    }
+
+    .search-controls input,
+    .search-controls select
+    {
+        min-height: 2.5rem;
+        padding: .45rem;
+        border: 1px solid var(--background);
+        background: white;
+        color: var(--background);
+    }
+
+    .search-results
+    {
+        margin-top: 1rem;
+    }
+
+    .search-results > p
+    {
+        margin: 0 0 .5rem;
+    }
+
+    .search-results ul
+    {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+        gap: .5rem;
+        list-style: none;
+        margin: 0;
+        padding: 0;
+    }
+
+    .search-results li a
+    {
+        display: block;
+        padding: .6rem;
+        border: 1px solid rgba(0, 0, 0, .2);
+        text-decoration: none;
+    }
+
+    .search-results li span
+    {
+        display: block;
+        margin-top: .25rem;
+        font-size: .85rem;
+        font-weight: normal;
     }
 
     
@@ -284,6 +494,11 @@
 
     @media (max-width: 767px) 
     {
+        .search-controls
+        {
+            grid-template-columns: 1fr;
+        }
+
         .tree
         {
             width : 100%;
