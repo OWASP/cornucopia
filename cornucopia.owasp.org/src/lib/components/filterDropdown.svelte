@@ -149,12 +149,16 @@
         top: calc(100% + .4rem);
         right: 0;
         left: 0;
+        max-height: min(22rem, calc(100vh - 8rem));
         overflow: hidden;
+        overflow-y: auto;
         padding: .35rem;
         border: 1px solid #334155;
         border-radius: .5rem;
         background: #1f2937;
         box-shadow: 0 12px 24px rgba(15, 23, 42, .25);
+        scrollbar-color: #94a3b8 #1f2937;
+        scrollbar-width: thin;
     }
 
     .dropdown-menu button
