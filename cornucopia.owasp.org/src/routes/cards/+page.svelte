@@ -182,7 +182,13 @@
     </p>
     {/if}
     <section class="search-panel" aria-label="Search and filter cards">
-        <h2>Search cards</h2>
+        <div class="search-panel-header">
+            <div>
+                <span class="search-eyebrow">Card browser</span>
+                <h2>Find a card</h2>
+            </div>
+            <p>Search the decks or narrow the list by edition, version, and suit.</p>
+        </div>
         <div class="search-controls">
             <label>
                 Search
@@ -223,20 +229,24 @@
 
         {#if hasSearchFilters}
             <div class="search-results" aria-live="polite">
-                <p>{filteredSearchCards.length} card{filteredSearchCards.length === 1 ? '' : 's'} found</p>
+                <p class="results-summary"><strong>{filteredSearchCards.length}</strong> card{filteredSearchCards.length === 1 ? '' : 's'} found</p>
                 {#if filteredSearchCards.length > 0}
                     <ul>
                         {#each filteredSearchCards as searchCard (`${searchCard.edition}-${searchCard.version}-${searchCard.id}`)}
                             <li>
-                                <a href={searchCard.url}>
-                                    {searchCard.id} — {Text.Format(searchCard.suitName)}
-                                    <span>{searchCard.edition} · v{searchCard.version} · {searchCard.language}</span>
+                                <a class="result-card" href={searchCard.url}>
+                                    <span class="result-card-title">
+                                        <strong>{searchCard.id}</strong>
+                                        <span>{Text.Format(searchCard.suitName)}</span>
+                                    </span>
+                                    <span class="result-card-meta">{searchCard.edition} · v{searchCard.version} · {searchCard.language}</span>
+                                    <span class="result-card-arrow" aria-hidden="true">→</span>
                                 </a>
                             </li>
                         {/each}
                     </ul>
                 {:else}
-                    <p>No cards match these search filters.</p>
+                    <p class="empty-state">No cards match these search filters.</p>
                 {/if}
             </div>
         {/if}
@@ -325,16 +335,51 @@
 
     .search-panel
     {
-        margin: 2rem 0;
-        padding: 1rem;
-        border: 1px solid var(--background);
-        background: rgba(255, 255, 255, 0.7);
+        margin: 2.5rem 0 1.5rem;
+        overflow: hidden;
+        border: 1px solid rgba(31, 41, 55, .16);
+        border-radius: .75rem;
+        background: white;
+        box-shadow: 0 8px 24px rgba(31, 41, 55, .12);
     }
 
-    .search-panel h2
+    .search-panel-header
     {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.5rem;
+        padding: 1.25rem 1.5rem;
+        border-bottom: 3px solid #e85d04;
+        background: linear-gradient(135deg, #1f2937 0%, #111827 100%);
+        color: white;
+    }
+
+    .search-panel-header h2
+    {
+        margin: .2rem 0 0;
+        color: white;
         cursor: default;
-        margin-bottom: 1rem;
+        font-size: 1.55rem;
+    }
+
+    .search-eyebrow
+    {
+        color: #fb923c;
+        font-size: .75rem;
+        font-weight: 800;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+    }
+
+    .search-panel-header p
+    {
+        max-width: 24rem;
+        margin: 0;
+        color: #dbe4ee;
+        font-size: .95rem;
+        font-weight: normal;
+        line-height: 1.5;
     }
 
     .search-controls
@@ -342,6 +387,8 @@
         display: grid;
         grid-template-columns: minmax(14rem, 2fr) repeat(3, minmax(9rem, 1fr));
         gap: 1rem;
+        padding: 1.25rem 1.5rem;
+        background: #fff;
     }
 
     .search-controls label
@@ -349,53 +396,146 @@
         display: flex;
         flex-direction: column;
         gap: .35rem;
+        color: var(--background);
+        font-size: .85rem;
         font-weight: bold;
     }
 
     .search-controls input,
     .search-controls select
     {
-        min-height: 2.5rem;
-        padding: .45rem;
-        border: 1px solid var(--background);
-        background: white;
+        min-height: 2.7rem;
+        padding: .5rem .7rem;
+        border: 1px solid #cbd5e1;
+        border-radius: .4rem;
+        outline: none;
+        background: #f8fafc;
         color: var(--background);
+        font: inherit;
+        transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+    }
+
+    .search-controls input::placeholder
+    {
+        color: #64748b;
+    }
+
+    .search-controls input:focus,
+    .search-controls select:focus
+    {
+        border-color: #e85d04;
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(232, 93, 4, .18);
     }
 
     .search-results
     {
-        margin-top: 1rem;
+        padding: 1rem 1.5rem 1.5rem;
+        border-top: 1px solid #e2e8f0;
+        background: #f6f9fc;
     }
 
-    .search-results > p
+    .results-summary
     {
-        margin: 0 0 .5rem;
+        margin: 0 0 .75rem;
+        color: #475569;
+        font-size: .9rem;
+        font-weight: normal;
     }
+
+    .results-summary strong { color: var(--background); }
 
     .search-results ul
     {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-        gap: .5rem;
+        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+        gap: .75rem;
         list-style: none;
         margin: 0;
         padding: 0;
     }
 
-    .search-results li a
+    .search-results li
     {
-        display: block;
-        padding: .6rem;
-        border: 1px solid rgba(0, 0, 0, .2);
-        text-decoration: none;
+        min-width: 0;
     }
 
-    .search-results li span
+    .result-card
     {
-        display: block;
-        margin-top: .25rem;
-        font-size: .85rem;
+        position: relative;
+        display: flex;
+        min-height: 5.25rem;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: .45rem;
+        padding: .9rem 2.5rem .85rem 1rem;
+        border: 1px solid #dbe3ec;
+        border-left: 4px solid #61b6e6;
+        border-radius: .5rem;
+        background: white;
+        color: var(--background);
+        text-decoration: none;
+        box-shadow: 0 2px 8px rgba(31, 41, 55, .06);
+        transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+    }
+
+    .result-card:hover,
+    .result-card:focus-visible
+    {
+        border-color: #e85d04;
+        box-shadow: 0 6px 16px rgba(31, 41, 55, .15);
+        color: var(--background);
+        outline: none;
+        transform: translateY(-2px);
+    }
+
+    .result-card-title
+    {
+        display: flex;
+        align-items: baseline;
+        gap: .5rem;
+        padding: 0;
+    }
+
+    .result-card-title strong
+    {
+        color: #e85d04;
+        font-size: 1.1rem;
+    }
+
+    .result-card-title > span
+    {
+        font-weight: 700;
+    }
+
+    .result-card-meta
+    {
+        padding: 0;
+        color: #64748b;
+        font-size: .78rem;
         font-weight: normal;
+    }
+
+    .result-card-arrow
+    {
+        position: absolute;
+        top: 50%;
+        right: 1rem;
+        padding: 0;
+        color: #e85d04;
+        font-size: 1.5rem;
+        font-weight: normal;
+        transform: translateY(-50%);
+    }
+
+    .empty-state
+    {
+        margin: 0;
+        padding: 1.5rem;
+        border: 1px dashed #cbd5e1;
+        border-radius: .5rem;
+        color: #64748b;
+        text-align: center;
     }
 
     
@@ -494,6 +634,22 @@
 
     @media (max-width: 767px) 
     {
+        .search-panel-header
+        {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: .75rem;
+            margin: 0;
+        }
+
+        .search-panel-header,
+        .search-controls,
+        .search-results
+        {
+            margin-left: 0;
+            margin-right: 0;
+        }
+
         .search-controls
         {
             grid-template-columns: 1fr;
