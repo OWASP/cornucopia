@@ -19,6 +19,11 @@ from pathvalidate.argparse import validate_filepath_arg
 from pathvalidate import sanitize_filepath
 
 
+def _version_key(version: str) -> Tuple[int, ...]:
+    """Return a numeric key for dotted version strings so 1.10 sorts after 1.9."""
+    return tuple(int(part) if part.isdigit() else 0 for part in version.split("."))
+
+
 class ConvertVars:
     BASE_PATH = os.path.split(os.path.dirname(os.path.realpath(__file__)))[0]
     EDITION_CHOICES: List[str] = ["all"]
@@ -100,14 +105,14 @@ class ConvertVars:
 
         self.EDITION_CHOICES = ["all"] + sorted(list(editions))
         self.LANGUAGE_CHOICES = ["all"] + sorted(list(languages))
-        self.VERSION_CHOICES = ["all", "latest"] + sorted(list(versions))
+        self.VERSION_CHOICES = ["all", "latest"] + sorted(list(versions), key=_version_key)
         self.LAYOUT_CHOICES = ["all"] + sorted(list(layouts))
         self.TEMPLATE_CHOICES = ["all"] + sorted(list(templates))
         self.EDITION_VERSION_MAP = edition_version_map
         self.EDITION_VERSION_MAP["all"] = {v: v for v in versions}
 
-        latest_versions = [max(v_map.keys()) for v_map in edition_version_map.values() if v_map]
-        self.LATEST_VERSION_CHOICES = sorted(list(set(latest_versions)))
+        latest_versions = [max(v_map.keys(), key=_version_key) for v_map in edition_version_map.values() if v_map]
+        self.LATEST_VERSION_CHOICES = sorted(list(set(latest_versions)), key=_version_key)
 
 
 def check_fix_file_extension(filename: str, file_type: str) -> str:
@@ -502,7 +507,7 @@ def main() -> None:
         for layout in get_valid_layout_choices():
             for language in get_valid_language_choices():
                 for template in get_valid_templates():
-                    for version in get_valid_version_choices():
+                    for version in get_valid_version_choices(edition):
                         create_edition_from_template(layout, language, template, version, edition)
 
 
@@ -1088,18 +1093,29 @@ def get_valid_language_choices() -> List[str]:
     return languages
 
 
-def get_valid_version_choices() -> List[str]:
+def _get_latest_versions_for_edition(edition: str) -> List[str]:
+    """Return the latest version for a specific edition, or all latest versions when edition is 'all'."""
+    if edition in ("all", ""):
+        return [v for v in convert_vars.LATEST_VERSION_CHOICES if get_valid_mapping_for_version(v, "all") != ""]
+    edition_versions = [
+        v for v in convert_vars.EDITION_VERSION_MAP.get(edition, {}) if get_valid_mapping_for_version(v, edition) != ""
+    ]
+    if not edition_versions:
+        return []
+    return [max(edition_versions, key=_version_key)]
+
+
+def get_valid_version_choices(edition_override: Optional[str] = None) -> List[str]:
     """Get valid version choices based on arguments."""
-    versions = []
-    edition: str = convert_vars.args.edition.lower()
-    if convert_vars.args.version.lower() == "all":
+    versions: List[str] = []
+    edition: str = (edition_override if edition_override is not None else convert_vars.args.edition).lower()
+    requested_version: str = convert_vars.args.version.lower()
+    if requested_version == "all":
         for version in convert_vars.VERSION_CHOICES:
-            if version not in ("all", "latest") and not get_valid_mapping_for_version(version, edition) == "":
+            if version not in ("all", "latest") and get_valid_mapping_for_version(version, edition) != "":
                 versions.append(version)
-    elif convert_vars.args.version == "" or convert_vars.args.version == "latest":
-        for version in convert_vars.LATEST_VERSION_CHOICES:
-            if not get_valid_mapping_for_version(version, edition) == "":
-                versions.append(version)
+    elif requested_version in ("", "latest"):
+        versions = _get_latest_versions_for_edition(edition)
     else:
         versions.append(convert_vars.args.version)
 
