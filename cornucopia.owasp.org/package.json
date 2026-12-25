@@ -67,7 +67,7 @@
 		},
 		"overrides": {
 			"cookie@<0.7.0": "0.7.2",
-			"@vitest/mocker": "5.0.0"
+			"@vitest/mocker": "5.0.3"
 		},
 		"patchedDependencies": {
 			"svelte-markdown@0.4.1": "patches/svelte-markdown@0.4.1.patch"
