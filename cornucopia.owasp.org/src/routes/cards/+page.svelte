@@ -342,7 +342,7 @@
     .search-panel
     {
         margin: 2.5rem 0 1.5rem;
-        overflow: hidden;
+        overflow: visible;
         border: 1px solid rgba(31, 41, 55, .16);
         border-radius: .75rem;
         background: white;
@@ -395,6 +395,8 @@
         gap: 1rem;
         padding: 1.25rem 1.5rem;
         background: #fff;
+        position: relative;
+        z-index: 3;
     }
 
     .search-controls label
@@ -407,8 +409,7 @@
         font-weight: bold;
     }
 
-    .search-controls input,
-    .search-controls select
+    .search-controls input
     {
         min-height: 2.7rem;
         padding: .5rem .7rem;
@@ -421,47 +422,12 @@
         transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
     }
 
-    .select-wrap
-    {
-        position: relative;
-        display: block;
-    }
-
-    .select-wrap::after
-    {
-        position: absolute;
-        top: 50%;
-        right: .8rem;
-        color: #e85d04;
-        content: '⌄';
-        font-size: 1.15rem;
-        font-weight: 800;
-        line-height: 1;
-        pointer-events: none;
-        transform: translateY(-58%);
-    }
-
-    .search-controls select
-    {
-        width: 100%;
-        appearance: none;
-        cursor: pointer;
-        padding-right: 2.4rem;
-    }
-
-    .search-controls select:hover
-    {
-        border-color: #94a3b8;
-        background: #fff;
-    }
-
     .search-controls input::placeholder
     {
         color: #64748b;
     }
 
-    .search-controls input:focus,
-    .search-controls select:focus
+    .search-controls input:focus
     {
         border-color: #e85d04;
         background: #fff;
@@ -473,6 +439,8 @@
         padding: 1rem 1.5rem 1.5rem;
         border-top: 1px solid #e2e8f0;
         background: #f6f9fc;
+        position: relative;
+        z-index: 1;
     }
 
     .results-summary
