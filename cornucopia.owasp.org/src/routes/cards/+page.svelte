@@ -10,6 +10,7 @@
     import { readLang, readTranslation } from '$lib/stores/stores';
     import type { Suit } from "../../domain/suit/suit.js";
     import { SvelteMap } from 'svelte/reactivity';
+    import FilterDropdown, { type FilterOption } from '$lib/components/filterDropdown.svelte';
 
     interface Props {
         data: PageData;
@@ -58,6 +59,16 @@
         return [...new Set(editions.flatMap((deck) => deck.versions.map((item) => item.version)))];
     });
 
+    let editionOptions: FilterOption[] = $derived([
+        { value: 'all', label: 'All editions' },
+        ...browsableDecks.map((deck) => ({ value: deck.edition, label: deck.displayName }))
+    ]);
+
+    let versionOptions: FilterOption[] = $derived([
+        { value: 'all', label: 'All versions' },
+        ...availableVersions.map((availableVersion) => ({ value: availableVersion, label: `v${availableVersion}` }))
+    ]);
+
     let availableSuits = $derived.by(() => {
         const suits = new Map<string, string>();
         for (const searchCard of allSearchCards) {
@@ -67,6 +78,11 @@
         }
         return [...suits.entries()].sort((a, b) => a[1].localeCompare(b[1]));
     });
+
+    let suitOptions: FilterOption[] = $derived([
+        { value: 'all', label: 'All suits' },
+        ...availableSuits.map((suit) => ({ value: suit[0], label: Text.Format(suit[1]) }))
+    ]);
 
     let filteredSearchCards = $derived.by(() => {
         const query = searchTerm.trim().toLocaleLowerCase();
@@ -198,39 +214,9 @@
                     bind:value={searchTerm}
                 />
             </label>
-            <label>
-                Edition
-                <span class="select-wrap">
-                    <select value={selectedEdition} onchange={(event) => changeEdition((event.currentTarget as HTMLSelectElement).value)}>
-                        <option value="all">All editions</option>
-                        {#each browsableDecks as deck (deck.edition)}
-                            <option value={deck.edition}>{deck.displayName}</option>
-                        {/each}
-                    </select>
-                </span>
-            </label>
-            <label>
-                Version
-                <span class="select-wrap">
-                    <select value={selectedVersion} onchange={(event) => changeVersionFilter((event.currentTarget as HTMLSelectElement).value)}>
-                        <option value="all">All versions</option>
-                        {#each availableVersions as availableVersion (availableVersion)}
-                            <option value={availableVersion}>v{availableVersion}</option>
-                        {/each}
-                    </select>
-                </span>
-            </label>
-            <label>
-                Suit
-                <span class="select-wrap">
-                    <select bind:value={selectedSuit}>
-                        <option value="all">All suits</option>
-                        {#each availableSuits as suit (suit[0])}
-                            <option value={suit[0]}>{Text.Format(suit[1])}</option>
-                        {/each}
-                    </select>
-                </span>
-            </label>
+            <FilterDropdown label="Edition" value={selectedEdition} options={editionOptions} onchange={changeEdition} />
+            <FilterDropdown label="Version" value={selectedVersion} options={versionOptions} onchange={changeVersionFilter} />
+            <FilterDropdown label="Suit" value={selectedSuit} options={suitOptions} onchange={(value) => selectedSuit = value} />
         </div>
 
         {#if hasSearchFilters}

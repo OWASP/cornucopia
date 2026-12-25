@@ -189,4 +189,13 @@
         color: #fed7aa;
         font-weight: 800;
     }
+
+    @media (max-width: 767px)
+    {
+        .dropdown-menu
+        {
+            position: static;
+            margin-top: .4rem;
+        }
+    }
 </style>
