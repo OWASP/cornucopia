@@ -9,7 +9,7 @@
     import { MappingController } from "../../domain/mapping/mappingController.js";
     import { readLang, readTranslation } from '$lib/stores/stores';
     import type { Suit } from "../../domain/suit/suit.js";
-    import { SvelteMap } from 'svelte/reactivity';
+    import { SvelteMap, SvelteSet } from 'svelte/reactivity';
     import FilterDropdown, { type FilterOption } from '$lib/components/filterDropdown.svelte';
 
     interface Props {
@@ -37,7 +37,7 @@
 
     let allSearchCards = $derived.by(() => {
         const result: Card[] = [];
-        const seen = new Set<string>();
+        const seen = new SvelteSet<string>();
 
         for (const deckCards of cardVersions.values()) {
             for (const searchCard of deckCards.values()) {
@@ -56,7 +56,7 @@
         const editions = selectedEdition === 'all'
             ? browsableDecks
             : browsableDecks.filter((deck) => deck.edition === selectedEdition);
-        return [...new Set(editions.flatMap((deck) => deck.versions.map((item) => item.version)))];
+        return [...new SvelteSet(editions.flatMap((deck) => deck.versions.map((item) => item.version)))];
     });
 
     let editionOptions: FilterOption[] = $derived([
@@ -70,7 +70,7 @@
     ]);
 
     let availableSuits = $derived.by(() => {
-        const suits = new Map<string, string>();
+        const suits = new SvelteMap<string, string>();
         for (const searchCard of allSearchCards) {
             if (selectedEdition !== 'all' && searchCard.edition !== selectedEdition) continue;
             if (selectedVersion !== 'all' && searchCard.version !== selectedVersion) continue;
