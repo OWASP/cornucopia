@@ -200,30 +200,36 @@
             </label>
             <label>
                 Edition
-                <select value={selectedEdition} onchange={(event) => changeEdition((event.currentTarget as HTMLSelectElement).value)}>
-                    <option value="all">All editions</option>
-                    {#each browsableDecks as deck (deck.edition)}
-                        <option value={deck.edition}>{deck.displayName}</option>
-                    {/each}
-                </select>
+                <span class="select-wrap">
+                    <select value={selectedEdition} onchange={(event) => changeEdition((event.currentTarget as HTMLSelectElement).value)}>
+                        <option value="all">All editions</option>
+                        {#each browsableDecks as deck (deck.edition)}
+                            <option value={deck.edition}>{deck.displayName}</option>
+                        {/each}
+                    </select>
+                </span>
             </label>
             <label>
                 Version
-                <select value={selectedVersion} onchange={(event) => changeVersionFilter((event.currentTarget as HTMLSelectElement).value)}>
-                    <option value="all">All versions</option>
-                    {#each availableVersions as availableVersion (availableVersion)}
-                        <option value={availableVersion}>v{availableVersion}</option>
-                    {/each}
-                </select>
+                <span class="select-wrap">
+                    <select value={selectedVersion} onchange={(event) => changeVersionFilter((event.currentTarget as HTMLSelectElement).value)}>
+                        <option value="all">All versions</option>
+                        {#each availableVersions as availableVersion (availableVersion)}
+                            <option value={availableVersion}>v{availableVersion}</option>
+                        {/each}
+                    </select>
+                </span>
             </label>
             <label>
                 Suit
-                <select bind:value={selectedSuit}>
-                    <option value="all">All suits</option>
-                    {#each availableSuits as suit (suit[0])}
-                        <option value={suit[0]}>{Text.Format(suit[1])}</option>
-                    {/each}
-                </select>
+                <span class="select-wrap">
+                    <select bind:value={selectedSuit}>
+                        <option value="all">All suits</option>
+                        {#each availableSuits as suit (suit[0])}
+                            <option value={suit[0]}>{Text.Format(suit[1])}</option>
+                        {/each}
+                    </select>
+                </span>
             </label>
         </div>
 
@@ -413,6 +419,40 @@
         color: var(--background);
         font: inherit;
         transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+    }
+
+    .select-wrap
+    {
+        position: relative;
+        display: block;
+    }
+
+    .select-wrap::after
+    {
+        position: absolute;
+        top: 50%;
+        right: .8rem;
+        color: #e85d04;
+        content: '⌄';
+        font-size: 1.15rem;
+        font-weight: 800;
+        line-height: 1;
+        pointer-events: none;
+        transform: translateY(-58%);
+    }
+
+    .search-controls select
+    {
+        width: 100%;
+        appearance: none;
+        cursor: pointer;
+        padding-right: 2.4rem;
+    }
+
+    .search-controls select:hover
+    {
+        border-color: #94a3b8;
+        background: #fff;
     }
 
     .search-controls input::placeholder
