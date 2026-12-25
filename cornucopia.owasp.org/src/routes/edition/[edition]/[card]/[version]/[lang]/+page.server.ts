@@ -6,6 +6,7 @@ import { MappingService } from "$lib/services/mappingService";
 import { CapecService } from "$lib/services/capecService";
 import { DeckConfigService } from "$lib/services/deckConfigService";
 import { getCardImagesByEdition, getSuitStylingByEdition } from "$lib/services/cardAppearanceLoader";
+import { buildVersionLanguages } from "$lib/components/languagePickerUrl";
 import { Text } from "$lib/utils/text.js";
 import type { PageMetadata } from "$lib/types/metadata.js";
 
@@ -42,10 +43,15 @@ export const load = (({ params }) => {
         type: 'website',
     };
 
+    const versions = DeckService.getVersions(edition);
+
     return {
       metadata,
       edition,
-      versions: DeckService.getVersions(edition),
+      versions,
+      languagesByVersion: buildVersionLanguages(versions, (v) =>
+        DeckService.getLanguagesForEditionVersion(edition, v)
+      ),
       lang,
       card: fixedCode,
       cards,
