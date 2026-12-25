@@ -124,6 +124,23 @@ class TextGetValidVersionChoices(unittest.TestCase):
         got_list = c.get_valid_version_choices()
         self.assertTrue(len(got_list) > 0)
 
+    def test_latest_resolves_only_selected_edition_latest_version(self) -> None:
+        c.convert_vars.args = argparse.Namespace(version="latest", edition="mobileapp")
+        self.assertEqual(c.get_valid_version_choices(), ["2.0"])
+
+        c.convert_vars.args = argparse.Namespace(version="latest", edition="eop")
+        self.assertEqual(c.get_valid_version_choices(), ["5.0"])
+
+        c.convert_vars.args = argparse.Namespace(version="latest", edition="all")
+        self.assertEqual(c.get_valid_version_choices("mobileapp"), ["2.0"])
+        self.assertEqual(c.get_valid_version_choices("eop"), ["5.0"])
+        self.assertEqual(c.get_valid_version_choices("webapp"), ["3.0"])
+
+    def test_latest_uses_numeric_version_comparison(self) -> None:
+        with patch.dict(c.convert_vars.EDITION_VERSION_MAP, {"mobileapp": {"1.9": "1.9", "1.10": "1.10"}}, clear=False):
+            c.convert_vars.args = argparse.Namespace(version="latest", edition="mobileapp")
+            self.assertEqual(c.get_valid_version_choices(), ["1.10"])
+
 
 class TestUpdateFromMeta(unittest.TestCase):
     def setUp(self) -> None:
