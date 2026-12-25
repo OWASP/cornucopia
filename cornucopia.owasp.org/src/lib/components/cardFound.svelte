@@ -46,6 +46,37 @@
   const controller = $derived(new MappingController(mappingData));
   let t = readTranslation();
   let mappings = $derived(controller.getCardMappings(card.id));
+  let copied = $state(false);
+  let copyTimeout: ReturnType<typeof setTimeout> | undefined;
+
+  async function copyCardLink() {
+    const cardPath = card.url || `/cards/${card.id}`;
+    const url = new URL(cardPath, window.location.origin).href;
+
+    try {
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const el = document.createElement('textarea');
+        el.value = url;
+        el.setAttribute('readonly', '');
+        el.style.position = 'absolute';
+        el.style.left = '-9999px';
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+      }
+
+      copied = true;
+      if (copyTimeout) clearTimeout(copyTimeout);
+      copyTimeout = setTimeout(() => {
+        copied = false;
+      }, 2000);
+    } catch {
+      copied = false;
+    }
+  }
 
 </script>
 <LanguagePicker 
@@ -61,21 +92,10 @@
   <CardBrowser {card} {cards} mappingData={mappings} {cardImages} {suitStyling}></CardBrowser>
   <button
     class="copy-link-btn"
-    onclick={() => {
-      const url = window.location.origin + '/cards/' + card.id;
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(url);
-      } else {
-        const el = document.createElement('textarea');
-        el.value = url;
-        document.body.appendChild(el);
-        el.select();
-        document.execCommand('copy');
-        document.body.removeChild(el);
-      }
-    }}
+    onclick={copyCardLink}
+    aria-live="polite"
   >
-    🔗 {$t('cards.cardFound.copy')}
+    {copied ? '✓ Copied!' : `🔗 ${$t('cards.cardFound.copy')}`}
   </button>
   <a title="How to play OWASP Cornucopia" class="link" href={howToPlayLink}>{$t('cards.cardFound.a')}</a>
   <Concept card={card}></Concept>
