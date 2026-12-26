@@ -1868,7 +1868,7 @@ suits:
         owasp_asvs: [ 12.2.1, 12.3.1, 12.3.3, 16.3.3, 16.3.4 ]
     safecode: [ 4, 11, 23 ]
     owasp_cre:
-      owasp_asvs: [ 166-15, 555-048 ]
+      owasp_asvs: [ 166-151, 555-048 ]
   -
     id: "C7"
     value: "7"
