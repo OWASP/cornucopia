@@ -124,6 +124,12 @@ class TestSourceValidator(unittest.TestCase):
         self.assertIn("Invalid CRE id '166-15'", self.validator.errors[0])
         self.assertIn("Invalid CRE id 166151", self.validator.errors[1])
 
+    def test_mappings_rejects_cre_id_with_trailing_newline(self) -> None:
+        data = self._mappings_with_cre({"owasp_asvs": ["166-151\n"]})
+        res = self.validator.validate_file(self._write_yaml("webapp-mappings-3.0.yaml", data))
+        self.assertFalse(res)
+        self.assertIn("Invalid CRE id '166-151\\n'", self.validator.errors[0])
+
     def test_mappings_rejects_cre_ids_not_in_a_list(self) -> None:
         data = self._mappings_with_cre({"owasp_asvs": "166-151"})
         res = self.validator.validate_file(self._write_yaml("webapp-mappings-3.0.yaml", data))

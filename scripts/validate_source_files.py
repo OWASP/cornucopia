@@ -33,7 +33,7 @@ class UniqueKeySafeLoader(yaml.SafeLoader):
 ASVS_ID_PATTERN = re.compile(r"^(-|\d+(\.\d+)+)$")
 CAPEC_ID_PATTERN = re.compile(r"^(-|\d+)$")
 SAFECODE_ID_PATTERN = re.compile(r"^(-|\d+)$")
-CRE_ID_PATTERN = re.compile(r"^\d{3}-\d{3}$")
+CRE_ID_PATTERN = re.compile(r"\d{3}-\d{3}")
 
 VALID_STRIDE_VALUES = {
     "S",
@@ -348,7 +348,7 @@ class SourceValidator:
                 self.errors.append(f"{context}: 'owasp_cre.{standard}' must be a list")
                 continue
             for cre_id in cre_ids:
-                if not CRE_ID_PATTERN.match(str(cre_id)):
+                if not CRE_ID_PATTERN.fullmatch(str(cre_id)):
                     self.errors.append(f"{context}: Invalid CRE id {cre_id!r} in 'owasp_cre.{standard}'")
 
     def _validate_capec_map(self, context: str, capec_map: Any, file_path: Path) -> None:
