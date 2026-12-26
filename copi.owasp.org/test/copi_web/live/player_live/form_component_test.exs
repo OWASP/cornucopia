@@ -94,6 +94,11 @@ defmodule CopiWeb.PlayerLive.FormComponentTest do
     test "successfully updates player name", %{conn: conn, game: game} do
       {:ok, player} = Cornucopia.create_player(%{name: "Original Name", game_id: game.id})
 
+      conn =
+        init_test_session(conn, %{
+          "resume_player_session" => [%{"game_id" => game.id, "player_id" => player.id}]
+        })
+
       {:ok, view, _html} = live(conn, "/games/#{game.id}/players/#{player.id}/edit")
 
       result =
@@ -103,10 +108,16 @@ defmodule CopiWeb.PlayerLive.FormComponentTest do
 
       assert {:ok, _view, html} = follow_redirect(result, conn)
       assert html =~ "Player updated successfully" or html =~ "Updated Name"
+      assert Cornucopia.get_player!(player.id).name == "Updated Name"
     end
 
     test "shows validation error on blank name during edit", %{conn: conn, game: game} do
       {:ok, player} = Cornucopia.create_player(%{name: "Original Name", game_id: game.id})
+
+      conn =
+        init_test_session(conn, %{
+          "resume_player_session" => [%{"game_id" => game.id, "player_id" => player.id}]
+        })
 
       {:ok, view, _html} = live(conn, "/games/#{game.id}/players/#{player.id}/edit")
 
@@ -121,6 +132,11 @@ defmodule CopiWeb.PlayerLive.FormComponentTest do
     test "save_player :edit returns error changeset on invalid submit", %{conn: conn, game: game} do
       {:ok, player} = Cornucopia.create_player(%{name: "Original Name", game_id: game.id})
 
+      conn =
+        init_test_session(conn, %{
+          "resume_player_session" => [%{"game_id" => game.id, "player_id" => player.id}]
+        })
+
       {:ok, view, _html} = live(conn, "/games/#{game.id}/players/#{player.id}/edit")
 
       # Submit a blank name — triggers save_player(:edit) error branch
@@ -130,6 +146,27 @@ defmodule CopiWeb.PlayerLive.FormComponentTest do
         |> render_submit()
 
       assert html =~ "can&#39;t be blank" or html =~ "blank"
+    end
+
+    test "blocks player edit submit when game started after page load", %{conn: conn, game: game} do
+      {:ok, player} = Cornucopia.create_player(%{name: "Original Name", game_id: game.id})
+
+      conn =
+        init_test_session(conn, %{
+          "resume_player_session" => [%{"game_id" => game.id, "player_id" => player.id}]
+        })
+
+      {:ok, view, _html} = live(conn, "/games/#{game.id}/players/#{player.id}/edit")
+
+      {:ok, _started_game} =
+        Cornucopia.update_game(game, %{started_at: DateTime.truncate(DateTime.utc_now(), :second)})
+
+      view
+      |> form("#player-form", player: %{name: "Late Rename", game_id: game.id})
+      |> render_submit()
+
+      assert_redirect(view, "/games/#{game.id}")
+      assert Cornucopia.get_player!(player.id).name == "Original Name"
     end
 
     test "blocks player creation when game has already started", %{conn: conn, game: game} do
@@ -177,6 +214,69 @@ defmodule CopiWeb.PlayerLive.FormComponentTest do
                FormComponent.handle_event("validate", %{"player" => %{"name" => ""}}, socket)
 
       assert updated_socket.assigns.form != nil
+    end
+
+    test "handle save :edit rejects unauthorized session and missing game", %{game: game} do
+      {:ok, player} = Cornucopia.create_player(%{name: "Direct", game_id: game.id})
+
+      unauth_socket =
+        %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
+        |> Phoenix.Component.assign(:action, :edit)
+        |> Phoenix.Component.assign(:player, player)
+        |> Phoenix.Component.assign(:player_sessions, [])
+
+      assert {:noreply, unauth_result} =
+               FormComponent.handle_event("save", %{"player" => %{"name" => "Hack"}}, unauth_socket)
+
+      assert unauth_result.redirected == {:live, :redirect, %{kind: :push, to: "/games/#{game.id}"}}
+
+      missing_game_id = "00000000000000000000000099"
+      ghost_player = %{player | game_id: missing_game_id}
+
+      auth_socket =
+        %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
+        |> Phoenix.Component.assign(:action, :edit)
+        |> Phoenix.Component.assign(:player, ghost_player)
+        |> Phoenix.Component.assign(:player_sessions, [
+          %{"game_id" => missing_game_id, "player_id" => player.id}
+        ])
+
+      assert {:noreply, missing_game_result} =
+               FormComponent.handle_event("save", %{"player" => %{"name" => "Ghost"}}, auth_socket)
+
+      assert missing_game_result.redirected == {:live, :redirect, %{kind: :push, to: "/games"}}
+
+      # Expired session should also be rejected
+      expired_socket =
+        auth_socket
+        |> Phoenix.Component.assign(:player, player)
+        |> Phoenix.Component.assign(:player_sessions, [
+          %{"game_id" => game.id, "player_id" => player.id}
+        ])
+        |> Phoenix.Component.assign(
+          :session_started_at,
+          DateTime.add(DateTime.utc_now(), -(8 * 24 * 60 * 60), :second)
+        )
+
+      assert {:noreply, expired_result} =
+               FormComponent.handle_event("save", %{"player" => %{"name" => "Expired"}}, expired_socket)
+
+      assert expired_result.redirected == {:live, :redirect, %{kind: :push, to: "/games/#{game.id}"}}
+
+      # Deleted player should return :player_not_found redirect
+      {:ok, _} = Cornucopia.delete_player(player)
+
+      deleted_player_socket =
+        auth_socket
+        |> Phoenix.Component.assign(:player, player)
+        |> Phoenix.Component.assign(:player_sessions, [
+          %{"game_id" => game.id, "player_id" => player.id}
+        ])
+
+      assert {:noreply, missing_player_result} =
+               FormComponent.handle_event("save", %{"player" => %{"name" => "Deleted"}}, deleted_player_socket)
+
+      assert missing_player_result.redirected == {:live, :redirect, %{kind: :push, to: "/games/#{game.id}"}}
     end
   end
 

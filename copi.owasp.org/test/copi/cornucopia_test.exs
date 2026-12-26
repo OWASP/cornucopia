@@ -169,6 +169,18 @@ defmodule Copi.CornucopiaTest do
       assert Cornucopia.get_player!(player.id) == player
     end
 
+    test "get_player_in_game/2 returns player only when scoped to matching game" do
+      {:ok, game_one} = Cornucopia.create_game(@game_attrs)
+      {:ok, game_two} = Cornucopia.create_game(%{name: "other game"})
+      player = player_fixture(%{name: "scoped", game_id: game_one.id})
+
+      assert {:ok, fetched} = Cornucopia.get_player_in_game(game_one.id, player.id)
+      assert fetched.id == player.id
+      assert {:error, :not_found} = Cornucopia.get_player_in_game(game_two.id, player.id)
+      assert {:error, :not_found} = Cornucopia.get_player_in_game(game_one.id, "00000000000000000000000000")
+      assert {:error, :not_found} = Cornucopia.get_player_in_game(game_one.id, "not-a-ulid")
+    end
+
     test "create_player/1 with valid data creates a player" do
       assert {:ok, %Player{} = player} = Cornucopia.create_player(@valid_attrs)
       assert player.name == "some name"
@@ -188,6 +200,48 @@ defmodule Copi.CornucopiaTest do
       player = player_fixture()
       assert {:error, %Ecto.Changeset{}} = Cornucopia.update_player(player, @invalid_attrs)
       assert player == Cornucopia.get_player!(player.id)
+    end
+
+    test "update_player_in_unstarted_game/2 locks game row and rejects started or missing state" do
+      {:ok, game} = Cornucopia.create_game(@game_attrs)
+      player = player_fixture(%{name: "Before", game_id: game.id})
+
+      assert {:ok, updated} =
+               Cornucopia.update_player_in_unstarted_game(player, %{name: "After", game_id: "00000000000000000000000099"})
+
+      assert updated.name == "After"
+      assert updated.game_id == game.id
+
+      # Interleaving: lock game row, start game before commit, concurrent rename must fail
+      starter =
+        Task.async(fn ->
+          Copi.Repo.transaction(fn ->
+            locked_game = Copi.Repo.get!(Game, game.id, lock: "FOR UPDATE")
+            Process.sleep(60)
+
+            locked_game
+            |> Game.changeset(%{started_at: DateTime.truncate(DateTime.utc_now(), :second)})
+            |> Copi.Repo.update!()
+          end)
+        end)
+
+      renamer =
+        Task.async(fn ->
+          Process.sleep(15)
+          Cornucopia.update_player_in_unstarted_game(updated, %{name: "RaceRename"})
+        end)
+
+      assert {:ok, _} = Task.await(starter)
+      assert {:error, :game_already_started} = Task.await(renamer)
+      assert Cornucopia.get_player!(player.id).name == "After"
+
+      {:ok, unstarted_game} = Cornucopia.create_game(%{name: "unstarted"})
+      deleted_player = player_fixture(%{name: "Temp", game_id: unstarted_game.id})
+      {:ok, _} = Cornucopia.delete_player(deleted_player)
+      assert {:error, :player_not_found} = Cornucopia.update_player_in_unstarted_game(deleted_player, %{name: "Nope"})
+
+      ghost = %{deleted_player | game_id: "00000000000000000000000099"}
+      assert {:error, :game_not_found} = Cornucopia.update_player_in_unstarted_game(ghost, %{name: "Ghost"})
     end
 
     test "delete_player/1 deletes the player" do

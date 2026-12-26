@@ -4,6 +4,7 @@ defmodule CopiWeb.PlayerLive.Index do
   alias Copi.Cornucopia
   alias Copi.Cornucopia.Game
   alias Copi.Cornucopia.Player
+  alias CopiWeb.PlayerSessions
   alias CopiWeb.Resilience
 
   require Logger
@@ -11,7 +12,12 @@ defmodule CopiWeb.PlayerLive.Index do
   @impl true
   def mount(%{"game_id" => game_id}, session, socket) do
     ip = socket.assigns[:client_ip] || Map.get(session, "client_ip") || Copi.IPHelper.get_ip_from_socket(socket)
-    socket = assign(socket, :client_ip, ip)
+
+    socket =
+      socket
+      |> assign(:client_ip, ip)
+      |> assign(:player_sessions, Map.get(session, "resume_player_session"))
+      |> assign(:session_started_at, DateTime.utc_now())
 
     case game_module().find_basic(game_id) do
       {:ok, game} ->
@@ -108,10 +114,51 @@ defmodule CopiWeb.PlayerLive.Index do
     handle_params(params, nil, socket)
   end
 
-  defp apply_action(socket, :edit, %{"id" => id}) do
-    socket
-    |> assign(:page_title, "Edit Player")
-    |> assign(:player, Cornucopia.get_player!(id))
+  def handle_info(%{topic: "player_session:" <> _, event: "session:cleared"}, socket) do
+    game_id = socket.assigns.game.id
+
+    socket =
+      case socket.assigns[:player] do
+        %Player{id: player_id} ->
+          assign(socket, :player_sessions, PlayerSessions.remove(socket.assigns[:player_sessions], game_id, player_id))
+
+        _ ->
+          socket
+      end
+
+    {:noreply,
+     socket
+     |> put_flash(:error, "This player link is not available in this browser session.")
+     |> redirect(to: ~p"/games/#{game_id}")}
+  end
+
+  defp apply_action(socket, :edit, %{"game_id" => game_id, "id" => id}) do
+    with :ok <- validate_ulid_format(id),
+         true <- PlayerSessions.authorized?(socket.assigns[:player_sessions], game_id, id),
+         {:ok, player} <- Cornucopia.get_player_in_game(game_id, id) do
+      if connected?(socket) do
+        CopiWeb.Endpoint.subscribe("player_session:#{game_id}:#{id}")
+      end
+
+      socket
+      |> assign(:page_title, "Edit Player")
+      |> assign(:player, player)
+    else
+      :invalid_format ->
+        socket
+        |> put_flash(:error, "Invalid player ID.")
+        |> redirect(to: ~p"/games/#{game_id}")
+
+      false ->
+        socket
+        |> put_flash(:error, "This player link is not available in this browser session.")
+        |> redirect(to: ~p"/games/#{game_id}")
+
+      {:error, :not_found} ->
+        socket
+        |> put_flash(:error, "Player not found.")
+        |> redirect(to: ~p"/games/#{game_id}")
+    end
   end
 
   defp apply_action(socket, :new, %{"game_id" => game_id}) do
@@ -133,5 +180,18 @@ defmodule CopiWeb.PlayerLive.Index do
 
   defp game_module do
     Application.get_env(:copi, :player_live_index_game_module, Game) || Game
+  end
+
+  defp validate_ulid_format(id) when is_binary(id) do
+    case String.length(id) do
+      26 ->
+        case Ecto.ULID.cast(id) do
+          {:ok, _} -> :ok
+          :error -> :invalid_format
+        end
+
+      _ ->
+        :invalid_format
+    end
   end
 end
