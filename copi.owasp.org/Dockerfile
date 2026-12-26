@@ -8,11 +8,11 @@ FROM --platform=linux/amd64 node:26-bookworm-slim@sha256:91800df00693b328158b9ed
 
 FROM --platform=linux/amd64 hexpm/elixir:1.21.0-rc.0-erlang-29.2-debian-bookworm-20261218@sha256:47409d948540dc54018647bd25345f2514c201fb678156c65d6c1fc7c33ea022 as builder
 # install build dependencies (retry up to 3 times with backoff)
-RUN apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libstdc++6 openssl libncurses5 locales \
+RUN apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libatomic1 libstdc++6 openssl libncurses5 locales \
     && apt-get clean && rm -rf /var/lib/apt/lists/* \
-    || (sleep 15 && apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libstdc++6 openssl libncurses5 locales \
+    || (sleep 15 && apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libatomic1 libstdc++6 openssl libncurses5 locales \
     && apt-get clean && rm -rf /var/lib/apt/lists/*) \
-    || (sleep 30 && apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libstdc++6 openssl libncurses5 locales \
+    || (sleep 30 && apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libatomic1 libstdc++6 openssl libncurses5 locales \
     && apt-get clean && rm -rf /var/lib/apt/lists/*)
 RUN apt-get update -y && apt-get install -y git
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
