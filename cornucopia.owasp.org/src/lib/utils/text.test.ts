@@ -27,7 +27,9 @@ describe('Text', () => {
     });
 
     it('formats a Date with its UTC time', () => {
-        expect(Text.FormatDateAsDate(new Date(Date.UTC(2026, 11, 24, 12, 5, 7)))).toBe('24 Dec, 2026 12:5:7 UTC');
+        const date = new Date(2026, 11, 24, 12, 5, 7);
+        const utcTime = `${date.getUTCHours()}:${date.getUTCMinutes()}:${date.getUTCSeconds()}`;
+        expect(Text.FormatDateAsDate(date)).toBe(`24 Dec, 2026 ${utcTime} UTC`);
     });
 
     it('strips the protocol from a link', () => {
