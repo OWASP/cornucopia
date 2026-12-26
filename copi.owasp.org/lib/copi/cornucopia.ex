@@ -164,6 +164,22 @@ defmodule Copi.Cornucopia do
   def get_player!(id), do: Repo.get!(Player, id)
 
   @doc """
+  Gets a single player scoped to the given game.
+
+  Returns `{:ok, %Player{}}` if found within the game, or `{:error, :not_found}`
+  if either ID is invalid or the player does not belong to the game.
+  """
+  def get_player_in_game(game_id, id) do
+    with {:ok, cast_game_id} <- Ecto.ULID.cast(game_id),
+         {:ok, cast_id} <- Ecto.ULID.cast(id),
+         %Player{} = player <- Repo.get_by(Player, id: cast_id, game_id: cast_game_id) do
+      {:ok, player}
+    else
+      _ -> {:error, :not_found}
+    end
+  end
+
+  @doc """
   Creates a player.
 
   ## Examples
@@ -223,6 +239,38 @@ defmodule Copi.Cornucopia do
     player
     |> Player.changeset(attrs)
     |> Repo.update()
+  end
+
+  @doc """
+  Updates a player's attributes inside a transaction while locking the parent game row.
+
+  Rejects updates if the game does not exist, has already started, or the player
+  no longer belongs to that game. Any `game_id` key in `attrs` is ignored.
+  """
+  def update_player_in_unstarted_game(%Player{} = player, attrs) do
+    safe_attrs = Map.drop(attrs, ["game_id", :game_id])
+
+    Repo.transaction(fn ->
+      case Repo.get(Game, player.game_id, lock: "FOR UPDATE") do
+        nil ->
+          Repo.rollback(:game_not_found)
+
+        %Game{started_at: started_at} when started_at != nil ->
+          Repo.rollback(:game_already_started)
+
+        %Game{} ->
+          case Repo.get_by(Player, id: player.id, game_id: player.game_id) do
+            nil ->
+              Repo.rollback(:player_not_found)
+
+            current_player ->
+              case current_player |> Player.changeset(safe_attrs) |> Repo.update() do
+                {:ok, updated_player} -> updated_player
+                {:error, changeset} -> Repo.rollback(changeset)
+              end
+          end
+      end
+    end)
   end
 
   @doc """

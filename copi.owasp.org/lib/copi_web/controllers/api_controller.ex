@@ -58,6 +58,8 @@ defmodule CopiWeb.ApiController do
             put_session(conn, @resume_player_session_key, remaining_sessions)
           end
 
+        CopiWeb.Endpoint.broadcast("player_session:#{game_id}:#{player_id}", "session:cleared", %{})
+
         conn
         |> put_resp_header("cache-control", "no-store")
         |> json(%{"ok" => true})
