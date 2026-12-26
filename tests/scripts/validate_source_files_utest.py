@@ -99,7 +99,7 @@ class TestSourceValidator(unittest.TestCase):
                             "safecode": [4, "-", "12"],
                             "stride": ["I"],
                             "capec_map": {54: {"owasp_asvs": ["2.4.1"]}},
-                            "owasp_cre": {"owasp_asvs": ["166-15"]},
+                            "owasp_cre": {"owasp_asvs": ["166-151"]},
                         }
                     ],
                 }
@@ -109,6 +109,26 @@ class TestSourceValidator(unittest.TestCase):
         res = self.validator.validate_file(file_path)
         self.assertTrue(res)
         self.assertEqual(len(self.validator.errors), 0)
+
+    def _mappings_with_cre(self, owasp_cre: object) -> dict[str, object]:
+        return {
+            "meta": {"edition": "webapp", "component": "mappings", "version": "3.0"},
+            "suits": [{"id": "C", "name": "Cornucopia", "cards": [{"id": "C6", "owasp_cre": owasp_cre}]}],
+        }
+
+    def test_mappings_rejects_malformed_cre_ids(self) -> None:
+        data = self._mappings_with_cre({"owasp_asvs": ["166-15", "555-048", 166151]})
+        res = self.validator.validate_file(self._write_yaml("webapp-mappings-3.0.yaml", data))
+        self.assertFalse(res)
+        self.assertEqual(len(self.validator.errors), 2)
+        self.assertIn("Invalid CRE id '166-15'", self.validator.errors[0])
+        self.assertIn("Invalid CRE id 166151", self.validator.errors[1])
+
+    def test_mappings_rejects_cre_ids_not_in_a_list(self) -> None:
+        data = self._mappings_with_cre({"owasp_asvs": "166-151"})
+        res = self.validator.validate_file(self._write_yaml("webapp-mappings-3.0.yaml", data))
+        self.assertFalse(res)
+        self.assertTrue(any("'owasp_cre.owasp_asvs' must be a list" in e for e in self.validator.errors))
 
     def test_mappings_invalid_suits_structure(self) -> None:
         data = {
