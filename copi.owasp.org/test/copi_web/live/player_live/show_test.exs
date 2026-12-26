@@ -725,6 +725,65 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       _ = :sys.get_state(show_live.pid)
     end
 
+    test "toggle_continue_vote rejects adding vote when game becomes unstarted in DB (stale assigns)", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now})
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      {:ok, _} = Cornucopia.update_game(active_game, %{started_at: nil})
+
+      render_click(show_live, "toggle_continue_vote", %{})
+      assert render(show_live) =~ "Game has not started yet"
+
+      {:ok, unchanged_game} = Cornucopia.Game.find(game_id)
+      assert unchanged_game.continue_votes == []
+    end
+
+    test "toggle_continue_vote rejects removing vote when game becomes unstarted in DB (stale assigns)", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now})
+      Copi.Repo.insert!(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      {:ok, _} = Cornucopia.update_game(active_game, %{started_at: nil})
+
+      render_click(show_live, "toggle_continue_vote", %{})
+      assert render(show_live) =~ "Game has not started yet"
+
+      {:ok, unchanged_game} = Cornucopia.Game.find(game_id)
+      assert length(unchanged_game.continue_votes) == 1
+    end
+
+    test "toggle_continue_vote shows error flash when game is deleted before click (stale assigns)", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now})
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      Copi.Repo.delete_all(from p in Copi.Cornucopia.Player, where: p.game_id == ^game_id)
+      Copi.Repo.delete!(active_game)
+
+      render_click(show_live, "toggle_continue_vote", %{})
+      assert render(show_live) =~ "Game not found. Please refresh and try again."
+    end
+
     test "toggle_vote adds then removes a vote for a dealt card", %{conn: conn, player: player} do
       game_id = player.game_id
       {:ok, game} = Cornucopia.Game.find(game_id)
@@ -892,7 +951,7 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       assert render(view) =~ game.name
     end
 
-    test "toggle_continue_vote handles race where vote was already removed", %{
+    test "toggle_continue_vote adds vote using current DB state when vote was already removed (stale assigns)", %{
       conn: conn,
       player: player
     } do
@@ -917,10 +976,10 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       render_click(show_live, "toggle_continue_vote", %{})
 
       {:ok, updated_game} = Cornucopia.Game.find(game_id)
-      assert length(updated_game.continue_votes) == 0
+      assert length(updated_game.continue_votes) == 1
     end
 
-    test "toggle_continue_vote handles race where vote already exists", %{
+    test "toggle_continue_vote removes vote using current DB state when vote already exists (stale assigns)", %{
       conn: conn,
       player: player
     } do
@@ -938,7 +997,7 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       render_click(show_live, "toggle_continue_vote", %{})
 
       {:ok, updated_game} = Cornucopia.Game.find(game_id)
-      assert length(updated_game.continue_votes) == 1
+      assert length(updated_game.continue_votes) == 0
     end
 
     test "toggle_vote hits already-exists race branch when a concurrent vote already landed",
