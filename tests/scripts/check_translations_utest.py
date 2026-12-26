@@ -290,6 +290,97 @@ class TestLanguageDisplayNames(unittest.TestCase):
         self.assertNotIn("## uk", report)
 
 
+class TestCardText(unittest.TestCase):
+    """Card descriptions live under suits, not paragraphs, and need checking too."""
+
+    ENGLISH = """---
+suits:
+- id: VE
+  name: Data validation
+  cards:
+  - id: VE2
+    value: "2"
+    desc: Brian can gather information about the underlying configurations
+  - id: VE3
+    value: "3"
+    desc: Robert can input malicious data
+    misc: Read more about this topic in the cheat sheets
+  - id: VE4
+    value: "4"
+    desc: Dave can input malicious field names or data
+"""
+
+    SPANISH = """---
+suits:
+- id: VE
+  name: Validación de datos
+  cards:
+  - id: VE2
+    value: "2"
+    desc: Brian can gather information about the underlying configurations
+  - id: VE3
+    value: "3"
+    desc: Robert puede introducir datos maliciosos
+    misc: ""
+"""
+
+    def test_card_text_issues_are_reported(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            (tmp_path / "test-cards-1.0-en.yaml").write_text(self.ENGLISH, encoding="utf-8")
+            (tmp_path / "test-cards-1.0-es.yaml").write_text(self.SPANISH, encoding="utf-8")
+            results = TranslationChecker(tmp_path).check_translations()
+
+        issues = results["test-cards-1.0"]["es"]
+        self.assertEqual(issues["untranslated"], ["VE2.desc"])
+        self.assertEqual(issues["empty"], ["VE3.misc"])
+        self.assertEqual(issues["missing"], ["VE4.desc"])
+
+    def test_blank_english_card_field_needs_no_translation(self) -> None:
+        import tempfile
+
+        english = """---
+suits:
+- id: VE
+  cards:
+  - id: VEA
+    desc: You have invented a new attack
+    misc: ""
+  - id: VEK
+    desc: Alice can use another attack
+    misc: ""
+"""
+        spanish = """---
+suits:
+- id: VE
+  cards:
+  - id: VEA
+    desc: Has inventado un nuevo ataque
+    misc: ""
+  - id: VEK
+    desc: Alice puede usar otro ataque
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            (tmp_path / "test-cards-1.0-en.yaml").write_text(english, encoding="utf-8")
+            (tmp_path / "test-cards-1.0-es.yaml").write_text(spanish, encoding="utf-8")
+            results = TranslationChecker(tmp_path).check_translations()
+
+        self.assertNotIn("test-cards-1.0", results)
+
+    def test_extract_card_texts_skips_ids_values_and_urls(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            english_file = Path(tmpdir) / "test-cards-1.0-en.yaml"
+            english_file.write_text(self.ENGLISH, encoding="utf-8")
+            texts = TranslationChecker(Path(tmpdir)).extract_card_texts(english_file)
+
+        self.assertEqual(sorted(texts), ["VE2.desc", "VE3.desc", "VE3.misc", "VE4.desc"])
+
+
 class TestCoverageBranches(unittest.TestCase):
     """Tests to ensure branch coverage for edge cases."""
 
