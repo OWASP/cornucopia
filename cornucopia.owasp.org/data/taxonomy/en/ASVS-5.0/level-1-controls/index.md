@@ -6,25 +6,25 @@ Level 1 contains 70 controls listed below:
 
 ### 02-injection-prevention
 
-- [V1.2.1](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.1) *Output encoding for an http response, html documen ...* 
+- [V1.2.1](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.1) *Output encoding for an HTTP response, HTML documen ...* 
 
-- [V1.2.2](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.2) *When dynamically building urls, untrusted data is  ...* 
+- [V1.2.2](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.2) *When dynamically building URLs, untrusted data is  ...* 
 
 - [V1.2.3](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.3) *Output encoding or escaping is used when dynamical ...* 
 
-- [V1.2.4](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.4) *Data selection or database queries (e.g., sql, hql ...* 
+- [V1.2.4](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.4) *Data selection or database queries (e.g., SQL, HQL ...* 
 
-- [V1.2.5](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.5) *The application protects against os command inject ...* 
+- [V1.2.5](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.5) *The application protects against OS command inject ...* 
 
 ### 03-sanitization
 
-- [V1.3.1](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.1) *All untrusted html input from wysiwyg editors or s ...* 
+- [V1.3.1](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.1) *All untrusted HTML input from WYSIWYG editors or s ...* 
 
 - [V1.3.2](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.2) *The application avoids the use of eval() or other  ...* 
 
 ### 05-safe-deserialization
 
-- [V1.5.1](/taxonomy/asvs-5.0/01-encoding-and-sanitization/05-safe-deserialization#V1.5.1) *The application configures xml parsers to use a re ...* 
+- [V1.5.1](/taxonomy/asvs-5.0/01-encoding-and-sanitization/05-safe-deserialization#V1.5.1) *The application configures XML parsers to use a re ...* 
 
 ## 02-validation-and-business-logic
 
@@ -52,31 +52,31 @@ Level 1 contains 70 controls listed below:
 
 ### 03-cookie-setup
 
-- [V3.3.1](/taxonomy/asvs-5.0/03-web-frontend-security/03-cookie-setup#V3.3.1) *Cookies have the 'secure' attribute set, and if th ...* 
+- [V3.3.1](/taxonomy/asvs-5.0/03-web-frontend-security/03-cookie-setup#V3.3.1) *Cookies have the 'Secure' attribute set, and if th ...* 
 
 ### 04-browser-security-mechanism-headers
 
-- [V3.4.1](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.1) *A strict-transport-security header field is includ ...* 
+- [V3.4.1](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.1) *A Strict-Transport-Security header field is includ ...* 
 
-- [V3.4.2](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.2) *The cross-origin resource sharing (cors) access-co ...* 
+- [V3.4.2](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.2) *The Cross-Origin Resource Sharing (CORS) Access-Co ...* 
 
 ### 05-browser-origin-separation
 
-- [V3.5.1](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.1) *, if the application does not rely on the cors pre ...* 
+- [V3.5.1](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.1) *If the application does not rely on the CORS prefl ...* 
 
-- [V3.5.2](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.2) *, if the application relies on the cors preflight  ...* 
+- [V3.5.2](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.2) *If the application relies on the CORS preflight me ...* 
 
-- [V3.5.3](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.3) *Http requests to sensitive functionality use appro ...* 
+- [V3.5.3](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.3) *HTTP requests to sensitive functionality use appro ...* 
 
 ## 04-api-and-web-service
 
 ### 01-generic-web-service-security
 
-- [V4.1.1](/taxonomy/asvs-5.0/04-api-and-web-service/01-generic-web-service-security#V4.1.1) *Every http response with a message body contains a ...* 
+- [V4.1.1](/taxonomy/asvs-5.0/04-api-and-web-service/01-generic-web-service-security#V4.1.1) *Every HTTP response with a message body contains a ...* 
 
 ### 04-websocket
 
-- [V4.4.1](/taxonomy/asvs-5.0/04-api-and-web-service/04-websocket#V4.4.1) *Websocket over tls (wss) is used for all websocket ...* 
+- [V4.4.1](/taxonomy/asvs-5.0/04-api-and-web-service/04-websocket#V4.4.1) *WebSocket over TLS (WSS) is used for all WebSocket ...* 
 
 ## 05-file-handling
 
@@ -174,17 +174,17 @@ Level 1 contains 70 controls listed below:
 
 ### 02-token-content
 
-- [V9.2.1](/taxonomy/asvs-5.0/09-self-contained-tokens/02-token-content#V9.2.1) *, if a validity time span is present in the token  ...* 
+- [V9.2.1](/taxonomy/asvs-5.0/09-self-contained-tokens/02-token-content#V9.2.1) *If a validity time span is present in the token da ...* 
 
 ## 10-oauth-and-oidc
 
 ### 04-oauth-authorization-server
 
-- [V10.4.1](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.1) *The authorization server validates redirect uris b ...* 
+- [V10.4.1](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.1) *The authorization server validates redirect URIs b ...* 
 
-- [V10.4.2](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.2) *, if the authorization server returns the authoriz ...* 
+- [V10.4.2](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.2) *If the authorization server returns the authorizat ...* 
 
-- [V10.4.3](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.3) *The authorization code is short-lived. the maximum ...* 
+- [V10.4.3](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.3) *The authorization code is short-lived. The maximum ...* 
 
 - [V10.4.4](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.4) *For a given client, the authorization server only  ...* 
 
@@ -194,9 +194,9 @@ Level 1 contains 70 controls listed below:
 
 ### 03-encryption-algorithms
 
-- [V11.3.1](/taxonomy/asvs-5.0/11-cryptography/03-encryption-algorithms#V11.3.1) *Insecure block modes (e.g., ecb) and weak padding  ...* 
+- [V11.3.1](/taxonomy/asvs-5.0/11-cryptography/03-encryption-algorithms#V11.3.1) *Insecure block modes (e.g., ECB) and weak padding  ...* 
 
-- [V11.3.2](/taxonomy/asvs-5.0/11-cryptography/03-encryption-algorithms#V11.3.2) *Only approved ciphers and modes such as aes with g ...* 
+- [V11.3.2](/taxonomy/asvs-5.0/11-cryptography/03-encryption-algorithms#V11.3.2) *Only approved ciphers and modes such as AES with G ...* 
 
 ### 04-hashing-and-hash-based-functions
 
@@ -206,13 +206,13 @@ Level 1 contains 70 controls listed below:
 
 ### 01-general-tls-security-guidance
 
-- [V12.1.1](/taxonomy/asvs-5.0/12-secure-communication/01-general-tls-security-guidance#V12.1.1) *Only the latest recommended versions of the tls pr ...* 
+- [V12.1.1](/taxonomy/asvs-5.0/12-secure-communication/01-general-tls-security-guidance#V12.1.1) *Only the latest recommended versions of the TLS pr ...* 
 
 ### 02-https-communication-with-external-facing-services
 
-- [V12.2.1](/taxonomy/asvs-5.0/12-secure-communication/02-https-communication-with-external-facing-services#V12.2.1) *Tls is used for all connectivity between a client  ...* 
+- [V12.2.1](/taxonomy/asvs-5.0/12-secure-communication/02-https-communication-with-external-facing-services#V12.2.1) *TLS is used for all connectivity between a client  ...* 
 
-- [V12.2.2](/taxonomy/asvs-5.0/12-secure-communication/02-https-communication-with-external-facing-services#V12.2.2) *External facing services use publicly trusted tls  ...* 
+- [V12.2.2](/taxonomy/asvs-5.0/12-secure-communication/02-https-communication-with-external-facing-services#V12.2.2) *External facing services use publicly trusted TLS  ...* 
 
 ## 13-configuration
 
@@ -224,7 +224,7 @@ Level 1 contains 70 controls listed below:
 
 ### 02-general-data-protection
 
-- [V14.2.1](/taxonomy/asvs-5.0/14-data-protection/02-general-data-protection#V14.2.1) *Sensitive data is only sent to the server in the h ...* 
+- [V14.2.1](/taxonomy/asvs-5.0/14-data-protection/02-general-data-protection#V14.2.1) *Sensitive data is only sent to the server in the H ...* 
 
 ### 03-client-side-data-protection
 

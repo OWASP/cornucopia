@@ -17,6 +17,20 @@ if "unittest.util" in __import__("sys").modules:
     __import__("sys").modules["unittest.util"]._MAX_LENGTH = 999999999
 
 
+class TestShortDescription(unittest.TestCase):
+    def test_keeps_the_case_of_acronyms(self) -> None:
+        self.assertEqual(
+            asvs._short_description("Verify that TLS is used for all connectivity between a client and the server."),
+            "TLS is used for all connectivity between a client  ...",
+        )
+
+    def test_drops_the_comma_left_after_verify_that(self) -> None:
+        self.assertEqual(
+            asvs._short_description("Verify that, if the application relies on the CORS preflight mechanism"),
+            "If the application relies on the CORS preflight me ...",
+        )
+
+
 class TestCreateLevelSummary(unittest.TestCase):
     """Test create_level_summary function"""
 
