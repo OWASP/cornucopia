@@ -513,6 +513,28 @@ class TestCreateCapecPages(unittest.TestCase):
         # Verify complex description was parsed
         self.assertIn("Complex description text", written_content)
 
+    @patch("builtins.open", new_callable=mock_open)
+    @patch("scripts.convert_capec.create_folder")
+    def test_create_capec_pages_resolves_relative_output_path_from_cwd(self, mock_create_folder, mock_file):
+        """Relative output paths must be resolved from the current working directory, not the script directory"""
+        relative_output_path = Path("relative/output")
+        capec.convert_vars.args = argparse.Namespace(
+            output_path=relative_output_path, input_path=Path("dummy.json"), debug=False
+        )
+        test_data = {
+            "Attack_Pattern_Catalog": {
+                "Attack_Patterns": {
+                    "Attack_Pattern": [{"_ID": "123", "_Name": "Test Pattern", "Description": "Test description"}]
+                },
+                "Categories": {"Category": []},
+            }
+        }
+
+        capec.create_capec_pages(test_data, {}, {"Requirements": []}, "5.0")
+
+        mock_create_folder.assert_called_once_with(relative_output_path / "123")
+        mock_file.assert_called_once_with(relative_output_path / "123" / "index.md", "w", encoding="utf-8")
+
 
 class TestSetLogging(unittest.TestCase):
     @patch("logging.basicConfig")

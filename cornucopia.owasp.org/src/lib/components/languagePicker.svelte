@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { getVersionSwitchUrl, type LanguagesByVersion } from "./languagePickerUrl";
+
   interface Props {
     edition: string;
     cardId: string;
@@ -6,9 +8,10 @@
     currentLanguage: string;
     languages: string[];
     versions: string[];
+    languagesByVersion?: LanguagesByVersion;
   }
 
-  let { edition, cardId, version, currentLanguage, languages, versions }: Props = $props();
+  let { edition, cardId, version, currentLanguage, languages, versions, languagesByVersion = undefined }: Props = $props();
 
   let filteredLanguages = languages;
 
@@ -44,8 +47,13 @@
 onchange={(e) => {
   const selectedVersion = (e.target as HTMLSelectElement).value;
 
-  window.location.href =
-    `/edition/${edition}/${cardId}/${selectedVersion}/${currentLanguage}`;
+  window.location.href = getVersionSwitchUrl(
+    edition,
+    cardId,
+    selectedVersion,
+    currentLanguage,
+    languagesByVersion
+  );
 }}
     >
       {#each versions as v (v)}

@@ -8,6 +8,7 @@ import unittest
 import yaml
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 # Add scripts directory to path
@@ -118,6 +119,37 @@ class TestTranslationCheckerUnit(unittest.TestCase):
         files = [f.name for f in file_groups["test-cards-1.0"]]
         self.assertIn("test-cards-1.0-en.yaml", files)
         self.assertIn("test-cards-1.0-es.yaml", files)
+
+    def test_file_groups_only_include_latest_version_per_edition(self) -> None:
+        """Older versions and editions with multiple dot-separated versions are handled independently."""
+        with tempfile.TemporaryDirectory() as directory:
+            source_dir = Path(directory)
+            filenames = [
+                "webapp-cards-1.9-en.yaml",
+                "webapp-cards-1.10-en.yaml",
+                "webapp-cards-1.10-es.yaml",
+                "mobileapp-cards-2.0-en.yaml",
+                "mobileapp-cards-2.0-fa.yaml",
+                "elevation-of-mlsec-cards-1.0-en.yaml",
+                "elevation-of-mlsec-cards-1.1-en.yaml",
+            ]
+            for filename in filenames:
+                (source_dir / filename).write_text("---\nparagraphs: []", encoding="utf-8")
+
+            file_groups = TranslationChecker(source_dir).get_file_groups()
+
+            self.assertEqual(
+                set(file_groups),
+                {
+                    "webapp-cards-1.10",
+                    "mobileapp-cards-2.0",
+                    "elevation-of-mlsec-cards-1.1",
+                },
+            )
+            self.assertEqual(
+                {file.name for file in file_groups["webapp-cards-1.10"]},
+                {"webapp-cards-1.10-en.yaml", "webapp-cards-1.10-es.yaml"},
+            )
 
 
 class TestWhitespaceHandling(unittest.TestCase):

@@ -90,8 +90,9 @@
   <span class="previous"><a class="pointer-events-none" href={"?round=#{@requested_round - 1}"}> <.icon name="hero-arrow-left-solid" class="opacity-15 h-10 w-10" /></a></span>
   <% end %>
 
-  <%= if @requested_round < @game.rounds_played + 1 do %>
-    <%= if @requested_round == @game.rounds_played do %>
+  <% max_round = if @game.finished_at, do: @game.rounds_played, else: @game.rounds_played + 1 %>
+  <%= if @requested_round < max_round do %>
+    <%= if @requested_round == max_round - 1 do %>
       <%!-- <span class="next"><a href="?round=current">&gt;</a></span> --%>
           <span class="previous"><a href={"?round=current"}> <.icon name="hero-arrow-right-solid" 
   class="h-10 w-10" /></a></span>

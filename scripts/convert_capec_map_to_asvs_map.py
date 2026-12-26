@@ -341,9 +341,9 @@ def main() -> None:
             logging.warning("Failed to load ASVS JSON, skipping enrichment")
 
     # Extract meta information
-    meta = data.get("meta", {}).copy()
-    if meta:
-        meta["component"] = "asvs"
+    base_meta = data.get("meta", {})
+    capec_meta = {**base_meta, "component": "capec"} if base_meta else {}
+    asvs_meta = {**base_meta, "component": "asvs"} if base_meta else {}
 
     # Extract and merge CAPEC mappings
     capec_map = extract_capec_mappings(data)
@@ -351,7 +351,7 @@ def main() -> None:
         logging.warning("No CAPEC mappings found in input file")
 
     # Convert to output format
-    output_data = convert_to_output_format(capec_map, meta=meta)
+    output_data = convert_to_output_format(capec_map, meta=capec_meta)
 
     # Save output YAML
     if not save_yaml_file(capec_output_path, output_data):
@@ -359,19 +359,19 @@ def main() -> None:
         sys.exit(1)
 
     logging.info("CAPEC-to-ASVS mapping conversion completed successfully")
-    logging.info("Total CAPEC codes processed: %d", len(output_data) - (1 if meta else 0))
+    logging.info("Total CAPEC codes processed: %d", len(output_data) - (1 if capec_meta else 0))
 
     asvs_to_capec_map = extract_asvs_to_capec_mappings(data)
     # Pass enrichment data here
     output_data_asvs = convert_to_output_format(
-        asvs_to_capec_map, parameter="capec_codes", meta=meta, enrichment_data=asvs_details
+        asvs_to_capec_map, parameter="capec_codes", meta=asvs_meta, enrichment_data=asvs_details
     )
     # Save output YAML
     if not save_yaml_file(asvs_output_path, output_data_asvs):
         logging.error("Failed to save asvs output file")
         sys.exit(1)
     logging.info("ASVS-to-CAPEC mapping conversion completed successfully")
-    logging.info("Total ASVS requirements processed: %d", len(output_data_asvs) - (1 if meta else 0))
+    logging.info("Total ASVS requirements processed: %d", len(output_data_asvs) - (1 if asvs_meta else 0))
 
 
 if __name__ == "__main__":
