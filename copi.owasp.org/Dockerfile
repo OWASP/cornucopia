@@ -17,7 +17,8 @@ RUN apt-get update -y && apt-get install -y --no-install-recommends --fix-missin
 RUN apt-get update -y && apt-get install -y git
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-COPY --from=node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 # prepare build dir
 WORKDIR /app
