@@ -22,13 +22,20 @@ export const GET: RequestHandler = ({ params }) => {
         throw error(500, 'No CAPEC data found.');
     }
 
+    const { meta: rawMeta, ...restData } = data as unknown as Record<string, unknown>;
+    const existingMeta =
+        rawMeta && typeof rawMeta === 'object' && !Array.isArray(rawMeta)
+            ? (rawMeta as Record<string, unknown>)
+            : {};
+
     return json({
         meta: {
+            ...existingMeta,
             edition,
             component: 'capec',
             language: 'ALL',
             version
         },
-        ...data
+        ...restData
     });
 };
