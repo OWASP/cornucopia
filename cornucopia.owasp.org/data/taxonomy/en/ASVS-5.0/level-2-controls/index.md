@@ -12,11 +12,11 @@ Level 2 contains 183 controls listed below:
 
 ### 02-injection-prevention
 
-- [V1.2.6](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.6) *The application protects against ldap injection vu ...* 
+- [V1.2.6](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.6) *The application protects against LDAP injection vu ...* 
 
-- [V1.2.7](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.7) *The application is protected against xpath injecti ...* 
+- [V1.2.7](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.7) *The application is protected against XPath injecti ...* 
 
-- [V1.2.8](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.8) *Latex processors are configured securely (such as  ...* 
+- [V1.2.8](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.8) *LaTeX processors are configured securely (such as  ...* 
 
 - [V1.2.9](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.9) *The application escapes special characters in regu ...* 
 
@@ -24,11 +24,11 @@ Level 2 contains 183 controls listed below:
 
 - [V1.3.3](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.3) *Data being passed to a potentially dangerous conte ...* 
 
-- [V1.3.4](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.4) *User-supplied scalable vector graphics (svg) scrip ...* 
+- [V1.3.4](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.4) *User-supplied Scalable Vector Graphics (SVG) scrip ...* 
 
 - [V1.3.5](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.5) *The application sanitizes or disables user-supplie ...* 
 
-- [V1.3.6](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.6) *The application protects against server-side reque ...* 
+- [V1.3.6](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.6) *The application protects against Server-side Reque ...* 
 
 - [V1.3.7](/taxonomy/asvs-5.0/01-encoding-and-sanitization/03-sanitization#V1.3.7) *The application protects against template injectio ...* 
 
@@ -80,17 +80,17 @@ Level 2 contains 183 controls listed below:
 
 ### 03-cookie-setup
 
-- [V3.3.2](/taxonomy/asvs-5.0/03-web-frontend-security/03-cookie-setup#V3.3.2) *Each cookie's 'samesite' attribute value is set ac ...* 
+- [V3.3.2](/taxonomy/asvs-5.0/03-web-frontend-security/03-cookie-setup#V3.3.2) *Each cookie's 'SameSite' attribute value is set ac ...* 
 
-- [V3.3.3](/taxonomy/asvs-5.0/03-web-frontend-security/03-cookie-setup#V3.3.3) *Cookies have the '__host-' prefix for the cookie n ...* 
+- [V3.3.3](/taxonomy/asvs-5.0/03-web-frontend-security/03-cookie-setup#V3.3.3) *Cookies have the '__Host-' prefix for the cookie n ...* 
 
 - [V3.3.4](/taxonomy/asvs-5.0/03-web-frontend-security/03-cookie-setup#V3.3.4) *If the value of a cookie is not meant to be access ...* 
 
 ### 04-browser-security-mechanism-headers
 
-- [V3.4.3](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.3) *Http responses include a content-security-policy r ...* 
+- [V3.4.3](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.3) *HTTP responses include a Content-Security-Policy r ...* 
 
-- [V3.4.4](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.4) *All http responses contain an 'x-content-type-opti ...* 
+- [V3.4.4](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.4) *All HTTP responses contain an 'X-Content-Type-Opti ...* 
 
 - [V3.4.5](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.5) *The application sets a referrer policy to prevent  ...* 
 
@@ -100,7 +100,7 @@ Level 2 contains 183 controls listed below:
 
 - [V3.5.4](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.4) *Separate applications are hosted on different host ...* 
 
-- [V3.5.5](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.5) *Messages received by the postmessage interface are ...* 
+- [V3.5.5](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.5) *Messages received by the postMessage interface are ...* 
 
 ### 07-other-browser-security-considerations
 
@@ -114,7 +114,7 @@ Level 2 contains 183 controls listed below:
 
 - [V4.1.2](/taxonomy/asvs-5.0/04-api-and-web-service/01-generic-web-service-security#V4.1.2) *Only user-facing endpoints (intended for manual we ...* 
 
-- [V4.1.3](/taxonomy/asvs-5.0/04-api-and-web-service/01-generic-web-service-security#V4.1.3) *Any http header field used by the application and  ...* 
+- [V4.1.3](/taxonomy/asvs-5.0/04-api-and-web-service/01-generic-web-service-security#V4.1.3) *Any HTTP header field used by the application and  ...* 
 
 ### 02-http-message-structure-validation
 
@@ -124,15 +124,15 @@ Level 2 contains 183 controls listed below:
 
 - [V4.3.1](/taxonomy/asvs-5.0/04-api-and-web-service/03-graphql#V4.3.1) *A query allowlist, depth limiting, amount limiting ...* 
 
-- [V4.3.2](/taxonomy/asvs-5.0/04-api-and-web-service/03-graphql#V4.3.2) *Graphql introspection queries are disabled in the  ...* 
+- [V4.3.2](/taxonomy/asvs-5.0/04-api-and-web-service/03-graphql#V4.3.2) *GraphQL introspection queries are disabled in the  ...* 
 
 ### 04-websocket
 
-- [V4.4.2](/taxonomy/asvs-5.0/04-api-and-web-service/04-websocket#V4.4.2) *, during the initial http websocket handshake, the ...* 
+- [V4.4.2](/taxonomy/asvs-5.0/04-api-and-web-service/04-websocket#V4.4.2) *During the initial HTTP WebSocket handshake, the O ...* 
 
-- [V4.4.3](/taxonomy/asvs-5.0/04-api-and-web-service/04-websocket#V4.4.3) *, if the application's standard session management ...* 
+- [V4.4.3](/taxonomy/asvs-5.0/04-api-and-web-service/04-websocket#V4.4.3) *If the application's standard session management c ...* 
 
-- [V4.4.4](/taxonomy/asvs-5.0/04-api-and-web-service/04-websocket#V4.4.4) *Dedicated websocket session management tokens are  ...* 
+- [V4.4.4](/taxonomy/asvs-5.0/04-api-and-web-service/04-websocket#V4.4.4) *Dedicated WebSocket session management tokens are  ...* 
 
 ## 05-file-handling
 
@@ -148,7 +148,7 @@ Level 2 contains 183 controls listed below:
 
 - [V5.4.1](/taxonomy/asvs-5.0/05-file-handling/04-file-download#V5.4.1) *The application validates or ignores user-submitte ...* 
 
-- [V5.4.2](/taxonomy/asvs-5.0/05-file-handling/04-file-download#V5.4.2) *File names served (e.g., in http response header f ...* 
+- [V5.4.2](/taxonomy/asvs-5.0/05-file-handling/04-file-download#V5.4.2) *File names served (e.g., in HTTP response header f ...* 
 
 - [V5.4.3](/taxonomy/asvs-5.0/05-file-handling/04-file-download#V5.4.3) *Files obtained from untrusted sources are scanned  ...* 
 
@@ -158,7 +158,7 @@ Level 2 contains 183 controls listed below:
 
 - [V6.1.2](/taxonomy/asvs-5.0/06-authentication/01-authentication-documentation#V6.1.2) *A list of context-specific words is documented in  ...* 
 
-- [V6.1.3](/taxonomy/asvs-5.0/06-authentication/01-authentication-documentation#V6.1.3) *, if the application includes multiple authenticat ...* 
+- [V6.1.3](/taxonomy/asvs-5.0/06-authentication/01-authentication-documentation#V6.1.3) *If the application includes multiple authenticatio ...* 
 
 ### 02-password-security
 
@@ -174,7 +174,7 @@ Level 2 contains 183 controls listed below:
 
 - [V6.3.3](/taxonomy/asvs-5.0/06-authentication/03-general-authentication-security#V6.3.3) *Either a multi-factor authentication mechanism or  ...* 
 
-- [V6.3.4](/taxonomy/asvs-5.0/06-authentication/03-general-authentication-security#V6.3.4) *, if the application includes multiple authenticat ...* 
+- [V6.3.4](/taxonomy/asvs-5.0/06-authentication/03-general-authentication-security#V6.3.4) *If the application includes multiple authenticatio ...* 
 
 ### 04-authentication-factor-lifecycle-and-recovery
 
@@ -186,7 +186,7 @@ Level 2 contains 183 controls listed below:
 
 - [V6.5.1](/taxonomy/asvs-5.0/06-authentication/05-general-multi-factor-authentication-requirements#V6.5.1) *Lookup secrets, out-of-band authentication request ...* 
 
-- [V6.5.2](/taxonomy/asvs-5.0/06-authentication/05-general-multi-factor-authentication-requirements#V6.5.2) *, when being stored in the application's backend,  ...* 
+- [V6.5.2](/taxonomy/asvs-5.0/06-authentication/05-general-multi-factor-authentication-requirements#V6.5.2) *When being stored in the application's backend, lo ...* 
 
 - [V6.5.3](/taxonomy/asvs-5.0/06-authentication/05-general-multi-factor-authentication-requirements#V6.5.3) *Lookup secrets, out-of-band authentication code, a ...* 
 
@@ -196,7 +196,7 @@ Level 2 contains 183 controls listed below:
 
 ### 06-out-of-band-authentication-mechanisms
 
-- [V6.6.1](/taxonomy/asvs-5.0/06-authentication/06-out-of-band-authentication-mechanisms#V6.6.1) *Authentication mechanisms using the public switche ...* 
+- [V6.6.1](/taxonomy/asvs-5.0/06-authentication/06-out-of-band-authentication-mechanisms#V6.6.1) *Authentication mechanisms using the Public Switche ...* 
 
 - [V6.6.2](/taxonomy/asvs-5.0/06-authentication/06-out-of-band-authentication-mechanisms#V6.6.2) *Out-of-band authentication requests, codes, or tok ...* 
 
@@ -204,13 +204,13 @@ Level 2 contains 183 controls listed below:
 
 ### 08-authentication-with-an-identity-provider
 
-- [V6.8.1](/taxonomy/asvs-5.0/06-authentication/08-authentication-with-an-identity-provider#V6.8.1) *, if the application supports multiple identity pr ...* 
+- [V6.8.1](/taxonomy/asvs-5.0/06-authentication/08-authentication-with-an-identity-provider#V6.8.1) *If the application supports multiple identity prov ...* 
 
 - [V6.8.2](/taxonomy/asvs-5.0/06-authentication/08-authentication-with-an-identity-provider#V6.8.2) *The presence and integrity of digital signatures o ...* 
 
-- [V6.8.3](/taxonomy/asvs-5.0/06-authentication/08-authentication-with-an-identity-provider#V6.8.3) *Saml assertions are uniquely processed and used on ...* 
+- [V6.8.3](/taxonomy/asvs-5.0/06-authentication/08-authentication-with-an-identity-provider#V6.8.3) *SAML assertions are uniquely processed and used on ...* 
 
-- [V6.8.4](/taxonomy/asvs-5.0/06-authentication/08-authentication-with-an-identity-provider#V6.8.4) *, if an application uses a separate identity provi ...* 
+- [V6.8.4](/taxonomy/asvs-5.0/06-authentication/08-authentication-with-an-identity-provider#V6.8.4) *If an application uses a separate Identity Provide ...* 
 
 ## 07-session-management
 
@@ -244,7 +244,7 @@ Level 2 contains 183 controls listed below:
 
 ### 06-federated-re-authentication
 
-- [V7.6.1](/taxonomy/asvs-5.0/07-session-management/06-federated-re-authentication#V7.6.1) *Session lifetime and termination between relying p ...* 
+- [V7.6.1](/taxonomy/asvs-5.0/07-session-management/06-federated-re-authentication#V7.6.1) *Session lifetime and termination between Relying P ...* 
 
 - [V7.6.2](/taxonomy/asvs-5.0/07-session-management/06-federated-re-authentication#V7.6.2) *Creation of a session requires either the user's c ...* 
 
@@ -270,7 +270,7 @@ Level 2 contains 183 controls listed below:
 
 - [V9.2.3](/taxonomy/asvs-5.0/09-self-contained-tokens/02-token-content#V9.2.3) *The service only accepts tokens which are intended ...* 
 
-- [V9.2.4](/taxonomy/asvs-5.0/09-self-contained-tokens/02-token-content#V9.2.4) *, if a token issuer uses the same private key for  ...* 
+- [V9.2.4](/taxonomy/asvs-5.0/09-self-contained-tokens/02-token-content#V9.2.4) *If a token issuer uses the same private key for is ...* 
 
 ## 10-oauth-and-oidc
 
@@ -282,9 +282,9 @@ Level 2 contains 183 controls listed below:
 
 ### 02-oauth-client
 
-- [V10.2.1](/taxonomy/asvs-5.0/10-oauth-and-oidc/02-oauth-client#V10.2.1) *, if the code flow is used, the oauth client has p ...* 
+- [V10.2.1](/taxonomy/asvs-5.0/10-oauth-and-oidc/02-oauth-client#V10.2.1) *If the code flow is used, the OAuth client has pro ...* 
 
-- [V10.2.2](/taxonomy/asvs-5.0/10-oauth-and-oidc/02-oauth-client#V10.2.2) *, if the oauth client can interact with more than  ...* 
+- [V10.2.2](/taxonomy/asvs-5.0/10-oauth-and-oidc/02-oauth-client#V10.2.2) *If the OAuth client can interact with more than on ...* 
 
 ### 03-oauth-resource-server
 
@@ -294,11 +294,11 @@ Level 2 contains 183 controls listed below:
 
 - [V10.3.3](/taxonomy/asvs-5.0/10-oauth-and-oidc/03-oauth-resource-server#V10.3.3) *If an access control decision requires identifying ...* 
 
-- [V10.3.4](/taxonomy/asvs-5.0/10-oauth-and-oidc/03-oauth-resource-server#V10.3.4) *, if the resource server requires specific authent ...* 
+- [V10.3.4](/taxonomy/asvs-5.0/10-oauth-and-oidc/03-oauth-resource-server#V10.3.4) *If the resource server requires specific authentic ...* 
 
 ### 04-oauth-authorization-server
 
-- [V10.4.6](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.6) *, if the code grant is used, the authorization ser ...* 
+- [V10.4.6](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.6) *If the code grant is used, the authorization serve ...* 
 
 - [V10.4.7](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.7) *If the authorization server supports unauthenticat ...* 
 
@@ -312,21 +312,21 @@ Level 2 contains 183 controls listed below:
 
 ### 05-oidc-client
 
-- [V10.5.1](/taxonomy/asvs-5.0/10-oauth-and-oidc/05-oidc-client#V10.5.1) *The client (as the relying party) mitigates id tok ...* 
+- [V10.5.1](/taxonomy/asvs-5.0/10-oauth-and-oidc/05-oidc-client#V10.5.1) *The client (as the relying party) mitigates ID Tok ...* 
 
-- [V10.5.2](/taxonomy/asvs-5.0/10-oauth-and-oidc/05-oidc-client#V10.5.2) *The client uniquely identifies the user from id to ...* 
+- [V10.5.2](/taxonomy/asvs-5.0/10-oauth-and-oidc/05-oidc-client#V10.5.2) *The client uniquely identifies the user from ID To ...* 
 
 - [V10.5.3](/taxonomy/asvs-5.0/10-oauth-and-oidc/05-oidc-client#V10.5.3) *The client rejects attempts by a malicious authori ...* 
 
-- [V10.5.4](/taxonomy/asvs-5.0/10-oauth-and-oidc/05-oidc-client#V10.5.4) *The client validates that the id token is intended ...* 
+- [V10.5.4](/taxonomy/asvs-5.0/10-oauth-and-oidc/05-oidc-client#V10.5.4) *The client validates that the ID Token is intended ...* 
 
-- [V10.5.5](/taxonomy/asvs-5.0/10-oauth-and-oidc/05-oidc-client#V10.5.5) *, when using oidc back-channel logout, the relying ...* 
+- [V10.5.5](/taxonomy/asvs-5.0/10-oauth-and-oidc/05-oidc-client#V10.5.5) *When using OIDC back-channel logout, the relying p ...* 
 
 ### 06-openid-provider
 
-- [V10.6.1](/taxonomy/asvs-5.0/10-oauth-and-oidc/06-openid-provider#V10.6.1) *The openid provider only allows values 'code', 'ci ...* 
+- [V10.6.1](/taxonomy/asvs-5.0/10-oauth-and-oidc/06-openid-provider#V10.6.1) *The OpenID Provider only allows values 'code', 'ci ...* 
 
-- [V10.6.2](/taxonomy/asvs-5.0/10-oauth-and-oidc/06-openid-provider#V10.6.2) *The openid provider mitigates denial of service th ...* 
+- [V10.6.2](/taxonomy/asvs-5.0/10-oauth-and-oidc/06-openid-provider#V10.6.2) *The OpenID Provider mitigates denial of service th ...* 
 
 ### 07-consent-management
 
@@ -378,17 +378,17 @@ Level 2 contains 183 controls listed below:
 
 - [V12.1.2](/taxonomy/asvs-5.0/12-secure-communication/01-general-tls-security-guidance#V12.1.2) *Only recommended cipher suites are enabled, with t ...* 
 
-- [V12.1.3](/taxonomy/asvs-5.0/12-secure-communication/01-general-tls-security-guidance#V12.1.3) *The application validates that mtls client certifi ...* 
+- [V12.1.3](/taxonomy/asvs-5.0/12-secure-communication/01-general-tls-security-guidance#V12.1.3) *The application validates that mTLS client certifi ...* 
 
 ### 03-general-service-to-service-communication-security
 
-- [V12.3.1](/taxonomy/asvs-5.0/12-secure-communication/03-general-service-to-service-communication-security#V12.3.1) *An encrypted protocol such as tls is used for all  ...* 
+- [V12.3.1](/taxonomy/asvs-5.0/12-secure-communication/03-general-service-to-service-communication-security#V12.3.1) *An encrypted protocol such as TLS is used for all  ...* 
 
-- [V12.3.2](/taxonomy/asvs-5.0/12-secure-communication/03-general-service-to-service-communication-security#V12.3.2) *Tls clients validate certificates received before  ...* 
+- [V12.3.2](/taxonomy/asvs-5.0/12-secure-communication/03-general-service-to-service-communication-security#V12.3.2) *TLS clients validate certificates received before  ...* 
 
-- [V12.3.3](/taxonomy/asvs-5.0/12-secure-communication/03-general-service-to-service-communication-security#V12.3.3) *Tls or another appropriate transport encryption me ...* 
+- [V12.3.3](/taxonomy/asvs-5.0/12-secure-communication/03-general-service-to-service-communication-security#V12.3.3) *TLS or another appropriate transport encryption me ...* 
 
-- [V12.3.4](/taxonomy/asvs-5.0/12-secure-communication/03-general-service-to-service-communication-security#V12.3.4) *Tls connections between internal services use trus ...* 
+- [V12.3.4](/taxonomy/asvs-5.0/12-secure-communication/03-general-service-to-service-communication-security#V12.3.4) *TLS connections between internal services use trus ...* 
 
 ## 13-configuration
 
@@ -420,9 +420,9 @@ Level 2 contains 183 controls listed below:
 
 - [V13.4.3](/taxonomy/asvs-5.0/13-configuration/04-unintended-information-leakage#V13.4.3) *Web servers do not expose directory listings to cl ...* 
 
-- [V13.4.4](/taxonomy/asvs-5.0/13-configuration/04-unintended-information-leakage#V13.4.4) *Using the http trace method is not supported in pr ...* 
+- [V13.4.4](/taxonomy/asvs-5.0/13-configuration/04-unintended-information-leakage#V13.4.4) *Using the HTTP TRACE method is not supported in pr ...* 
 
-- [V13.4.5](/taxonomy/asvs-5.0/13-configuration/04-unintended-information-leakage#V13.4.5) *Documentation (such as for internal apis) and moni ...* 
+- [V13.4.5](/taxonomy/asvs-5.0/13-configuration/04-unintended-information-leakage#V13.4.5) *Documentation (such as for internal APIs) and moni ...* 
 
 ## 14-data-protection
 
@@ -442,9 +442,9 @@ Level 2 contains 183 controls listed below:
 
 ### 03-client-side-data-protection
 
-- [V14.3.2](/taxonomy/asvs-5.0/14-data-protection/03-client-side-data-protection#V14.3.2) *The application sets sufficient anti-caching http  ...* 
+- [V14.3.2](/taxonomy/asvs-5.0/14-data-protection/03-client-side-data-protection#V14.3.2) *The application sets sufficient anti-caching HTTP  ...* 
 
-- [V14.3.3](/taxonomy/asvs-5.0/14-data-protection/03-client-side-data-protection#V14.3.3) *Data stored in browser storage (such as localstora ...* 
+- [V14.3.3](/taxonomy/asvs-5.0/14-data-protection/03-client-side-data-protection#V14.3.3) *Data stored in browser storage (such as localStora ...* 
 
 ## 15-secure-coding-and-architecture
 
@@ -470,9 +470,9 @@ Level 2 contains 183 controls listed below:
 
 - [V15.3.5](/taxonomy/asvs-5.0/15-secure-coding-and-architecture/03-defensive-coding#V15.3.5) *The application explicitly ensures that variables  ...* 
 
-- [V15.3.6](/taxonomy/asvs-5.0/15-secure-coding-and-architecture/03-defensive-coding#V15.3.6) *Javascript code is written in a way that prevents  ...* 
+- [V15.3.6](/taxonomy/asvs-5.0/15-secure-coding-and-architecture/03-defensive-coding#V15.3.6) *JavaScript code is written in a way that prevents  ...* 
 
-- [V15.3.7](/taxonomy/asvs-5.0/15-secure-coding-and-architecture/03-defensive-coding#V15.3.7) *The application has defenses against http paramete ...* 
+- [V15.3.7](/taxonomy/asvs-5.0/15-secure-coding-and-architecture/03-defensive-coding#V15.3.7) *The application has defenses against HTTP paramete ...* 
 
 ## 16-security-logging-and-error-handling
 
@@ -496,7 +496,7 @@ Level 2 contains 183 controls listed below:
 
 - [V16.3.1](/taxonomy/asvs-5.0/16-security-logging-and-error-handling/03-security-events#V16.3.1) *All authentication operations are logged, includin ...* 
 
-- [V16.3.2](/taxonomy/asvs-5.0/16-security-logging-and-error-handling/03-security-events#V16.3.2) *Failed authorization attempts are logged. for l3,  ...* 
+- [V16.3.2](/taxonomy/asvs-5.0/16-security-logging-and-error-handling/03-security-events#V16.3.2) *Failed authorization attempts are logged. For L3,  ...* 
 
 - [V16.3.3](/taxonomy/asvs-5.0/16-security-logging-and-error-handling/03-security-events#V16.3.3) *The application logs the security events that are  ...* 
 
@@ -522,15 +522,15 @@ Level 2 contains 183 controls listed below:
 
 ### 01-turn-server
 
-- [V17.1.1](/taxonomy/asvs-5.0/17-webrtc/01-turn-server#V17.1.1) *The traversal using relays around nat (turn) servi ...* 
+- [V17.1.1](/taxonomy/asvs-5.0/17-webrtc/01-turn-server#V17.1.1) *The Traversal Using Relays around NAT (TURN) servi ...* 
 
 ### 02-media
 
-- [V17.2.1](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.1) *The key for the datagram transport layer security  ...* 
+- [V17.2.1](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.1) *The key for the Datagram Transport Layer Security  ...* 
 
 - [V17.2.2](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.2) *The media server is configured to use and support  ...* 
 
-- [V17.2.3](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.3) *Secure real-time transport protocol (srtp) authent ...* 
+- [V17.2.3](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.3) *Secure Real-time Transport Protocol (SRTP) authent ...* 
 
 - [V17.2.4](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.4) *The media server is able to continue processing in ...* 
 

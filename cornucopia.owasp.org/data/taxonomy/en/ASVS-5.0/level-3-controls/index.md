@@ -6,7 +6,7 @@ Level 3 contains 92 controls listed below:
 
 ### 02-injection-prevention
 
-- [V1.2.10](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.10) *The application is protected against csv and formu ...* 
+- [V1.2.10](/taxonomy/asvs-5.0/01-encoding-and-sanitization/02-injection-prevention#V1.2.10) *The application is protected against CSV and Formu ...* 
 
 ### 03-sanitization
 
@@ -34,7 +34,7 @@ Level 3 contains 92 controls listed below:
 
 ### 02-unintended-content-interpretation
 
-- [V3.2.3](/taxonomy/asvs-5.0/03-web-frontend-security/02-unintended-content-interpretation#V3.2.3) *The application avoids dom clobbering when using c ...* 
+- [V3.2.3](/taxonomy/asvs-5.0/03-web-frontend-security/02-unintended-content-interpretation#V3.2.3) *The application avoids DOM clobbering when using c ...* 
 
 ### 03-cookie-setup
 
@@ -42,13 +42,13 @@ Level 3 contains 92 controls listed below:
 
 ### 04-browser-security-mechanism-headers
 
-- [V3.4.7](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.7) *The content-security-policy header field specifies ...* 
+- [V3.4.7](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.7) *The Content-Security-Policy header field specifies ...* 
 
-- [V3.4.8](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.8) *All http responses that initiate a document render ...* 
+- [V3.4.8](/taxonomy/asvs-5.0/03-web-frontend-security/04-browser-security-mechanism-headers#V3.4.8) *All HTTP responses that initiate a document render ...* 
 
 ### 05-browser-origin-separation
 
-- [V3.5.6](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.6) *Jsonp functionality is not enabled anywhere across ...* 
+- [V3.5.6](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.6) *JSONP functionality is not enabled anywhere across ...* 
 
 - [V3.5.7](/taxonomy/asvs-5.0/03-web-frontend-security/05-browser-origin-separation#V3.5.7) *Data requiring authorization is not included in sc ...* 
 
@@ -56,7 +56,7 @@ Level 3 contains 92 controls listed below:
 
 ### 06-external-resource-integrity
 
-- [V3.6.1](/taxonomy/asvs-5.0/03-web-frontend-security/06-external-resource-integrity#V3.6.1) *Client-side assets, such as javascript libraries,  ...* 
+- [V3.6.1](/taxonomy/asvs-5.0/03-web-frontend-security/06-external-resource-integrity#V3.6.1) *Client-side assets, such as JavaScript libraries,  ...* 
 
 ### 07-other-browser-security-considerations
 
@@ -70,19 +70,19 @@ Level 3 contains 92 controls listed below:
 
 ### 01-generic-web-service-security
 
-- [V4.1.4](/taxonomy/asvs-5.0/04-api-and-web-service/01-generic-web-service-security#V4.1.4) *Only http methods that are explicitly supported by ...* 
+- [V4.1.4](/taxonomy/asvs-5.0/04-api-and-web-service/01-generic-web-service-security#V4.1.4) *Only HTTP methods that are explicitly supported by ...* 
 
 - [V4.1.5](/taxonomy/asvs-5.0/04-api-and-web-service/01-generic-web-service-security#V4.1.5) *Per-message digital signatures are used to provide ...* 
 
 ### 02-http-message-structure-validation
 
-- [V4.2.2](/taxonomy/asvs-5.0/04-api-and-web-service/02-http-message-structure-validation#V4.2.2) *When generating http messages, the content-length  ...* 
+- [V4.2.2](/taxonomy/asvs-5.0/04-api-and-web-service/02-http-message-structure-validation#V4.2.2) *When generating HTTP messages, the Content-Length  ...* 
 
-- [V4.2.3](/taxonomy/asvs-5.0/04-api-and-web-service/02-http-message-structure-validation#V4.2.3) *The application does not send nor accept http/2 or ...* 
+- [V4.2.3](/taxonomy/asvs-5.0/04-api-and-web-service/02-http-message-structure-validation#V4.2.3) *The application does not send nor accept HTTP/2 or ...* 
 
-- [V4.2.4](/taxonomy/asvs-5.0/04-api-and-web-service/02-http-message-structure-validation#V4.2.4) *The application only accepts http/2 and http/3 req ...* 
+- [V4.2.4](/taxonomy/asvs-5.0/04-api-and-web-service/02-http-message-structure-validation#V4.2.4) *The application only accepts HTTP/2 and HTTP/3 req ...* 
 
-- [V4.2.5](/taxonomy/asvs-5.0/04-api-and-web-service/02-http-message-structure-validation#V4.2.5) *, if the application (backend or frontend) builds  ...* 
+- [V4.2.5](/taxonomy/asvs-5.0/04-api-and-web-service/02-http-message-structure-validation#V4.2.5) *If the application (backend or frontend) builds an ...* 
 
 ## 05-file-handling
 
@@ -122,11 +122,11 @@ Level 3 contains 92 controls listed below:
 
 - [V6.5.7](/taxonomy/asvs-5.0/06-authentication/05-general-multi-factor-authentication-requirements#V6.5.7) *Biometric authentication mechanisms are only used  ...* 
 
-- [V6.5.8](/taxonomy/asvs-5.0/06-authentication/05-general-multi-factor-authentication-requirements#V6.5.8) *Time-based one-time passwords (totps) are checked  ...* 
+- [V6.5.8](/taxonomy/asvs-5.0/06-authentication/05-general-multi-factor-authentication-requirements#V6.5.8) *Time-based one-time passwords (TOTPs) are checked  ...* 
 
 ### 06-out-of-band-authentication-mechanisms
 
-- [V6.6.4](/taxonomy/asvs-5.0/06-authentication/06-out-of-band-authentication-mechanisms#V6.6.4) *, where push notifications are used for multi-fact ...* 
+- [V6.6.4](/taxonomy/asvs-5.0/06-authentication/06-out-of-band-authentication-mechanisms#V6.6.4) *Where push notifications are used for multi-factor ...* 
 
 ### 07-cryptographic-authentication-mechanism
 
@@ -166,7 +166,7 @@ Level 3 contains 92 controls listed below:
 
 ### 02-oauth-client
 
-- [V10.2.3](/taxonomy/asvs-5.0/10-oauth-and-oidc/02-oauth-client#V10.2.3) *The oauth client only requests the required scopes ...* 
+- [V10.2.3](/taxonomy/asvs-5.0/10-oauth-and-oidc/02-oauth-client#V10.2.3) *The OAuth client only requests the required scopes ...* 
 
 ### 03-oauth-resource-server
 
@@ -180,7 +180,7 @@ Level 3 contains 92 controls listed below:
 
 - [V10.4.14](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.14) *The authorization server issues only sender-constr ...* 
 
-- [V10.4.15](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.15) *, for a server-side client (which is not executed  ...* 
+- [V10.4.15](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.15) *For a server-side client (which is not executed on ...* 
 
 - [V10.4.16](/taxonomy/asvs-5.0/10-oauth-and-oidc/04-oauth-authorization-server#V10.4.16) *The client is confidential and the authorization s ...* 
 
@@ -190,7 +190,7 @@ Level 3 contains 92 controls listed below:
 
 - [V11.1.3](/taxonomy/asvs-5.0/11-cryptography/01-cryptographic-inventory-and-documentation#V11.1.3) *Cryptographic discovery mechanisms are employed to ...* 
 
-- [V11.1.4](/taxonomy/asvs-5.0/11-cryptography/01-cryptographic-inventory-and-documentation#V11.1.4) *A cryptographic inventory is maintained. this must ...* 
+- [V11.1.4](/taxonomy/asvs-5.0/11-cryptography/01-cryptographic-inventory-and-documentation#V11.1.4) *A cryptographic inventory is maintained. This must ...* 
 
 ### 02-secure-cryptography-implementation
 
@@ -202,7 +202,7 @@ Level 3 contains 92 controls listed below:
 
 - [V11.3.4](/taxonomy/asvs-5.0/11-cryptography/03-encryption-algorithms#V11.3.4) *Nonces, initialization vectors, and other single-u ...* 
 
-- [V11.3.5](/taxonomy/asvs-5.0/11-cryptography/03-encryption-algorithms#V11.3.5) *Any combination of an encryption algorithm and a m ...* 
+- [V11.3.5](/taxonomy/asvs-5.0/11-cryptography/03-encryption-algorithms#V11.3.5) *Any combination of an encryption algorithm and a M ...* 
 
 ### 05-random-values
 
@@ -222,9 +222,9 @@ Level 3 contains 92 controls listed below:
 
 ### 01-general-tls-security-guidance
 
-- [V12.1.4](/taxonomy/asvs-5.0/12-secure-communication/01-general-tls-security-guidance#V12.1.4) *Proper certification revocation, such as online ce ...* 
+- [V12.1.4](/taxonomy/asvs-5.0/12-secure-communication/01-general-tls-security-guidance#V12.1.4) *Proper certification revocation, such as Online Ce ...* 
 
-- [V12.1.5](/taxonomy/asvs-5.0/12-secure-communication/01-general-tls-security-guidance#V12.1.5) *Encrypted client hello (ech) is enabled in the app ...* 
+- [V12.1.5](/taxonomy/asvs-5.0/12-secure-communication/01-general-tls-security-guidance#V12.1.5) *Encrypted Client Hello (ECH) is enabled in the app ...* 
 
 ### 03-general-service-to-service-communication-security
 
@@ -302,15 +302,15 @@ Level 3 contains 92 controls listed below:
 
 ### 01-turn-server
 
-- [V17.1.2](/taxonomy/asvs-5.0/17-webrtc/01-turn-server#V17.1.2) *The traversal using relays around nat (turn) servi ...* 
+- [V17.1.2](/taxonomy/asvs-5.0/17-webrtc/01-turn-server#V17.1.2) *The Traversal Using Relays around NAT (TURN) servi ...* 
 
 ### 02-media
 
 - [V17.2.5](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.5) *The media server is able to continue processing in ...* 
 
-- [V17.2.6](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.6) *The media server is not susceptible to the "client ...* 
+- [V17.2.6](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.6) *The media server is not susceptible to the "Client ...* 
 
 - [V17.2.7](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.7) *Any audio or video recording mechanisms associated ...* 
 
-- [V17.2.8](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.8) *The datagram transport layer security (dtls) certi ...* 
+- [V17.2.8](/taxonomy/asvs-5.0/17-webrtc/02-media#V17.2.8) *The Datagram Transport Layer Security (DTLS) certi ...* 
 
