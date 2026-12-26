@@ -28,6 +28,12 @@ class ConvertVars:
     args: argparse.Namespace
 
 
+def _short_description(description: str) -> str:
+    """Shorten a requirement for the level summary, keeping its case (TLS, HTTP, ...)."""
+    text = description.replace("Verify that", "").strip().lstrip(",").strip()
+    return text[:1].upper() + text[1:50] + " ..."
+
+
 def create_level_summary(level: int, arr: List[dict[str, Any]]) -> None:
     """Create summary page for a specific ASVS level."""
     topic = ""
@@ -46,7 +52,7 @@ def create_level_summary(level: int, arr: List[dict[str, Any]]) -> None:
             if link["cat"] != category:
                 category = link["cat"]
                 f.write(f"### {category}\n\n")
-            shortdesc = link["description"].replace("Verify that", "").strip().capitalize()[0:50] + " ..."
+            shortdesc = _short_description(link["description"])
             f.write(f"- [{link['name']}]({link['link']}) *{shortdesc}* \n\n")
     finally:
         f.close()
