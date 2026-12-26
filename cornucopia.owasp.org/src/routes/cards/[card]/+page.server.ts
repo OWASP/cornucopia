@@ -8,6 +8,7 @@ import { MappingService } from "$lib/services/mappingService";
 import { CapecService } from "$lib/services/capecService";
 import { DeckConfigService } from "$lib/services/deckConfigService";
 import { getCardImagesByEdition, getSuitStylingByEdition } from "$lib/services/cardAppearanceLoader";
+import { buildVersionLanguages } from "$lib/components/languagePickerUrl";
 import { Text } from "$lib/utils/text.js";
 import type { PageMetadata } from "$lib/types/metadata.js";
 export const load = (async ({ params }) => {
@@ -45,6 +46,9 @@ export const load = (async ({ params }) => {
     card: fixedCode,
     decks,
     versions,
+    languagesByVersion: buildVersionLanguages(versions, (v) =>
+      DeckService.getLanguagesForEditionVersion(edition, v)
+    ),
     asvsVersion,
     routes: new Map<string, Route[]>([
       ["ASVSRoutes", FileSystemHelper.ASVSRouteMap(asvsVersion)],

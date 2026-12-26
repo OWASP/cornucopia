@@ -1,6 +1,6 @@
 meta:
   edition: webapp
-  component: asvs
+  component: capec
   language: ALL
   version: '3.0'
   layouts:

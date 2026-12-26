@@ -42,12 +42,12 @@ suits:
   -
     id: LLM8
     value: 8
-    url: https://cornucopia.owasp.org/cards/LLM9
+    url: https://cornucopia.owasp.org/cards/LLM8
     desc: "راسوم می‌تواند از طراحی‌های ناامن افزونه، سرورهای MCP یا یکپارچه‌سازی سوءاستفاده کند تا از طریق رابط LLM به داده‌های حساس دسترسی پیدا کند، احراز هویت را دور بزند یا عملیات غیرمجاز اجرا کند"
   -
     id: LLM9
     value: 9
-    url: https://cornucopia.owasp.org/cards/LLM8
+    url: https://cornucopia.owasp.org/cards/LLM9
     desc: "دکارد می‌تواند دستورالعمل‌های مخرب را در محتوای خارجی مانند اسناد، ایمیل‌ها یا صفحات وب که توسط مدل پردازش می‌شوند جاسازی کند و باعث رفتار ناخواسته یا استخراج غیرمجاز داده شود"
   -
     id: LLMX
