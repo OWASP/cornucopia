@@ -944,6 +944,28 @@ class TestConvertCapecEdgeCases(unittest.TestCase):
         capec.main()
         mock_create.assert_called()
 
+    def test_create_capec_pages_relative_output_path(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        data = {
+            "Attack_Pattern_Catalog": {
+                "Attack_Patterns": {"Attack_Pattern": [{"_ID": "1", "_Name": "Pattern", "Description": "d"}]},
+                "Categories": {"Category": [{"_ID": "2", "_Name": "Category", "Summary": "s"}]},
+            }
+        }
+        orig_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            try:
+                os.chdir(tmpdir)
+                with patch("scripts.convert_capec.convert_vars.args", type("x", (), {"output_path": "rel_out"})):
+                    capec.create_capec_pages(data, {}, {}, "5.0")
+                self.assertTrue((Path(tmpdir) / "rel_out" / "1" / "index.md").is_file())
+                self.assertTrue((Path(tmpdir) / "rel_out" / "2" / "index.md").is_file())
+            finally:
+                os.chdir(orig_cwd)
+
 
 if __name__ == "__main__":
     unittest.main()
