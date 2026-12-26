@@ -98,97 +98,262 @@ defmodule CopiWeb.PlayerLive.Show do
   end
 
   @impl true
-  def handle_info(:proceed_to_next_round, socket) do
+  def handle_info({:proceed_to_next_round, expected_round}, socket) do
     game = socket.assigns.game
 
-    # Clear all continue votes for this game before proceeding to next round
-    Copi.Repo.delete_all(from cv in Copi.Cornucopia.ContinueVote, where: cv.game_id == ^game.id)
-
-    # Now proceed to next round
-    Copi.Cornucopia.update_game(game, %{rounds_played: game.rounds_played + 1, round_open: true})
-
-    if last_round?(game) do
-      Copi.Cornucopia.update_game(game, %{finished_at: DateTime.truncate(DateTime.utc_now(), :second)} )
-    end
-
-    {:ok, updated_game} = game_module().find(game.id)
-
-    CopiWeb.Endpoint.broadcast(topic(updated_game.id), "game:updated", updated_game)
-
-    {:noreply, assign(socket, :game, updated_game)}
-  end
-
-  @impl true
-  def handle_event("next_round", _, socket) do
-    game = socket.assigns.game
-
-    if round_open?(game) do
-      # Check if we can continue due to majority continue votes
-      if Copi.Cornucopia.Game.can_continue_round?(game) do
-        # Close the round and proceed
-        Copi.Cornucopia.update_game(game, %{round_open: false})
-
-        # Wait a moment then proceed to next round
-        Process.send_after(self(), :proceed_to_next_round, 100)
-
-        {:noreply, assign(socket, :game, game)}
-      else
-        # Somehow we've had a request to advance to the next round with players still to play, possibly a race condition, ignore
+    cond do
+      is_nil(game.started_at) ->
         {:noreply, socket}
-      end
-    else
-      Copi.Cornucopia.update_game(game, %{rounds_played: game.rounds_played + 1, round_open: true})
 
-      if last_round?(game) do
-        Copi.Cornucopia.update_game(game, %{finished_at: DateTime.truncate(DateTime.utc_now(), :second)} )
-      end
+      not is_nil(game.finished_at) ->
+        {:noreply, socket}
 
-      {:ok, updated_game} = game_module().find(game.id)
+      true ->
+        result =
+          Copi.Repo.transaction(fn ->
+            case Copi.Repo.get(from(g in Game, lock: "FOR UPDATE"), game.id) do
+              nil ->
+                Copi.Repo.rollback(:game_not_found)
 
-      CopiWeb.Endpoint.broadcast(topic(updated_game.id), "game:updated", updated_game)
+              %Game{started_at: nil} ->
+                Copi.Repo.rollback(:unstarted)
 
-      {:noreply, assign(socket, :game, updated_game)}
+              %Game{finished_at: finished_at} when not is_nil(finished_at) ->
+                Copi.Repo.rollback(:finished)
+
+              %Game{rounds_played: rounds_played, round_open: round_open} = locked_game ->
+                if rounds_played == expected_round and round_open == false do
+                  advance_round_in_tx(locked_game)
+                else
+                  Copi.Repo.rollback(:stale_round)
+                end
+            end
+          end)
+
+        case result do
+          {:ok, _updated_game} ->
+            {:ok, updated_game} = game_module().find(game.id)
+            CopiWeb.Endpoint.broadcast(topic(updated_game.id), "game:updated", updated_game)
+            {:noreply, assign(socket, :game, updated_game)}
+
+          _ ->
+            {:noreply, socket}
+        end
     end
   end
 
   @impl true
-  def handle_event("toggle_continue_vote", _, socket) do
+  def handle_event("next_round", params, socket) do
     game = socket.assigns.game
     player = socket.assigns.player
 
-    # Check if player already voted
-    if Copi.Cornucopia.Game.has_continue_vote?(game, player) do
-      # Remove their vote (conflict-safe: match on keys, not a stale struct)
-      case Copi.Repo.delete_all(
-             from cv in Copi.Cornucopia.ContinueVote,
-               where: cv.player_id == ^player.id and cv.game_id == ^game.id
-           ) do
-        {0, _} ->
-          Logger.debug("Continue vote already removed (race), player_id: #{player.id}, game_id: #{game.id}")
-        {n, _} ->
-          Logger.debug("Removed #{n} continue vote(s) for player_id: #{player.id}, game_id: #{game.id}")
-      end
-    else
-      # Add their vote
-      case Copi.Repo.insert(
-             %Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game.id},
-             on_conflict: :nothing,
-             conflict_target: [:player_id, :game_id]
-           ) do
-        {:ok, %{id: nil}} ->
-          Logger.debug("Continue vote already exists (race), player_id: #{player.id}, game_id: #{game.id}")
-        {:ok, _vote} ->
-          Logger.debug("Continue vote added for player_id: #{player.id}, game_id: #{game.id}")
-        {:error, changeset} ->
-          Logger.warning("Continue vote failed for player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}, errors: #{inspect(changeset.errors)}")
-      end
+    cond do
+      is_nil(game.started_at) ->
+        Logger.warning("next_round attempt on unstarted game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+        {:noreply, socket |> put_flash(:error, "Game has not started yet")}
+
+      not is_nil(game.finished_at) ->
+        Logger.warning("next_round attempt on finished game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+        {:noreply, socket |> put_flash(:error, "Game has already ended")}
+
+      true ->
+        case parse_round_param(params, game.rounds_played) do
+          {:ok, expected_round} ->
+            result =
+              Copi.Repo.transaction(fn ->
+                case Copi.Repo.get(from(g in Game, lock: "FOR UPDATE"), game.id) do
+                  nil ->
+                    Copi.Repo.rollback(:game_not_found)
+
+                  %Game{started_at: nil} ->
+                    Copi.Repo.rollback(:unstarted)
+
+                  %Game{finished_at: finished_at} when not is_nil(finished_at) ->
+                    Copi.Repo.rollback(:finished)
+
+                  %Game{rounds_played: rounds_played} when rounds_played != expected_round ->
+                    :ignore
+
+                  %Game{} = locked_game ->
+                    {:ok, fresh_game} = game_module().find(locked_game.id)
+
+                    if round_open?(fresh_game) do
+                      if Copi.Cornucopia.Game.can_continue_round?(fresh_game) do
+                        if locked_game.round_open do
+                          case Copi.Cornucopia.update_game(locked_game, %{round_open: false}) do
+                            {:ok, _} -> {:proceed_delayed, locked_game.rounds_played}
+                            {:error, changeset} -> Copi.Repo.rollback({:update_failed, changeset})
+                          end
+                        else
+                          {:proceed_delayed, locked_game.rounds_played}
+                        end
+                      else
+                        :ignore
+                      end
+                    else
+                      advance_round_in_tx(locked_game)
+                      :proceed_direct
+                    end
+                end
+              end)
+
+            case result do
+              {:ok, {:proceed_delayed, round}} ->
+                Process.send_after(self(), {:proceed_to_next_round, round}, 100)
+                {:noreply, assign(socket, :game, game)}
+
+              {:ok, :proceed_direct} ->
+                {:ok, updated_game} = game_module().find(game.id)
+                CopiWeb.Endpoint.broadcast(topic(updated_game.id), "game:updated", updated_game)
+                {:noreply, assign(socket, :game, updated_game)}
+
+              {:ok, :ignore} ->
+                {:noreply, socket}
+
+              {:error, :unstarted} ->
+                Logger.warning("next_round attempt on unstarted game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+                {:noreply, socket |> put_flash(:error, "Game has not started yet")}
+
+              {:error, :finished} ->
+                Logger.warning("next_round attempt on finished game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+                {:noreply, socket |> put_flash(:error, "Game has already ended")}
+
+              {:error, :game_not_found} ->
+                Logger.warning("Game not found during next_round: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+                {:noreply, socket |> put_flash(:error, "Game not found. Please refresh and try again.")}
+
+              {:error, {:update_failed, _changeset}} ->
+                {:noreply, socket |> put_flash(:error, "Unable to advance round. Please try again.")}
+            end
+
+          :error ->
+            {:noreply, socket}
+        end
     end
+  end
 
-    {:ok, updated_game} = game_module().find(game.id)
+  defp advance_round_in_tx(locked_game) do
+    Copi.Repo.delete_all(from cv in Copi.Cornucopia.ContinueVote, where: cv.game_id == ^locked_game.id)
 
-    CopiWeb.Endpoint.broadcast(topic(updated_game.id), "game:updated", updated_game)
+    {:ok, fresh_game} = game_module().find(locked_game.id)
+    attrs = %{rounds_played: fresh_game.rounds_played + 1, round_open: true}
 
-    {:noreply, assign(socket, :game, updated_game)}
+    attrs =
+      if last_round?(fresh_game) do
+        Map.put(attrs, :finished_at, DateTime.truncate(DateTime.utc_now(), :second))
+      else
+        attrs
+      end
+
+    case Copi.Cornucopia.update_game(locked_game, attrs) do
+      {:ok, updated_game} -> updated_game
+      {:error, changeset} -> Copi.Repo.rollback({:update_failed, changeset})
+    end
+  end
+
+  @impl true
+  def handle_event("toggle_continue_vote", params, socket) do
+    game = socket.assigns.game
+    player = socket.assigns.player
+
+    cond do
+      is_nil(game.started_at) ->
+        Logger.warning("Continue vote attempt on unstarted game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+        {:noreply, socket |> put_flash(:error, "Game has not started yet")}
+
+      not is_nil(game.finished_at) ->
+        Logger.warning("Continue vote attempt on finished game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+        {:noreply, socket |> put_flash(:error, "Game has already ended")}
+
+      true ->
+        with {:ok, expected_round} <- parse_round_param(params, game.rounds_played),
+             {:ok, action} <- parse_continue_action(params, game, player) do
+          result =
+            Copi.Repo.transaction(fn ->
+              case Copi.Repo.get(from(g in Game, lock: "FOR UPDATE"), game.id) do
+                nil ->
+                  Copi.Repo.rollback(:game_not_found)
+
+                %Game{started_at: nil} ->
+                  Copi.Repo.rollback(:unstarted)
+
+                %Game{finished_at: finished_at} when not is_nil(finished_at) ->
+                  Copi.Repo.rollback(:finished)
+
+                %Game{rounds_played: rounds_played} when rounds_played != expected_round ->
+                  :stale_round
+
+                %Game{} = locked_game ->
+                  if action == "remove" do
+                    {n, _} =
+                      Copi.Repo.delete_all(
+                        from cv in Copi.Cornucopia.ContinueVote,
+                          where: cv.player_id == ^player.id and cv.game_id == ^locked_game.id
+                      )
+
+                    Logger.debug("Removed #{n} continue vote(s) for player_id: #{player.id}, game_id: #{locked_game.id}")
+                  else
+                    case Copi.Repo.insert(
+                           %Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: locked_game.id},
+                           on_conflict: :nothing,
+                           conflict_target: [:player_id, :game_id]
+                         ) do
+                      {:ok, _vote} ->
+                        Logger.debug("Continue vote added for player_id: #{player.id}, game_id: #{locked_game.id}")
+
+                      {:error, changeset} ->
+                        Logger.warning("Continue vote failed for player_id: #{inspect(player.id)}, game_id: #{inspect(locked_game.id)}, errors: #{inspect(changeset.errors)}")
+                    end
+                  end
+              end
+            end)
+
+          case result do
+            {:ok, :stale_round} ->
+              {:noreply, socket}
+
+            {:ok, _} ->
+              {:ok, updated_game} = game_module().find(game.id)
+              CopiWeb.Endpoint.broadcast(topic(updated_game.id), "game:updated", updated_game)
+              {:noreply, assign(socket, :game, updated_game)}
+
+            {:error, :unstarted} ->
+              Logger.warning("Continue vote attempt on unstarted game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+              {:noreply, socket |> put_flash(:error, "Game has not started yet")}
+
+            {:error, :finished} ->
+              Logger.warning("Continue vote attempt on finished game: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+              {:noreply, socket |> put_flash(:error, "Game has already ended")}
+
+            {:error, :game_not_found} ->
+              Logger.warning("Game not found during continue vote: player_id: #{inspect(player.id)}, game_id: #{inspect(game.id)}")
+              {:noreply, socket |> put_flash(:error, "Game not found. Please refresh and try again.")}
+          end
+        else
+          :error ->
+            {:noreply, socket}
+        end
+    end
+  end
+
+  defp parse_round_param(%{"round" => round}, _default_round) when is_binary(round) do
+    case Integer.parse(round) do
+      {parsed, ""} when parsed >= 0 -> {:ok, parsed}
+      _ -> :error
+    end
+  end
+
+  defp parse_round_param(%{"round" => _}, _default_round), do: :error
+  defp parse_round_param(_params, default_round), do: {:ok, default_round}
+
+  defp parse_continue_action(%{"action" => action}, _game, _player) when action in ["add", "remove"] do
+    {:ok, action}
+  end
+
+  defp parse_continue_action(%{"action" => _}, _game, _player), do: :error
+
+  defp parse_continue_action(_params, game, player) do
+    {:ok, if(Copi.Cornucopia.Game.has_continue_vote?(game, player), do: "remove", else: "add")}
   end
 
   @impl true
