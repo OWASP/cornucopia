@@ -784,6 +784,71 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       assert render(show_live) =~ "Game not found. Please refresh and try again."
     end
 
+    test "next_round requeues delayed callback when round_open is already false in DB", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, _} = Cornucopia.update_game(game, %{started_at: now, round_open: false})
+      {:ok, _} = Copi.Repo.insert(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
+
+      {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+
+      render_click(show_live, "next_round", %{})
+      :timer.sleep(200)
+      _ = :sys.get_state(show_live.pid)
+
+      {:ok, updated_game} = Cornucopia.Game.find(game_id)
+      assert updated_game.rounds_played == 1
+      assert updated_game.round_open == true
+      assert updated_game.continue_votes == []
+    end
+
+    test "next_round ignores stale-round and invalid-round clicks", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now, rounds_played: 0})
+      {:ok, show_live, html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+      assert html =~ ~s(phx-value-round="0")
+
+      {:ok, _} = Cornucopia.update_game(active_game, %{rounds_played: 1})
+
+      render_click(show_live, "next_round", %{"round" => "0"})
+      render_click(show_live, "next_round", %{"round" => "invalid"})
+
+      {:ok, unchanged_game} = Cornucopia.Game.find(game_id)
+      assert unchanged_game.rounds_played == 1
+    end
+
+    test "toggle_continue_vote ignores stale-round and invalid-action clicks", %{
+      conn: conn,
+      player: player
+    } do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      now = DateTime.truncate(DateTime.utc_now(), :second)
+
+      {:ok, active_game} = Cornucopia.update_game(game, %{started_at: now, rounds_played: 0})
+      {:ok, show_live, html} = live(conn, "/games/#{game_id}/players/#{player.id}")
+      assert html =~ ~s(phx-value-action="add")
+
+      {:ok, _} = Cornucopia.update_game(active_game, %{rounds_played: 1})
+
+      render_click(show_live, "toggle_continue_vote", %{"round" => "0", "action" => "add"})
+      render_click(show_live, "toggle_continue_vote", %{"round" => "1", "action" => "invalid"})
+
+      {:ok, unchanged_game} = Cornucopia.Game.find(game_id)
+      assert unchanged_game.continue_votes == []
+    end
+
     test "toggle_vote adds then removes a vote for a dealt card", %{conn: conn, player: player} do
       game_id = player.game_id
       {:ok, game} = Cornucopia.Game.find(game_id)
@@ -951,7 +1016,7 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       assert render(view) =~ game.name
     end
 
-    test "toggle_continue_vote adds vote using current DB state when vote was already removed (stale assigns)", %{
+    test "toggle_continue_vote handles race where vote was already removed", %{
       conn: conn,
       player: player
     } do
@@ -976,10 +1041,10 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       render_click(show_live, "toggle_continue_vote", %{})
 
       {:ok, updated_game} = Cornucopia.Game.find(game_id)
-      assert length(updated_game.continue_votes) == 1
+      assert length(updated_game.continue_votes) == 0
     end
 
-    test "toggle_continue_vote removes vote using current DB state when vote already exists (stale assigns)", %{
+    test "toggle_continue_vote handles race where vote already exists", %{
       conn: conn,
       player: player
     } do
@@ -997,7 +1062,7 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       render_click(show_live, "toggle_continue_vote", %{})
 
       {:ok, updated_game} = Cornucopia.Game.find(game_id)
-      assert length(updated_game.continue_votes) == 0
+      assert length(updated_game.continue_votes) == 1
     end
 
     test "toggle_vote hits already-exists race branch when a concurrent vote already landed",
