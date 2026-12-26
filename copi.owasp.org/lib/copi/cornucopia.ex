@@ -56,7 +56,8 @@ defmodule Copi.Cornucopia do
 
   """
   def create_game(attrs \\ %{}) do
-    %Game{}
+    # Not a schema default: those are evaluated once, when the module is compiled.
+    %Game{created_at: DateTime.truncate(DateTime.utc_now(), :second)}
     |> Game.changeset(attrs)
     |> Repo.insert()
   end
