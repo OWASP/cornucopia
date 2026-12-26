@@ -338,6 +338,38 @@ suits:
         self.assertEqual(issues["empty"], ["VE3.misc"])
         self.assertEqual(issues["missing"], ["VE4.desc"])
 
+    def test_blank_english_card_field_needs_no_translation(self) -> None:
+        import tempfile
+
+        english = """---
+suits:
+- id: VE
+  cards:
+  - id: VEA
+    desc: You have invented a new attack
+    misc: ""
+  - id: VEK
+    desc: Alice can use another attack
+    misc: ""
+"""
+        spanish = """---
+suits:
+- id: VE
+  cards:
+  - id: VEA
+    desc: Has inventado un nuevo ataque
+    misc: ""
+  - id: VEK
+    desc: Alice puede usar otro ataque
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            (tmp_path / "test-cards-1.0-en.yaml").write_text(english, encoding="utf-8")
+            (tmp_path / "test-cards-1.0-es.yaml").write_text(spanish, encoding="utf-8")
+            results = TranslationChecker(tmp_path).check_translations()
+
+        self.assertNotIn("test-cards-1.0", results)
+
     def test_extract_card_texts_skips_ids_values_and_urls(self) -> None:
         import tempfile
 

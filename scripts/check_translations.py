@@ -159,7 +159,9 @@ class TranslationChecker:
                 print(f"Warning: No English file found for {base_name}", file=sys.stderr)
                 continue
 
-            english_tags = {**self.extract_tags(english_file), **self.extract_card_texts(english_file)}
+            # some English card fields are blank on purpose, so there is nothing to translate
+            english_cards = {k: v for k, v in self.extract_card_texts(english_file).items() if v.strip()}
+            english_tags = {**self.extract_tags(english_file), **english_cards}
             if not english_tags:
                 continue
 
