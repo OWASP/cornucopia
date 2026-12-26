@@ -57,8 +57,7 @@ export default defineConfig({
             'build/**',
             '/.svelte-kit/**',
                 'src/routes/**/*.server.ts',
-                'src/routes/**/*.server.js',
-                'metadata.test.ts'
+                'src/routes/**/*.server.js'
             ]
     }
 });

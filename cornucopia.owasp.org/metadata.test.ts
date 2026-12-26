@@ -1,4 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// Skip the 20 second file cache, so that the results don't depend on an earlier run.
+vi.mock("$lib/utils/cache", () => ({
+    LocalCache: async (load: () => unknown) => load(),
+    LocalCacheSync: (load: () => unknown) => load()
+}));
 
 describe("Dynamic route metadata - news slug", () => {
     it("returns correct canonical URL using params.slug", async () => {
