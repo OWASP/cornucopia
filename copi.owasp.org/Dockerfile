@@ -4,21 +4,22 @@
 # https://hub.docker.com/r/hexpm/elixir/tags?page=1&name=ubuntu
 # https://hub.docker.com/_/ubuntu?tab=tags
 #
-FROM --platform=linux/amd64 node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS node
-
 FROM --platform=linux/amd64 hexpm/elixir:1.21.0-rc.0-erlang-29.2-debian-bookworm-20261218@sha256:47409d948540dc54018647bd25345f2514c201fb678156c65d6c1fc7c33ea022 as builder
 # install build dependencies (retry up to 3 times with backoff)
-RUN apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libatomic1 libstdc++6 openssl libncurses5 locales \
+RUN apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libstdc++6 openssl libncurses5 locales \
     && apt-get clean && rm -rf /var/lib/apt/lists/* \
-    || (sleep 15 && apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libatomic1 libstdc++6 openssl libncurses5 locales \
+    || (sleep 15 && apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libstdc++6 openssl libncurses5 locales \
     && apt-get clean && rm -rf /var/lib/apt/lists/*) \
-    || (sleep 30 && apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libatomic1 libstdc++6 openssl libncurses5 locales \
+    || (sleep 30 && apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libstdc++6 openssl libncurses5 locales \
     && apt-get clean && rm -rf /var/lib/apt/lists/*)
 RUN apt-get update -y && apt-get install -y git
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+RUN apt-get update -y && apt-get install -y --no-install-recommends curl ca-certificates \
+    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /usr/share/keyrings/nodesource.asc \
+    && echo "deb [signed-by=/usr/share/keyrings/nodesource.asc] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
+    && apt-get -o APT::Update::Error-Mode=any update -y \
+    && apt-get install -y --no-install-recommends nodejs \
+    && node -e "if (process.versions.node.split('.')[0] !== '24') process.exit(1)" \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # prepare build dir
 WORKDIR /app
