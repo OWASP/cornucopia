@@ -6,7 +6,7 @@ defmodule Copi.Cornucopia.Game do
   @primary_key {:id, Ecto.ULID, autogenerate: true}
 
   schema "games" do
-    field :created_at, :utc_datetime, default: DateTime.truncate(DateTime.utc_now(), :second)
+    field :created_at, :utc_datetime
     field :finished_at, :utc_datetime
     field :name, Copi.Encrypted.Binary
     field :edition, :string
