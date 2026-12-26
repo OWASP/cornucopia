@@ -43,6 +43,7 @@ CATALOG_RULES: dict[str, tuple[re.Pattern[str], str]] = {
     "mastg": (CAPEC_ID_PATTERN, "MASTG"),
     "maswe": (CAPEC_ID_PATTERN, "MASWE"),
 }
+CRE_ID_PATTERN = re.compile(r"^\d{3}-\d{3}$")
 
 VALID_STRIDE_VALUES = {
     "S",
@@ -368,8 +369,21 @@ class SourceValidator:
         if "capec_map" in card:
             self._validate_capec_map(context, card["capec_map"], file_path)
 
-        if "owasp_cre" in card and not isinstance(card["owasp_cre"], dict):
+        if "owasp_cre" in card:
+            self._validate_cre_mapping(context, card["owasp_cre"])
+
+    def _validate_cre_mapping(self, context: str, owasp_cre: Any) -> None:
+        """Validate that every OpenCRE id has the ddd-ddd form."""
+        if not isinstance(owasp_cre, dict):
             self.errors.append(f"{context}: 'owasp_cre' must be a dictionary")
+            return
+        for standard, cre_ids in owasp_cre.items():
+            if not isinstance(cre_ids, list):
+                self.errors.append(f"{context}: 'owasp_cre.{standard}' must be a list")
+                continue
+            for cre_id in cre_ids:
+                if not CRE_ID_PATTERN.match(str(cre_id)):
+                    self.errors.append(f"{context}: Invalid CRE id {cre_id!r} in 'owasp_cre.{standard}'")
 
     def _validate_capec_map(self, context: str, capec_map: Any, file_path: Path) -> None:
         """Validate capec_map dictionary and its child mappings."""
