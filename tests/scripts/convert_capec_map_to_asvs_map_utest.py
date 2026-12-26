@@ -566,6 +566,62 @@ class TestMainFunction(unittest.TestCase):
     @patch("scripts.convert_capec_map_to_asvs_map.load_yaml_file")
     @patch("scripts.convert_capec_map_to_asvs_map.parse_arguments")
     @patch("sys.exit")
+    def test_main_treats_nonexistent_output_path_as_directory(self, mock_exit, mock_parse_args, mock_load, mock_save):
+        """A non-existent output path without YAML suffix should be treated as the output directory."""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_dir = Path(tmpdir) / "new_output_dir"
+            mock_parse_args.return_value = argparse.Namespace(
+                input_path=Path("input.yaml"),
+                output_path=output_dir,
+                version="3.0",
+                edition="webapp",
+                asvs_json=None,
+                debug=False,
+            )
+            mock_load.return_value = {"suits": [{"cards": [{"capec_map": {54: {"owasp_asvs": ["4.3.2"]}}}]}]}
+            mock_save.return_value = True
+
+            capec_map.main()
+
+            saved_paths = [call.args[0] for call in mock_save.call_args_list]
+            self.assertEqual(saved_paths[0], output_dir / "webapp-capec-3.0.yaml")
+            self.assertEqual(saved_paths[1], output_dir / "webapp-asvs-3.0.yaml")
+            mock_exit.assert_not_called()
+
+    @patch("scripts.convert_capec_map_to_asvs_map.save_yaml_file")
+    @patch("scripts.convert_capec_map_to_asvs_map.load_yaml_file")
+    @patch("scripts.convert_capec_map_to_asvs_map.parse_arguments")
+    @patch("sys.exit")
+    def test_main_output_directory_creation_error(self, mock_exit, mock_parse_args, mock_load, mock_save):
+        """Test main handles output-directory creation errors with a logged failure and exit status 1"""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            existing_file = Path(tmpdir) / "existing-file"
+            existing_file.write_text("not a directory", encoding="utf-8")
+            mock_parse_args.return_value = argparse.Namespace(
+                input_path=Path("input.yaml"),
+                output_path=existing_file / "new-output",
+                version="3.0",
+                edition="webapp",
+                asvs_json=None,
+                debug=False,
+            )
+
+            with self.assertLogs(logging.getLogger(), logging.ERROR) as log:
+                capec_map.main()
+
+            self.assertTrue(any("Failed to resolve output directory" in msg for msg in log.output))
+            mock_exit.assert_called_once_with(1)
+            mock_load.assert_not_called()
+            mock_save.assert_not_called()
+
+    @patch("scripts.convert_capec_map_to_asvs_map.save_yaml_file")
+    @patch("scripts.convert_capec_map_to_asvs_map.load_yaml_file")
+    @patch("scripts.convert_capec_map_to_asvs_map.parse_arguments")
+    @patch("sys.exit")
     def test_main_no_input_path(self, mock_exit, mock_parse_args, mock_load, mock_save):
         """Test main when input_path is None (uses default path construction)"""
         mock_parse_args.return_value = argparse.Namespace(
