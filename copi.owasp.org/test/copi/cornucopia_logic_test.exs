@@ -350,12 +350,20 @@ defmodule Copi.CornucopiaLogicTest do
     d2 = play_card(p2, access_low, 1)
     d3 = play_card(p3, access_high, 1)
 
+    base_time = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    for {dealt, offset} <- [{d1, -20}, {d2, -10}, {d3, -5}] do
+      ts = NaiveDateTime.add(base_time, offset, :second)
+      Repo.update_all(from(dc in DealtCard, where: dc.id == ^dealt.id), set: [updated_at: ts])
+    end
+
     for card <- [d1, d2, d3], voter <- [p1, p2] do
       Repo.insert!(%Copi.Cornucopia.Vote{dealt_card_id: card.id, player_id: voter.id})
     end
 
     game = Cornucopia.get_game!(game.id) |> Repo.preload(players: [dealt_cards: [:card, :votes]])
 
+    assert Enum.map(Cornucopia.ordered_cards_played_in_round(game, 1), & &1.id) == [d1.id, d2.id, d3.id]
     assert Cornucopia.highest_scoring_card_in_round(game, 1).id == d3.id
     assert Enum.map(Cornucopia.highest_scoring_cards_for_player(p3, game), & &1.id) == [d3.id]
     assert Cornucopia.highest_scoring_cards_for_player(p1, game) == []
