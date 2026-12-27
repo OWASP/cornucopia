@@ -23,7 +23,7 @@ Here is the current version of Cornucopia Website App, Mobile App and Companion 
 
 ## Printing instructions
 
-The latest printable files are released under the [pre-release](https://github.com/OWASP/cornucopia/releases). Please download the final printable files from there to ensure you get the latest updates and fixes to the decks.
+The latest printable files are in the most recent pre-release on the [releases page](https://github.com/OWASP/cornucopia/releases). Please download the final printable files from there to ensure you get the latest updates and fixes to the decks.
 
 The odt/pdf files can be easily printed by any desktop printer, but for the best quality, use the IDML InDesign files. When sending the files to a printing facility, you may have to supply the fonts that have been used in order to create the work.
 
