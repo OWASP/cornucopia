@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getTaxonomyDisplayMappings } from "./taxonomyMapping";
+import {
+    formatTaxonomyValue,
+    getAsvsOverviewSections,
+    getTaxonomyDisplayMappings,
+} from "./taxonomyMapping";
 
 describe("Taxonomy mapping display data", () => {
     it("keeps webapp mapping labels and values", () => {
@@ -75,11 +79,29 @@ describe("Taxonomy mapping display data", () => {
             getTaxonomyDisplayMappings(
                 {
                     stride: [],
+                    cia: "",
                 },
                 {
                     stride: "STRIDE",
+                    cia: "",
                 },
             ),
-        ).toEqual([{ attribute: "stride", label: "STRIDE:", values: ["-"] }]);
+        ).toEqual([
+            { attribute: "stride", label: "STRIDE:", values: ["-"] },
+            { attribute: "cia", label: "", values: [""] },
+        ]);
+        expect(formatTaxonomyValue(undefined)).toEqual(["-"]);
+        expect(formatTaxonomyValue(null)).toEqual(["-"]);
+        expect(formatTaxonomyValue("S")).toEqual(["S"]);
+    });
+
+    it("preserves trailing zero ASVS sections like 2.10 and ignores '-' placeholders", () => {
+        expect(
+            getAsvsOverviewSections(["2.10.4", "2.1.1", "2.10.1", "13.4.1-7"]),
+        ).toEqual(["2.10", "2.1", "13.4"]);
+
+        expect(getAsvsOverviewSections(["-"])).toEqual([]);
+        expect(getAsvsOverviewSections([])).toEqual([]);
+        expect(getAsvsOverviewSections(undefined)).toEqual([]);
     });
 });

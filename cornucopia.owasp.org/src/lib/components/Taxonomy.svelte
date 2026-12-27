@@ -15,6 +15,7 @@
     import Attacks from "./attacks.svelte";
     import {
         formatTaxonomyValue,
+        getAsvsOverviewSections,
         getTaxonomyDisplayMappings,
     } from "./taxonomyMapping";
 
@@ -89,11 +90,7 @@
         Object.keys(mappings.capec_map).length > 0 &&
         capecData !== undefined,
     );
-    let asvsOverviewMappings = $derived(
-        Array.isArray(mappings.owasp_asvs)
-            ? [...new Set(mappings.owasp_asvs.map((mapping) => Number(String(mapping).split(".").slice(0, 2).join("."))))]
-            : [],
-    );
+    let asvsOverviewMappings = $derived(getAsvsOverviewSections(mappings.owasp_asvs));
 </script>
 
 {#if hasMappings}
