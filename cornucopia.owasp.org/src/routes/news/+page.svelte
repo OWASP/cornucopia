@@ -3,6 +3,7 @@
     import { Text } from "$lib/utils/text";
     import Metadata from "$lib/components/metadata.svelte";
     import { resolve } from "$app/paths";
+    import { formatBlogpostTitle } from "../../domain/blogpost/blogpost";
 
 
     import { readLang, readTranslation } from "$lib/stores/stores";
@@ -75,7 +76,7 @@
                             class="card-image"
                         />
                         <div class="card-text">
-                            <span class="title">{Text.Format(post.title)}</span>
+                            <span class="title">{formatBlogpostTitle(post)}</span>
                             <span class="meta">
                                 {Text.FormatDate(post.date)} &#x2022; {post.author}
                             </span>

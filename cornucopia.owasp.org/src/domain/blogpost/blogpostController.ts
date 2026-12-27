@@ -1,77 +1,112 @@
 import { FileSystemHelper } from "$lib/filesystem/fileSystemHelper";
-import fs from 'fs'
-import fm from "front-matter"
+import fs from "fs";
+import fm from "front-matter";
 import type { Blogpost } from "./blogpost";
 import { LocalCacheSync } from "$lib/utils/cache";
 
-export function getBlogposts() : Blogpost[]
-{
-    const result : Blogpost[] = []
-    const basepath : string = "./data/news";
+interface BlogpostAttributes {
+    title?: unknown;
+    author?: unknown;
+    hidden?: unknown;
+    date?: unknown;
+    tags?: unknown;
+    description?: unknown;
+}
 
-    // Collect all directories
-    const directories = FileSystemHelper.getDirectories(basepath);
+function parseTags(rawTags: unknown): string[] {
+    const items = Array.isArray(rawTags)
+        ? rawTags
+        : typeof rawTags === "string"
+          ? rawTags.split(",")
+          : [];
 
-    // For every directory, fetch the 'index.md' file
-    for(let i = 0 ; i < directories.length ; i++)
-    {
-        const directory = directories[i].toLowerCase();
-        const filepath = basepath + '/' + directory + '/index.md'
-        const file = fs.readFileSync(filepath, 'utf8');
-        const parsed = fm(file);
-        const post : Blogpost = 
-        {
-            title : directory.substring(9),
-            markdown : parsed.body,
-            // @ts-expect-error: type override required
-            author : parsed.attributes.author,
-            // @ts-expect-error: type override required
-            hidden : parsed.attributes.hidden,
-            // @ts-expect-error: type override required
-            date : parsed.attributes.date,
-            // @ts-expect-error: type override required
-            tags : parsed.attributes.tags.split(','),
-            // @ts-expect-error: type override required
-            path : directory,
-            // @ts-expect-error: type override required
-            description : parsed.attributes.description
-        }
-        // check if the post is hidden
-        if(post.hidden)
-        {
-            console.log("🔴 Skipping blogpost because set to hidden: [" + directory + "]")
-            continue;
-        }
+    const seen = new Set<string>();
+    const normalized: string[] = [];
 
-        // Check the post date
-        const today = new Date();
-        const year = today.getFullYear();
-        const month = ('' + (today.getMonth() + 1)).padStart(2,'0')
-        const day = ('' + (today.getDate())).padStart(2,'0')
-        const todayAsString = year + month + day;
-        const compare = (post.date + '').localeCompare(todayAsString);
-        if( compare > 0)
-        {
-            console.log("🔴 Skipping blogpost because release date is " + post.date + " and today is " + todayAsString +   ": [" + post.title + "]")
-            continue;
-        }
-
-        console.log("🟢 Added blogpost: [" + post.title + "]")
-        result.push(post)
+    for (const item of items) {
+        if (typeof item !== "string" && typeof item !== "number") continue;
+        const trimmed = String(item).trim();
+        if (!trimmed || seen.has(trimmed)) continue;
+        seen.add(trimmed);
+        normalized.push(trimmed);
     }
 
-    result.sort((a : Blogpost, b : Blogpost) => ('' + b.date).localeCompare(a.date))
+    return normalized;
+}
+
+function formatDateKey(now: Date): string {
+    const year = String(now.getFullYear());
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}${month}${day}`;
+}
+
+function normalizePostDate(rawDate: unknown): string {
+    if (typeof rawDate === "number" && Number.isFinite(rawDate)) {
+        return String(Math.trunc(rawDate));
+    }
+    if (typeof rawDate === "string") {
+        return rawDate.trim();
+    }
+    return "";
+}
+
+export function getBlogposts(now: Date = new Date()): Blogpost[] {
+    const result: Blogpost[] = [];
+    const basepath = "./data/news";
+    const directories = FileSystemHelper.getDirectories(basepath);
+    const todayAsString = formatDateKey(now);
+
+    for (const rawDirectory of directories) {
+        const normalizedSlug = rawDirectory.toLowerCase();
+        const filepath = `${basepath}/${rawDirectory}/index.md`;
+        const file = fs.readFileSync(filepath, "utf8");
+        const parsed = fm<BlogpostAttributes>(file);
+        const attrs = parsed.attributes ?? {};
+
+        const customTitle =
+            typeof attrs.title === "string" && attrs.title.trim()
+                ? attrs.title
+                : undefined;
+        const slugTitle = normalizedSlug.replace(/^\d{8}-/, "") || normalizedSlug;
+        const date = normalizePostDate(attrs.date);
+        const hidden = attrs.hidden === true || attrs.hidden === "true";
+
+        const post: Blogpost = {
+            title: customTitle ?? slugTitle,
+            hasCustomTitle: customTitle !== undefined,
+            markdown: parsed.body,
+            author: typeof attrs.author === "string" ? attrs.author.trim() : "",
+            hidden,
+            date,
+            tags: parseTags(attrs.tags),
+            path: normalizedSlug,
+            sourcePath: rawDirectory,
+            description: typeof attrs.description === "string" ? attrs.description : "",
+        };
+
+        if (post.hidden) {
+            continue;
+        }
+
+        if (!/^\d{8}$/.test(post.date) || post.date.localeCompare(todayAsString) > 0) {
+            continue;
+        }
+
+        result.push(post);
+    }
+
+    result.sort((a: Blogpost, b: Blogpost) => b.date.localeCompare(a.date));
     return result;
 }
 
-export function getBlogpostsByAuthor(name : string) : Blogpost[]
-{
-    const blogposts : Blogpost[] = LocalCacheSync(getBlogposts,20,'posts');
-    return blogposts.filter(post => post.author == name);
+export function getBlogpostsByAuthor(name: string): Blogpost[] {
+    const blogposts: Blogpost[] = LocalCacheSync(getBlogposts, 20, "posts");
+    return blogposts.filter((post) => post.author === name);
 }
 
-export function getBlogpostByTitle(title : string) : Blogpost
-{
-    const blogposts : Blogpost[] = LocalCacheSync(getBlogposts,20,'posts');
-    return blogposts.find(post => {return post.path == title}) || {} as Blogpost
+export function getBlogpostByTitle(title: string): Blogpost {
+    const normalizedTitle = title.trim().toLowerCase();
+    const blogposts: Blogpost[] = LocalCacheSync(getBlogposts, 20, "posts");
+    return blogposts.find((post) => post.path === normalizedTitle) || ({} as Blogpost);
 }

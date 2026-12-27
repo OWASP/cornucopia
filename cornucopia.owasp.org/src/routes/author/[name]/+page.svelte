@@ -3,6 +3,7 @@
     import { Text } from "$lib/utils/text";
     import SvelteMarkdown from "svelte-markdown";
     import { resolve } from "$app/paths";
+    import { formatBlogpostTitle } from "../../../domain/blogpost/blogpost";
     /** @type {{data: any}} */
     let { data } = $props();
 </script>
@@ -61,7 +62,7 @@
         <ul>
             {#each data.blogposts as blogpost (blogpost.path)}
                 <li>
-                    <a href={resolve('/news/' + blogpost.path)}>{Text.Format(blogpost.title)}</a>
+                    <a href={resolve('/news/' + blogpost.path)}>{formatBlogpostTitle(blogpost)}</a>
                 </li>
             {/each}
         </ul>
