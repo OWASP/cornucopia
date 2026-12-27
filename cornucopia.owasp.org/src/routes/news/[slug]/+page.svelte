@@ -15,7 +15,7 @@
     <BlogpostMetadata {blogpost}></BlogpostMetadata>
     <SvelteMarkdown renderers={markdownRenderers} source={blogpost.markdown}></SvelteMarkdown>
     <p>
-        <a title="OWASP Cornucopia's repository" rel="noopener" href="https://github.com/OWASP/cornucopia/tree/master/cornucopia.owasp.org/data/news/{blogpost.path}/index.md">{$t("news.slug.p1")}</a>
+        <a title="OWASP Cornucopia's repository" rel="noopener" href="https://github.com/OWASP/cornucopia/tree/master/cornucopia.owasp.org/data/news/{blogpost.sourcePath ?? blogpost.path}/index.md">{$t("news.slug.p1")}</a>
     </p>
 </div>
 <style>
