@@ -14,6 +14,12 @@ describe('asset cache migration', () => {
 	});
 });
 
+describe('base path', () => {
+	it('is not derived from the current URL, because 404.html is served for nested URLs', () => {
+		expect(config.kit.paths.relative).toBe(false);
+	});
+});
+
 describe('svelte.config.js prerender error handling', () => {
 	let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 
