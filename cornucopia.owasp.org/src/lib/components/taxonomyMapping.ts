@@ -21,6 +21,21 @@ export function formatTaxonomyValue(value: unknown): string[] {
     return [String(value)];
 }
 
+const ASVS_SECTION_PATTERN = /^\d+\.\d+$/;
+
+export function getAsvsOverviewSections(owaspAsvs: unknown): string[] {
+    if (!Array.isArray(owaspAsvs)) return [];
+
+    const sections: string[] = [];
+    for (const entry of owaspAsvs) {
+        const candidate = String(entry).trim().split("-")[0].split(".").slice(0, 2).join(".");
+        if (ASVS_SECTION_PATTERN.test(candidate) && !sections.includes(candidate)) {
+            sections.push(candidate);
+        }
+    }
+    return sections;
+}
+
 export function getTaxonomyDisplayMappings(
     mappings: Record<string, unknown>,
     labels: Record<string, string>,
