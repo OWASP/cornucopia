@@ -29,19 +29,45 @@ describe('MappingService tests', () => {
         expect(service.getCardMapping('webapp', 'invalid-version')).toBeUndefined();
     });
 
-    it('should skip missing mapping files', () => {
+    it('should skip missing mapping files on cold and warm cache across all and latest loaders', () => {
         const service = new MappingService();
         const decks = DeckService.getDecks();
+        const latestEditions = DeckService.getLatestEditions();
 
-        service.getCardMappingForAllVersions();
+        MappingService.clear();
 
-        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         vi.spyOn(DeckService, 'getDecks').mockReturnValue([
             ...decks,
             { edition: 'missing', version: '9.9', lang: ['en'] }
         ]);
+        vi.spyOn(DeckService, 'getLatestEditions').mockReturnValue([
+            ...latestEditions,
+            'missing'
+        ]);
+        vi.spyOn(DeckService, 'getLatestVersion').mockImplementation((edition: string) =>
+            edition === 'missing' ? '9.9' : '3.0'
+        );
 
         expect(service.getCardMappingForAllVersions().get('missing-9.9')).toBeUndefined();
+        expect(service.getCardMappingForLatestEdtions().has('missing')).toBe(false);
+        expect(errorSpy).toHaveBeenCalled();
+    });
+
+    it('should reuse cached mappings without duplicating entries across repeated calls', () => {
+        const service = new MappingService();
+        MappingService.clear();
+
+        const firstBatch = service.getCardMappingDataAllVersions();
+        const initialCount = firstBatch.length;
+        expect(initialCount).toBeGreaterThan(0);
+
+        const secondBatch = service.getCardMappingDataAllVersions();
+        expect(secondBatch).toHaveLength(initialCount);
+
+        const latestWebapp = service.getLatestsCardMappingData('webapp');
+        expect(latestWebapp).toBe(service.getCardMapping('webapp', '3.0'));
+        expect(MappingService['mappings']).toHaveLength(initialCount);
     });
 
     it('should expose mobileapp labels and URL templates to the shared taxonomy', () => {
