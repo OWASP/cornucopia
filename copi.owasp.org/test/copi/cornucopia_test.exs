@@ -37,6 +37,14 @@ defmodule Copi.CornucopiaTest do
       assert game.started_at == DateTime.from_naive!(~N[2010-04-17T14:00:00Z], "Etc/UTC")
     end
 
+    test "create_game/1 without created_at stamps the time the game is created" do
+      before = DateTime.truncate(DateTime.utc_now(), :second)
+      assert %Game{}.created_at == nil
+      assert {:ok, %Game{} = game} = Cornucopia.create_game(%{name: "no created_at", edition: "webapp"})
+      assert DateTime.compare(game.created_at, before) in [:eq, :gt]
+      assert DateTime.diff(DateTime.utc_now(), game.created_at) < 60
+    end
+
     test "create_game/1 with invalid data returns error changeset" do
       assert {:error, %Ecto.Changeset{}} = Cornucopia.create_game(@invalid_attrs)
     end
