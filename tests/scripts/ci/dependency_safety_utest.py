@@ -1140,9 +1140,9 @@ class ScannerTest(unittest.TestCase):
         self.assertTrue(report["warnings"])
         self.assertFalse(safety.flagged(report, NO_HEX))
 
-    @patch("scripts.ci.dependency_safety.time.sleep")
+    @patch("scripts.ci.dependency_safety.time")
     @patch.object(safety, "run_bounded")
-    def test_guarddog_retries_only_complete_rate_limit_diagnostics(self, run: Mock, sleep: Mock) -> None:
+    def test_guarddog_retries_only_complete_rate_limit_diagnostics(self, run: Mock, clock: Mock) -> None:
         url = "https://packages.ecosyste.ms/api/v1/registries/rubygems.org/package_names?critical=true"
         diagnostic = f"Network error: 429 Client Error: Too Many Requests for url: {url}\n"
         diagnostic += f"Failed to download new cache data from {url}\n"
@@ -1150,37 +1150,37 @@ class ScannerTest(unittest.TestCase):
         clean = subprocess.CompletedProcess([], 0, "{}", "")
         run.side_effect = [limited, limited, clean]
         self.assertIs(safety.run_guarddog(["guarddog"], "work"), clean)
-        self.assertEqual([call.args[0] for call in sleep.call_args_list], [5, 15])
+        self.assertEqual([call.args[0] for call in clock.sleep.call_args_list], [5, 15])
         self.assertEqual(run.call_count, 3)
 
         run.reset_mock()
-        sleep.reset_mock()
+        clock.sleep.reset_mock()
         run.side_effect = [limited, limited, limited]
         self.assertIs(safety.run_guarddog(["guarddog"], "work"), limited)
         self.assertEqual(run.call_count, 3)
-        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual([call.args[0] for call in clock.sleep.call_args_list], [5, 15])
 
         run.reset_mock()
-        sleep.reset_mock()
+        clock.sleep.reset_mock()
         mixed = subprocess.CompletedProcess([], 0, "{}", diagnostic + "Other scanner warning\n")
         run.side_effect = [mixed]
         self.assertIs(safety.run_guarddog(["guarddog"], "work"), mixed)
         self.assertEqual(run.call_count, 1)
-        sleep.assert_not_called()
+        clock.sleep.assert_not_called()
 
         run.reset_mock()
-        sleep.reset_mock()
+        clock.sleep.reset_mock()
         finding = subprocess.CompletedProcess(
             [], 0, json.dumps({"results": {"malicious-code": ["suspicious"]}}), diagnostic
         )
         run.side_effect = [finding]
         self.assertIs(safety.run_guarddog(["guarddog"], "work"), finding)
         self.assertEqual(run.call_count, 1)
-        sleep.assert_not_called()
+        clock.sleep.assert_not_called()
 
-    @patch("scripts.ci.dependency_safety.time.sleep")
+    @patch("scripts.ci.dependency_safety.time")
     @patch.object(safety, "run_bounded")
-    def test_exhausted_rate_limit_warns_without_flagging(self, run: Mock, sleep: Mock) -> None:
+    def test_exhausted_rate_limit_warns_without_flagging(self, run: Mock, clock: Mock) -> None:
         url = "https://packages.ecosyste.ms/api/v1/example"
         diagnostic = f"Network error: 429 Client Error: Too Many Requests for url: {url}\n"
         diagnostic += f"Failed to download new cache data from {url}\n"
@@ -1190,7 +1190,7 @@ class ScannerTest(unittest.TestCase):
         self.assertFalse(safety.flagged(report, NO_HEX))
         self.assertTrue(report["warnings"])
         self.assertEqual(run.call_count, 3)
-        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual([call.args[0] for call in clock.sleep.call_args_list], [5, 15])
 
     @patch("scripts.ci.dependency_safety.importlib.util.find_spec")
     def test_cache_seeding_copies_only_bundled_feeds_and_exports_utc_date(self, find_spec: Mock) -> None:
