@@ -1,57 +1,37 @@
 <script lang="ts">
-    import { run } from 'svelte/legacy';
-
     import { page } from "$app/stores";
     import { resolve } from "$app/paths";
-    import { Text } from "$lib/utils/text";
+    import {
+        generateBreadcrumbHref,
+        generateBreadcrumbName,
+        isCardCodeCrumb,
+        parseBreadcrumbParts,
+    } from "./breadcrumbs";
 
-    let parts : string[] = $state();
-
-    run(() => {
-        parts = $page.url.pathname.split('/');
-    });
-
-    function generateHref(index : number, _input : string) : string
-    {
-        let result = "";
-        for(let i = 0 ; i < index + 1 ; i++)
-        {
-            result += parts[i] + '/';
-        }
-        return result;
-    }
-
-    function generateName(index : number, _input : string)
-    {
-        if(_input == '')
-            return 'Home'
-        else
-            return Text.FormatPlain(_input);
-    }
-    
+    let parts = $derived(parseBreadcrumbParts($page.url.pathname));
 </script>
 
-{#if $page.url.pathname != '/' && $page.status < 400 }
+{#if parts.length > 1 && $page.status < 400 }
     <p id="breadcrumbs">
         {#each parts as part,index (index)}
             {#if index != 0}
                 <span>&gt; </span>
             {/if}
 
-            {#if parts[index-1] && parts[index-1] == 'cards'}
+            {#if isCardCodeCrumb(parts, index)}
                 <a
-                    title="OWASP Cornucopia: {generateName(index,part)}"
+                    title="OWASP Cornucopia: {generateBreadcrumbName(part, index)}"
                     class="card-code"
-                    href={resolve(generateHref(index,part))}
+                    href={resolve(generateBreadcrumbHref(parts, index))}
                 >
-                    {generateName(index,part)}
+                    {generateBreadcrumbName(part, index)}
                 </a>
             {:else}
                 <a
-                    title="OWASP Cornucopia: {generateName(index,part)}"
-                    href={resolve(generateHref(index,part))}
+                    title="OWASP Cornucopia: {generateBreadcrumbName(part, index)}"
+                    href={resolve(generateBreadcrumbHref(parts, index))}
                 >
-                    {generateName(index,part)}
+                    {generateBreadcrumbName(part, index)}
                 </a>
             {/if}
             <span> </span>

@@ -7,6 +7,7 @@
     import { readTranslation } from "$lib/stores/stores";
     import type { CardImage } from "$lib/services/cardImagesService";
     import type { SuitStyling } from "$lib/services/suitStylingService";
+    import { getCardBrowserUrl } from "./cardBrowserUrl";
 
     interface Props {
         card: Card;
@@ -20,8 +21,7 @@
     let t = readTranslation();
 
     function getUrl(c: Card | undefined): string {
-        if (!c) return '';
-        return c.url + '/#card';
+        return getCardBrowserUrl(c, '#card');
     }
 
     function goToNext(event: MouseEvent, thisCard: Card) {
@@ -52,13 +52,13 @@
 <noscript>
     <div class="card-panel">
         <div class="left">
-            <a href={cards.get(card.prevous)?.url + '/#card-face'} data-sveltekit-reload class="arrow" title="{$t('cards.cardBrowser.a1.title')}: {card.prevous}">&lt;</a>
+            <a href={getCardBrowserUrl(cards.get(card.prevous), '#card-face')} data-sveltekit-reload class="arrow" title="{$t('cards.cardBrowser.a1.title')}: {card.prevous}">&lt;</a>
         </div>
         <div class="center">
             <CardPreview bind:card={card} mapping={mappingData} {cardImages} {suitStyling} style='browser-card-container'></CardPreview>
         </div>
         <div class="right">
-            <a href={cards.get(card.next)?.url + '/#card-face'} data-sveltekit-reload class="arrow" title="{$t('cards.cardBrowser.a2.title')}: {card.next}">&gt;</a>
+            <a href={getCardBrowserUrl(cards.get(card.next), '#card-face')} data-sveltekit-reload class="arrow" title="{$t('cards.cardBrowser.a2.title')}: {card.next}">&gt;</a>
         </div>
     </div>
 </noscript>
