@@ -25,7 +25,8 @@ dns_cluster_query = System.get_env("DNS_CLUSTER_QUERY")
 config :copi,
   dns_cluster_query: dns_cluster_query,
   player_capability_cluster_enabled: is_binary(dns_cluster_query) and dns_cluster_query != "",
-  postgres_session_store_enabled: System.get_env("POSTGRES_SESSION_STORE_ENABLED") in ~w(true 1)
+  postgres_session_store_enabled: System.get_env("POSTGRES_SESSION_STORE_ENABLED") in ~w(true 1),
+  multilingual_enabled: System.get_env("MULTILINGUAL_ENABLED") in ~w(true 1)
 
 ssl_verify =
   if System.get_env("ECTO_SSL_VERIFY") in ~w(false 0), do: [verify: :verify_none], else: false

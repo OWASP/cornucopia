@@ -114,6 +114,16 @@ Run the database migrations before enabling this option. Configure every applica
 
 Changing the storage mode invalidates existing browser sessions. Capability exchange tokens remain valid for 5 minutes and player sessions remain valid for up to 7 days in every mode.
 
+## Multilingual decks (in development)
+
+Copi only uses the English decks by default. Support for translated decks is being built and is turned off unless you set:
+
+```bash
+MULTILINGUAL_ENABLED=true
+```
+
+Keep it off in production until the feature is finished.
+
 ## More about Phoenix
 
   * Official website: [https://www.phoenixframework.org/](https://www.phoenixframework.org/)
