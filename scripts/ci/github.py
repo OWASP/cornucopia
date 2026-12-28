@@ -52,7 +52,32 @@ class GitHub:
                 if len(body) > 16 * 1024 * 1024:
                     raise ValueError("GitHub response exceeds the safety limit")
                 return json.loads(body) if body else None
-        except (HTTPError, URLError) as error:
+        except HTTPError as error:
+            details = [f"HTTP {error.code}"]
+            if error.headers:
+                for header, label in (
+                    ("X-RateLimit-Remaining", "remaining"),
+                    ("X-RateLimit-Reset", "reset"),
+                    ("Retry-After", "retry-after"),
+                ):
+                    value = error.headers.get(header, "")
+                    if value.isascii() and value.isdecimal() and len(value) <= 12:
+                        details.append(f"{label}={value}")
+            if error.fp is not None:
+                try:
+                    body = json.loads(error.read(4096))
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+                    body = None
+                message = body.get("message", "") if isinstance(body, dict) else ""
+                if isinstance(message, str):
+                    if "secondary rate limit" in message.lower():
+                        details.append("secondary rate limit")
+                    elif message.startswith("API rate limit exceeded"):
+                        details.append("primary rate limit")
+                    elif message == "Resource not accessible by integration":
+                        details.append("resource not accessible by integration")
+            raise RuntimeError(f"GitHub API {method} {endpoint.split('?')[0]} failed ({', '.join(details)})") from error
+        except URLError as error:
             raise RuntimeError(f"GitHub API {method} {endpoint.split('?')[0]} failed") from error
 
     def repo(self, endpoint: str, method: str = "GET", data: dict[str, Any] | None = None) -> Any:

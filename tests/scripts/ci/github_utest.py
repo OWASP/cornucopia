@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import tempfile
@@ -59,6 +60,51 @@ class GitHubTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             GitHub()
         NoRedirect().redirect_request(None, None, 302, "", None, "https://other.test")
+
+    @patch("scripts.ci.github.build_opener")
+    def test_api_errors_report_safe_rate_limit_and_permission_diagnostics(self, opener: Mock) -> None:
+        github = GitHub()
+        cases = [
+            (
+                b'{"message":"API rate limit exceeded for 192.0.2.1."}',
+                {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "12345"},
+                "primary rate limit",
+                "reset=12345",
+            ),
+            (
+                b'{"message":"You have exceeded a secondary rate limit."}',
+                {"Retry-After": "60"},
+                "secondary rate limit",
+                "retry-after=60",
+            ),
+            (
+                b'{"message":"Resource not accessible by integration"}',
+                {},
+                "resource not accessible by integration",
+                None,
+            ),
+            (b'{"message":"test-token\\nmalicious"}', {"Retry-After": "1\ninjected"}, None, None),
+            (b"not json", {}, None, None),
+        ]
+        for body, headers, reason, detail in cases:
+            with self.subTest(body=body):
+                message = Message()
+                for key, value in headers.items():
+                    message[key] = value
+                opener.return_value.open.side_effect = HTTPError(
+                    "https://api.github.com", 403, "Forbidden", message, io.BytesIO(body)
+                )
+                with self.assertRaises(RuntimeError) as raised:
+                    github.request("/endpoint?secret=hidden")
+                text = str(raised.exception)
+                self.assertIn("HTTP 403", text)
+                if reason:
+                    self.assertIn(reason, text)
+                if detail:
+                    self.assertIn(detail, text)
+                self.assertNotIn("test-token", text)
+                self.assertNotIn("injected", text)
+                self.assertNotIn("secret", text)
 
     @patch.object(GitHub, "repo")
     def test_pagination_requires_complete_lists(self, repo: Mock) -> None:
