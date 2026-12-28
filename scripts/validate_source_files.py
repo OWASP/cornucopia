@@ -33,6 +33,16 @@ class UniqueKeySafeLoader(yaml.SafeLoader):
 ASVS_ID_PATTERN = re.compile(r"^(-|\d+(\.\d+)+)$")
 CAPEC_ID_PATTERN = re.compile(r"^(-|\d+)$")
 SAFECODE_ID_PATTERN = re.compile(r"^(-|\d+)$")
+FILENAME_COMPONENT_PATTERN = re.compile(
+    r"^[a-z0-9-]+-(card-images|styling|mappings|cards|asvs|capec|mastg|maswe)-\d",
+    re.IGNORECASE,
+)
+CATALOG_RULES: dict[str, tuple[re.Pattern[str], str]] = {
+    "asvs": (ASVS_ID_PATTERN, "ASVS"),
+    "capec": (CAPEC_ID_PATTERN, "CAPEC"),
+    "mastg": (CAPEC_ID_PATTERN, "MASTG"),
+    "maswe": (CAPEC_ID_PATTERN, "MASWE"),
+}
 
 VALID_STRIDE_VALUES = {
     "S",
@@ -93,26 +103,41 @@ class SourceValidator:
         self._dispatch_by_filename(file_path, content)
         return len(self.errors) == initial_error_count
 
+    @staticmethod
+    def _expected_component_from_filename(filename: str) -> str | None:
+        """Infer expected meta.component from standardized source filenames."""
+        lower_name = filename.lower()
+        if lower_name.startswith("cre-mappings"):
+            return "mappings"
+        match = FILENAME_COMPONENT_PATTERN.match(lower_name)
+        return match.group(1) if match else None
+
+    @classmethod
+    def _infer_dispatch_category(cls, filename: str, component: Any) -> str | None:
+        """Determine validation category with filename conventions taking precedence over meta.component."""
+        expected = cls._expected_component_from_filename(filename)
+        if expected in ("mappings", "cards", "asvs", "capec", "mastg", "maswe"):
+            return expected
+        if expected in ("card-images", "styling"):
+            return None
+        lower_name = filename.lower()
+        for token in ("mappings", "cards", "asvs", "capec", "mastg", "maswe"):
+            if token in lower_name and not (token == "capec" and "capec-map" in lower_name):
+                return token
+        if isinstance(component, str) and component in ("mappings", "cards", "asvs", "capec", "mastg", "maswe"):
+            return component
+        return None
+
     def _dispatch_by_filename(self, file_path: Path, content: dict[str, Any]) -> bool:
         """Route file content to appropriate validator based on filename convention."""
-        filename = file_path.name
-        component = self._current_meta.get("component")
-
-        if "mappings" in filename or component == "mappings":
+        category = self._infer_dispatch_category(file_path.name, self._current_meta.get("component"))
+        if category == "mappings":
             return self._validate_mappings_file(file_path, content)
-        if "cards" in filename or component == "cards":
+        if category == "cards":
             return self._validate_cards_file(file_path, content)
-        if "asvs" in filename:
-            return self._validate_catalog_file(file_path, content, ASVS_ID_PATTERN, "ASVS")
-        if "capec" in filename or "mastg" in filename or "maswe" in filename:
-            name = "CAPEC" if "capec" in filename else ("MASTG" if "mastg" in filename else "MASWE")
-            return self._validate_catalog_file(file_path, content, CAPEC_ID_PATTERN, name)
-        if component == "asvs":
-            return self._validate_catalog_file(file_path, content, ASVS_ID_PATTERN, "ASVS")
-        if component in ("capec", "mastg", "maswe"):
-            name = "CAPEC" if component == "capec" else ("MASTG" if component == "mastg" else "MASWE")
-            return self._validate_catalog_file(file_path, content, CAPEC_ID_PATTERN, name)
-
+        if category in CATALOG_RULES:
+            pattern, label = CATALOG_RULES[category]
+            return self._validate_catalog_file(file_path, content, pattern, label)
         return self._validate_generic_yaml(file_path, content)
 
     def _validate_meta(self, file_path: Path, meta: Any) -> bool:
@@ -126,6 +151,15 @@ class SourceValidator:
             if key not in meta or meta[key] is None or not str(meta[key]).strip():
                 self.errors.append(f"{file_path}: 'meta' section missing required key '{key}'")
                 return False
+
+        expected_component = self._expected_component_from_filename(file_path.name)
+        actual_component = str(meta["component"]).strip()
+        if expected_component and actual_component != expected_component:
+            self.errors.append(
+                f"{file_path}: 'meta' component '{actual_component}' "
+                f"does not match filename component '{expected_component}'"
+            )
+            return False
         return True
 
     def _get_asvs_candidate_patterns(self) -> list[str]:

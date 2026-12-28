@@ -13,8 +13,12 @@ RUN apt-get update -y && apt-get install -y --no-install-recommends --fix-missin
     || (sleep 30 && apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libstdc++6 openssl libncurses5 locales \
     && apt-get clean && rm -rf /var/lib/apt/lists/*)
 RUN apt-get update -y && apt-get install -y git
-# Install Node.js (add this section)
-RUN apt-get update -y && apt-get install -y --no-install-recommends nodejs npm \
+RUN apt-get update -y && apt-get install -y --no-install-recommends curl ca-certificates \
+    && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o /usr/share/keyrings/nodesource.asc \
+    && echo "deb [signed-by=/usr/share/keyrings/nodesource.asc] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
+    && apt-get -o APT::Update::Error-Mode=any update -y \
+    && apt-get install -y --no-install-recommends nodejs \
+    && node -e "if (process.versions.node.split('.')[0] !== '24') process.exit(1)" \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # prepare build dir
@@ -48,6 +52,16 @@ COPY assets assets
 
 # Install npm dependencies first
 RUN cd assets && npm install
+
+# The Tailwind mix downloader limits TLS certificate chain depth to two.
+# Update the version and checksum together with config/config.exs.
+RUN TAILWIND_VERSION="$(mix run --no-start --no-compile -e 'IO.write(Application.fetch_env!(:tailwind, :version))')" \
+    && if [ "$TAILWIND_VERSION" != "3.4.0" ]; then echo "Update the pinned Tailwind checksum for version $TAILWIND_VERSION" >&2; exit 1; fi \
+    && TAILWIND_PATH="$(mix run --no-start --no-compile -e 'IO.write(Tailwind.bin_path())')" \
+    && mkdir -p "$(dirname "$TAILWIND_PATH")" \
+    && curl -fsSL --proto '=https' --proto-redir '=https' "https://github.com/tailwindlabs/tailwindcss/releases/download/v${TAILWIND_VERSION}/tailwindcss-linux-x64" -o "$TAILWIND_PATH" \
+    && printf '%s  %s\n' '4b8feb8eb0632bbb21e43f95e8e9ffaf93572c82347c29674beee52a60c430be' "$TAILWIND_PATH" | sha256sum --check \
+    && chmod 755 "$TAILWIND_PATH"
 
 # compile assets
 RUN mix assets.deploy

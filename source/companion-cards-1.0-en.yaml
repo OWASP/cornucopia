@@ -42,12 +42,12 @@ suits:
   -
     id: LLM8
     value: 8
-    url: https://cornucopia.owasp.org/cards/LLM9
+    url: https://cornucopia.owasp.org/cards/LLM8
     desc: Rossum can abuse insecure plugin, MCP servers, or integration designs to access sensitive data, bypass authentication, or execute unauthorized operations via the LLM's interface
   -
     id: LLM9
     value: 9
-    url: https://cornucopia.owasp.org/cards/LLM8
+    url: https://cornucopia.owasp.org/cards/LLM9
     desc: Deckard can embed malicious instructions in external content like documents, emails, or web pages which are processed by the model, leading to unintended behavior or data exfiltration
   -
     id: LLMX

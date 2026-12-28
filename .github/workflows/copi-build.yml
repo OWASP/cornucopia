@@ -41,6 +41,7 @@
               tuf-repo-cdn.sigstore.dev:443
               deb.debian.org:443
               deb.debian.org:80
+              deb.nodesource.com:443
               keys.openpgp.org:443
               azure.archive.ubuntu.com:80
               qlty.sh:443
@@ -92,7 +93,7 @@
         - name: Set up Node.js
           uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
           with:
-            node-version: '26'
+            node-version: '24'
             cache: 'npm'
             cache-dependency-path: copi.owasp.org/assets/package-lock.json
         - name: Run frontend tests with coverage

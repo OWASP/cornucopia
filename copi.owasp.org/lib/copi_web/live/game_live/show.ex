@@ -97,10 +97,10 @@ defmodule CopiWeb.GameLive.Show do
       game.rounds_played + 1
     end
 
-    round_result = if params["round"] do
-      Want.integer(params["round"], min: 1, max: current_round)
-    else
+    round_result = if params["round"] in [nil, "current"] do
       {:ok, current_round}
+    else
+      Want.integer(params["round"], min: 1, max: current_round)
     end
 
     case round_result do

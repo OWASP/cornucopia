@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { getBlogposts } = vi.hoisted(() => ({
+const { getBlogposts, formatMock } = vi.hoisted(() => ({
     getBlogposts: vi.fn(),
+    formatMock: vi.fn((value: string) => value),
 }));
 
 vi.mock('../../domain/blogpost/blogpostController.js', () => ({
@@ -14,7 +15,7 @@ vi.mock('$lib/utils/cache.js', () => ({
 
 vi.mock('$lib/utils/text.js', () => ({
     Text: {
-        Format: (value: string) => value,
+        Format: formatMock,
     },
 }));
 
@@ -34,6 +35,8 @@ const createPost = (overrides: Record<string, unknown> = {}) => ({
 
 describe('GET /rss.xml', () => {
     beforeEach(() => {
+        formatMock.mockReset();
+        formatMock.mockImplementation((value: string) => value);
         getBlogposts.mockReturnValue([createPost()]);
     });
 
@@ -82,5 +85,28 @@ describe('GET /rss.xml', () => {
         const body = await response.text();
 
         expect(body).toContain('<description></description>');
+    });
+
+    it('preserves explicit front-matter titles verbatim without calling Text.Format', async () => {
+        formatMock.mockImplementation((value: string) => `Recased: ${value.toLowerCase()}`);
+        getBlogposts.mockReturnValue([
+            createPost({
+                title: 'OWASP Cornucopia Mobile App Edition v2.0',
+                hasCustomTitle: true,
+            }),
+            createPost({
+                title: 'why-play-cornucopia',
+                hasCustomTitle: false,
+                path: '20231210-why-play-cornucopia',
+            }),
+        ]);
+
+        const response = await GET();
+        const body = await response.text();
+
+        expect(formatMock).toHaveBeenCalledTimes(1);
+        expect(formatMock).toHaveBeenCalledWith('why-play-cornucopia');
+        expect(body).toContain('<title>OWASP Cornucopia Mobile App Edition v2.0</title>');
+        expect(body).toContain('<title>Recased: why-play-cornucopia</title>');
     });
 });

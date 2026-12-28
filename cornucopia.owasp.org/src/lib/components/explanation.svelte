@@ -12,5 +12,5 @@
 </script>
 
 <div lang={lang} dir={getDirection(lang)}>
-    <SvelteMarkdown renderers={renderersForGeneralUse} source={card.summary}></SvelteMarkdown>
+    <SvelteMarkdown renderers={renderersForGeneralUse} options={{ mangle: false }} source={card.summary}></SvelteMarkdown>
 </div>

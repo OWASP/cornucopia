@@ -124,6 +124,23 @@ class TextGetValidVersionChoices(unittest.TestCase):
         got_list = c.get_valid_version_choices()
         self.assertTrue(len(got_list) > 0)
 
+    def test_latest_resolves_only_selected_edition_latest_version(self) -> None:
+        c.convert_vars.args = argparse.Namespace(version="latest", edition="mobileapp")
+        self.assertEqual(c.get_valid_version_choices(), ["2.0"])
+
+        c.convert_vars.args = argparse.Namespace(version="latest", edition="eop")
+        self.assertEqual(c.get_valid_version_choices(), ["5.0"])
+
+        c.convert_vars.args = argparse.Namespace(version="latest", edition="all")
+        self.assertEqual(c.get_valid_version_choices("mobileapp"), ["2.0"])
+        self.assertEqual(c.get_valid_version_choices("eop"), ["5.0"])
+        self.assertEqual(c.get_valid_version_choices("webapp"), ["3.0"])
+
+    def test_latest_uses_numeric_version_comparison(self) -> None:
+        with patch.dict(c.convert_vars.EDITION_VERSION_MAP, {"mobileapp": {"1.9": "1.9", "1.10": "1.10"}}, clear=False):
+            c.convert_vars.args = argparse.Namespace(version="latest", edition="mobileapp")
+            self.assertEqual(c.get_valid_version_choices(), ["1.10"])
+
 
 class TestUpdateFromMeta(unittest.TestCase):
     def setUp(self) -> None:
@@ -1351,6 +1368,16 @@ class TestFileFilterHelpers(unittest.TestCase):
         self.assertTrue(c.is_mapping_file_for_version("mobileapp-mappings-2.0.yaml", "2.0", "mobileapp"))
         self.assertFalse(c.is_mapping_file_for_version("._mobileapp-mappings-2.0.yaml", "2.0", "mobileapp"))
         self.assertFalse(c.is_mapping_file_for_version("source/._mobileapp-mappings-2.0.yaml", "2.0", "mobileapp"))
+
+    def test_is_mapping_file_for_version_matches_the_version_exactly(self) -> None:
+        self.assertFalse(c.is_mapping_file_for_version("source/archive/webapp-mappings-2.00.yaml", "2.0", "webapp"))
+        self.assertTrue(c.is_mapping_file_for_version("source/archive/webapp-mappings-2.00.yaml", "2.00", "webapp"))
+        self.assertTrue(c.is_mapping_file_for_version("source/elevation-of-mlsec-mappings-1.0.yaml", "1.0", "mlsec"))
+
+    def test_is_lang_file_for_version_matches_the_version_exactly(self) -> None:
+        self.assertFalse(c.is_lang_file_for_version("source/archive/webapp-cards-2.00-en.yaml", "2.0", "en", "webapp"))
+        self.assertTrue(c.is_lang_file_for_version("source/archive/webapp-cards-2.00-en.yaml", "2.00", "en", "webapp"))
+        self.assertTrue(c.is_lang_file_for_version("source/webapp-cards-2.2-pt_br.yaml", "2.2", "pt_br", "webapp"))
 
     def test_is_lang_file_for_version_rejects_dot_and_appledouble_files(self) -> None:
         self.assertTrue(c.is_lang_file_for_version("mobileapp-cards-2.0-fa.yaml", "2.0", "fa", "mobileapp"))

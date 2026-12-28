@@ -18,7 +18,7 @@ import requests
 import yaml
 from pathlib import Path
 
-BASE_URL = os.environ.get("CORNUCOPIA_BASE_URL", "https://cornucopia.owasp.org")
+BASE_URL = os.environ.get("CORNUCOPIA_BASE_URL", "https://cornucopia.owasp.org").rstrip("/")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 APP_YAML = REPO_ROOT / "cornucopia.owasp.org" / "application.yaml"
@@ -35,7 +35,7 @@ def get_available_languages(edition: str, version: str, draft_languages: list) -
     Scans source/ for files matching {edition}-cards-{version}-{lang}.yaml
     and returns languages not in draft_languages.
     """
-    pattern = re.compile(rf"^{re.escape(edition)}-cards-{re.escape(version)}-([a-z]{{2}}(?:_[a-z]{{2}})?)\\.yaml$")
+    pattern = re.compile(rf"^{re.escape(edition)}-cards-{re.escape(version)}-([a-z]{{2}}(?:_[a-z]{{2}})?)\.yaml$")
     langs = []
     for f in SOURCE_DIR.iterdir():
         match = pattern.match(f.name)
@@ -43,7 +43,7 @@ def get_available_languages(edition: str, version: str, draft_languages: list) -
             lang = match.group(1)
             if lang not in draft_languages:
                 langs.append(lang)
-    return langs
+    return sorted(langs)
 
 
 def build_test_routes():

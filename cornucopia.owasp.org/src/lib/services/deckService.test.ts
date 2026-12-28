@@ -704,11 +704,16 @@ suits:
 
             const consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
-            deckService.getCardDataForEditionVersionLang('webapp', '2.2', 'en');
+            const firstLoad = deckService.getCardDataForEditionVersionLang('webapp', '2.2', 'en');
+            const secondLoad = deckService.getCardDataForEditionVersionLang('webapp', '2.2', 'en');
 
+            expect(consoleLogSpy).toHaveBeenCalledTimes(1);
             expect(consoleLogSpy).toHaveBeenCalledWith(
                 expect.stringContaining('Caching cards for webapp 2.2 en')
             );
+            expect(secondLoad).toBe(firstLoad);
+            expect(fs.readFileSync).toHaveBeenCalledTimes(3);
+            expect(DeckService['cache']).toHaveLength(1);
 
             consoleLogSpy.mockRestore();
         });

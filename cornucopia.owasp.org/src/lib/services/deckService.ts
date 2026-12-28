@@ -8,12 +8,20 @@ import type { Deck } from "$domain/deck/deck";
 import { MappingService } from "$lib/services/mappingService";
 import { DeckConfigService } from "$lib/services/deckConfigService";
 const __dirname = path.resolve(path.dirname(''));
+
+type DeckCacheEntry = {
+    edition?: string;
+    version: string;
+    lang: string;
+    data: Map<string, Card>;
+};
+
 export class DeckService {
 
     constructor() {
     }
     private static path: string = '/../source/';
-    private static cache: object[] = [];
+    private static cache: DeckCacheEntry[] = [];
     private static _decks: Deck[] | undefined;
     private static _latests: Deck[] | undefined;
 
@@ -125,6 +133,12 @@ export class DeckService {
     return cards; 
 } 
     public getCardDataForEditionVersionLang(edition: string, version: string, lang: string) {
+        const cached = DeckService.cache.find(
+            (deck) => deck.edition === edition && deck.version === version && deck.lang === lang
+        );
+        if (cached) {
+            return cached.data;
+        }
 
         const cards = new Map<string, Card>;
 

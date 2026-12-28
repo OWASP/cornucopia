@@ -10,6 +10,17 @@ from scripts.ci.dependency_safety import validate_hex_lock
 
 @unittest.skipUnless(shutil.which("elixir"), "Elixir is required for native lockfile validation")
 class HexValidationIntegrationTest(unittest.TestCase):
+    def test_supported_repository_lockfiles_validate_without_loading_project_code(self) -> None:
+        repository = Path(__file__).resolve().parents[3]
+        for filename in ("copi.owasp.org/mix.lock", "scripts/ci/vet-scanner/mix.lock"):
+            with self.subTest(filename=filename), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                lock = (repository / filename).read_bytes()
+                validate_hex_lock(base64.b64encode(lock).decode(), root)
+                self.assertEqual((root / "mix.lock").read_bytes(), lock)
+                self.assertTrue(json.loads((root / "dependencies.json").read_text(encoding="utf-8")))
+                self.assertFalse((root / "mix.exs").exists())
+
     def test_registry_and_git_sources_are_distinguished_without_loading_project_code(self) -> None:
         for lock, sources in [
             ('%{"registry": {:hex, :registry, "1.0", "checksum", [:mix], [], "hexpm", "checksum"}}', set()),

@@ -26,6 +26,7 @@
 /scripts/ci/vet-scanner/mix.lock
 /.github/workflows/
 /install_cornucopia_deps.txt
+/scripts/ci/guarddog-requirements.txt
 
 # Pipeline code and scanner inputs always require maintainer review.
 
