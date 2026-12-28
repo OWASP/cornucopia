@@ -2,6 +2,8 @@ defmodule CopiWeb.GameLive.GameFormHelpers do
   @companion_prefix "companion"
   @companion_editions ["webapp", "mobileapp"]
   @default_edition "webapp"
+  @default_language "en"
+  @language_names %{"en" => "English", "hi" => "हिन्दी"}
   @edition_options [
     {"Cornucopia Web (for web apps and APIs)", "webapp"},
     {"Cornucopia Mobile (for mobile apps)", "mobileapp"},
@@ -51,15 +53,61 @@ defmodule CopiWeb.GameLive.GameFormHelpers do
 
   defp resolve_edition_without_default(_), do: :error
 
-  def new_suit_catalog, do: %{decks: %{}, companion: nil}
+  def language_options(edition) do
+    for language <- available_languages(edition) do
+      {Map.get(@language_names, language, language), language}
+    end
+  end
 
-  def ensure_edition_in_catalog(catalog, edition) do
+  def language_or_default(edition, language) do
+    if language in available_languages(edition), do: language, else: @default_language
+  end
+
+  defp available_languages(edition) do
+    edition = normalize_edition(edition)
+    Copi.Cornucopia.available_languages(edition, CopiWeb.GameLive.Show.latest_version(edition))
+  end
+
+  @doc """
+  Loads the decks a form submission needs and returns the submitted suits.
+  Suit names differ between languages, so changing the language selects the whole deck again.
+  """
+  def prepare_submission(catalog, params, current_edition, current_language) do
+    source_edition = resolve_source_edition(params["suits_edition"], current_edition)
+    source_language = language_or_default(source_edition, params["suits_language"] || current_language)
+    edition = normalize_edition(params["edition"])
+    language = language_or_default(edition, params["language"])
+
+    catalog =
+      catalog
+      |> ensure_edition_in_catalog(source_edition, source_language)
+      |> ensure_edition_in_catalog(edition, language)
+
+    suits =
+      if edition == source_edition and language != source_language,
+        do: default_suits_from_catalog(catalog, edition) ++ selected_companion_suits(catalog, edition, params["suits"]),
+        else: params["suits"]
+
+    %{catalog: catalog, source_edition: source_edition, language: language, suits: suits}
+  end
+
+  defp selected_companion_suits(catalog, edition, suits) do
+    for {key, _label} <- companion_options_from_catalog(catalog, edition), key in List.wrap(suits), do: key
+  end
+
+  def new_suit_catalog, do: %{decks: %{}, languages: %{}, companion: nil}
+
+  def ensure_edition_in_catalog(catalog, edition, language \\ @default_language) do
     edition = normalize_edition(edition)
 
     catalog =
-      if Map.has_key?(catalog.decks, edition),
-        do: catalog,
-        else: put_in(catalog.decks[edition], format_list_of_suits_for_checkbox(edition))
+      if catalog.languages[edition] == language do
+        catalog
+      else
+        catalog
+        |> put_in([:decks, edition], format_list_of_suits_for_checkbox(edition, language))
+        |> put_in([:languages, edition], language)
+      end
 
     if edition in @companion_editions and is_nil(catalog.companion),
       do: %{catalog | companion: format_companion_suits_for_checkbox(edition)},
@@ -194,8 +242,8 @@ defmodule CopiWeb.GameLive.GameFormHelpers do
     |> Enum.reject(&(&1 == ""))
   end
 
-  def format_list_of_suits_for_checkbox(selected_edition) do
-    Copi.Cornucopia.get_suits_from_selected_deck(selected_edition)
+  def format_list_of_suits_for_checkbox(selected_edition, language \\ @default_language) do
+    Copi.Cornucopia.get_suits_from_selected_deck(selected_edition, language)
     |> Enum.sort()
     |> Enum.map(fn suit -> {"#{selected_edition}-#{suit}", String.capitalize(suit)} end)
   end

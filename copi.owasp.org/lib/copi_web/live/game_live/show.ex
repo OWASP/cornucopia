@@ -137,9 +137,15 @@ defmodule CopiWeb.GameLive.Show do
          |> put_flash(:error, "Cannot start game: At least 3 players are required to start.")
          |> assign(:game, game)}
 
+      game.language not in Copi.Cornucopia.available_languages(game.edition, latest_version(game.edition)) ->
+        {:noreply,
+         socket
+         |> put_flash(:error, "Cannot start game: The cards are not available in the language of this game. Please create a new game.")
+         |> assign(:game, game)}
+
       true ->
         # Valid player count (3+), proceed with game start
-        all_cards = Copi.Cornucopia.list_cards_shuffled(game.edition, game.suits, latest_version(game.edition))
+        all_cards = Copi.Cornucopia.list_cards_shuffled(game.edition, game.suits, latest_version(game.edition), game.language)
         players = game.players
         player_count = length(players)
         repo = repo_module()

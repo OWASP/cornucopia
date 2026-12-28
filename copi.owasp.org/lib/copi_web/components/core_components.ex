@@ -257,6 +257,7 @@ defmodule CopiWeb.CoreComponents do
   attr :checked, :boolean, doc: "the checked flag for checkbox inputs"
   attr :prompt, :string, default: nil, doc: "the prompt for select inputs"
   attr :options, :list, doc: "the options to pass to Phoenix.HTML.Form.options_for_select/2"
+  attr :options_lang, :string, default: nil, doc: "the language of the option labels for checkbox inputs"
   attr :multiple, :boolean, default: false, doc: "the multiple flag for select inputs"
 
   attr :rest, :global,
@@ -286,7 +287,7 @@ defmodule CopiWeb.CoreComponents do
           <input type="hidden" name={@name} value="" />
           <div class="mb-2"  :for={{label, value} <- @options}>
             <label
-              for={"#{@name}-#{value}"} class="text-lg">
+              for={"#{@name}-#{value}"} lang={@options_lang} class="text-lg">
               <input
                 type="checkbox"
                 id={"#{@name}-#{value}"}

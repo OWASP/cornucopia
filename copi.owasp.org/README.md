@@ -134,6 +134,18 @@ MULTILINGUAL_ENABLED=true
 
 Keep it off in production until the feature is finished.
 
+When it is on, the form for creating a game lets you choose the language of the cards. Website App 3.0 is available in Hindi. Companion cards are always in English. If you turn the setting off again, games in another language that have not started yet cannot be started.
+
+### Adding a language to a deck
+
+The deck has to be the version Copi plays, see `latest_version/1` in `lib/copi_web/live/game_live/show.ex`.
+
+1. Copy the translation from `source/` to `priv/repo/cornucopia/`, for example `webapp-cards-3.0-es.yaml`.
+2. Add a migration that loads the file, like `priv/repo/migrations/20261228110001_populate_webapp3_hi_cards.exs`.
+3. Add the name of the language to `@language_names` in `lib/copi_web/live/game_live/game_form_helpers.ex`.
+4. If the deck has never been translated in Copi before, check that its suits are in `@suit_classes` in `lib/copi/cornucopia/card.ex`.
+5. Run `mix test`. It checks that the translation has the same suits, card ids and values as the English deck.
+
 ## More about Phoenix
 
   * Official website: [https://www.phoenixframework.org/](https://www.phoenixframework.org/)
