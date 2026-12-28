@@ -1,6 +1,91 @@
 defmodule CopiWeb.GameLive.GameFormHelpers do
   @companion_prefix "companion"
   @companion_editions ["webapp", "mobileapp"]
+  @default_edition "webapp"
+  @edition_options [
+    {"Cornucopia Web (for web apps and APIs)", "webapp"},
+    {"Cornucopia Mobile (for mobile apps)", "mobileapp"},
+    {"Elevation of Privilege (for cloud platforms, infrastructure, apps, anything!)", "eop"},
+    {"Elevation of MLSec (for machine learning)", "mlsec"},
+    {"OWASP Cumulus (for DevOps and Cloud projects)", "cumulus"},
+    {"Digital Benefits Deck (for digital welfare services)", "dbd"}
+  ]
+  @supported_editions Enum.map(@edition_options, fn {_label, value} -> value end)
+
+  def edition_options, do: @edition_options
+  def companion_edition?(edition), do: normalize_edition(edition) in @companion_editions
+
+  def resolve_edition(nil), do: {:ok, @default_edition}
+
+  def resolve_edition(edition) when is_binary(edition) do
+    case String.trim(edition) do
+      "" -> {:ok, @default_edition}
+      trimmed when trimmed in @supported_editions -> {:ok, trimmed}
+      _unsupported -> {:error, :unsupported_edition}
+    end
+  end
+
+  def resolve_edition(_edition), do: {:error, :invalid_edition}
+
+  def normalize_edition(edition) when is_binary(edition) do
+    case String.trim(edition) do
+      "" -> @default_edition
+      trimmed when trimmed in @supported_editions -> trimmed
+      _unsupported -> @default_edition
+    end
+  end
+
+  def normalize_edition(_), do: @default_edition
+
+  def resolve_source_edition(suits_edition, fallback_edition) do
+    case resolve_edition_without_default(suits_edition) do
+      {:ok, edition} -> edition
+      :error -> normalize_edition(fallback_edition)
+    end
+  end
+
+  defp resolve_edition_without_default(edition) when is_binary(edition) do
+    trimmed = String.trim(edition)
+    if trimmed in @supported_editions, do: {:ok, trimmed}, else: :error
+  end
+
+  defp resolve_edition_without_default(_), do: :error
+
+  def new_suit_catalog, do: %{decks: %{}, companion: nil}
+
+  def ensure_edition_in_catalog(catalog, edition) do
+    edition = normalize_edition(edition)
+
+    catalog =
+      if Map.has_key?(catalog.decks, edition),
+        do: catalog,
+        else: put_in(catalog.decks[edition], format_list_of_suits_for_checkbox(edition))
+
+    if edition in @companion_editions and is_nil(catalog.companion),
+      do: %{catalog | companion: format_companion_suits_for_checkbox(edition)},
+      else: catalog
+  end
+
+  def deck_options_from_catalog(catalog, edition) do
+    Map.fetch!(catalog.decks, normalize_edition(edition))
+  end
+
+  def companion_options_from_catalog(catalog, edition) do
+    if companion_edition?(edition), do: catalog.companion || [], else: []
+  end
+
+  def default_suits_from_catalog(catalog, edition) do
+    catalog
+    |> deck_options_from_catalog(edition)
+    |> Enum.map(fn {key, _label} -> key end)
+  end
+
+  def allowed_suits_from_catalog(catalog, edition) do
+    default_suits_from_catalog(catalog, edition) ++
+      (catalog
+       |> companion_options_from_catalog(edition)
+       |> Enum.map(fn {key, _label} -> key end))
+  end
 
   def generate_suit_list_formatted_for_checkbox(edition) do
     format_list_of_suits_for_checkbox(edition)
@@ -11,12 +96,102 @@ defmodule CopiWeb.GameLive.GameFormHelpers do
     generate_suit_list_formatted_for_checkbox(edition)
   end
 
+  def current_form_edition(assigns) do
+    selected_edition(assigns)
+  end
+
+  def resolve_checkbox_suits_with_catalog(catalog, edition, _source_edition, nil) do
+    default_checkbox_suits_from_catalog(catalog, edition)
+  end
+
+  def resolve_checkbox_suits_with_catalog(catalog, edition, source_edition, suits) when is_list(suits) do
+    edition = normalize_edition(edition)
+    source_edition = normalize_edition(source_edition)
+
+    if Enum.all?(suits, &(&1 == "")) do
+      if edition != source_edition do
+        default_checkbox_suits_from_catalog(catalog, edition)
+      else
+        {:error, :no_playable_suits}
+      end
+    else
+      non_blank = Enum.reject(suits, &(&1 == ""))
+      allowed = MapSet.new(allowed_suits_from_catalog(catalog, edition))
+      source_allowed = MapSet.new(allowed_suits_from_catalog(catalog, source_edition))
+
+      valid_checkbox_suits =
+        non_blank
+        |> Enum.filter(&(is_binary(&1) and MapSet.member?(allowed, &1)))
+        |> Enum.uniq()
+
+      cond do
+        edition != source_edition and switched_from_previous_edition?(non_blank, allowed, source_allowed) ->
+          with {:ok, defaults} <- default_checkbox_suits_from_catalog(catalog, edition) do
+            {:ok, Enum.uniq(defaults ++ valid_checkbox_suits)}
+          end
+
+        valid_checkbox_suits != [] ->
+          {:ok, valid_checkbox_suits}
+
+        true ->
+          {:error, :no_playable_suits}
+      end
+    end
+  end
+
+  def resolve_checkbox_suits_with_catalog(_catalog, _edition, _source_edition, _malformed_suits) do
+    {:error, :no_playable_suits}
+  end
+
+  def resolve_checkbox_suits(edition, source_edition, raw_suits) do
+    new_suit_catalog()
+    |> ensure_edition_in_catalog(edition)
+    |> ensure_edition_in_catalog(source_edition)
+    |> resolve_checkbox_suits_with_catalog(edition, source_edition, raw_suits)
+  end
+
+  def resolve_suits_for_save_with_catalog(catalog, edition, source_edition, raw_suits) do
+    with {:ok, checkbox_suits} <- resolve_checkbox_suits_with_catalog(catalog, edition, source_edition, raw_suits) do
+      {:ok, checkbox_suits, Enum.uniq(format_suits_before_saving_game(checkbox_suits))}
+    end
+  end
+
+  def resolve_suits_for_save(edition, raw_suits) do
+    resolve_suits_for_save(edition, edition, raw_suits)
+  end
+
+  def resolve_suits_for_save(edition, source_edition, raw_suits) do
+    new_suit_catalog()
+    |> ensure_edition_in_catalog(edition)
+    |> ensure_edition_in_catalog(source_edition)
+    |> resolve_suits_for_save_with_catalog(edition, source_edition, raw_suits)
+  end
+
+  def format_suits_before_saving_game(edition, suits) do
+    case resolve_suits_for_save(edition, edition, suits) do
+      {:ok, _checkbox_suits, persisted_suits} -> persisted_suits
+      {:error, :no_playable_suits} -> []
+    end
+  end
+
+  defp default_checkbox_suits_from_catalog(catalog, edition) do
+    suits = default_suits_from_catalog(catalog, edition)
+    if suits == [], do: {:error, :no_playable_suits}, else: {:ok, suits}
+  end
+
+  defp switched_from_previous_edition?(non_blank, allowed, source_allowed) do
+    Enum.all?(non_blank, &(is_binary(&1) and MapSet.member?(source_allowed, &1))) and
+      Enum.any?(non_blank, &(not MapSet.member?(allowed, &1)))
+  end
+
   def format_suits_before_saving_game(suits) do
     regex = ~r/\A\w+-/
 
     suits
-    |> Enum.filter(fn str -> str != "" end)
+    |> List.wrap()
+    |> Enum.filter(&is_binary/1)
     |> Enum.map(fn suit -> String.replace(suit, regex, "") end)
+    |> Enum.reject(&(&1 == ""))
   end
 
   def format_list_of_suits_for_checkbox(selected_edition) do
@@ -31,28 +206,6 @@ defmodule CopiWeb.GameLive.GameFormHelpers do
   end
 
   def format_companion_suits_for_checkbox(_edition), do: []
-
-  def display_appropriate_suits_list(edition, suits) do
-    selected_suits = Enum.reject(suits, &(&1 == ""))
-
-    cond do
-      selected_suits == [] ->
-        generate_selected_suits_for_new_game(edition)
-
-      Enum.any?(selected_suits, &other_edition_suit?(&1, edition)) ->
-        generate_selected_suits_for_new_game(edition)
-
-      Enum.any?(selected_suits, &String.starts_with?(&1, "#{edition}-")) ->
-        suits
-
-      edition in @companion_editions and
-          Enum.all?(selected_suits, &String.starts_with?(&1, "#{@companion_prefix}-")) ->
-        suits
-
-      true ->
-        generate_selected_suits_for_new_game(edition)
-    end
-  end
 
   def get_suits_from_selected_deck(assigns) do
     assigns
@@ -71,16 +224,19 @@ defmodule CopiWeb.GameLive.GameFormHelpers do
   end
 
   defp selected_edition(assigns) do
-    if assigns.form.source.changes == nil || assigns.form.source.changes == %{} do
-      "webapp"
-    else
-      assigns.form.source.changes.edition
-    end
-  end
+    case assigns[:form] do
+      %{source: %Ecto.Changeset{} = changeset} ->
+        changeset
+        |> Ecto.Changeset.get_field(:edition)
+        |> normalize_edition()
 
-  defp other_edition_suit?(suit, edition) do
-    String.contains?(suit, "-") and
-      !String.starts_with?(suit, "#{edition}-") and
-      !String.starts_with?(suit, "#{@companion_prefix}-")
+      %{source: %{changes: changes}} when is_map(changes) ->
+        changes
+        |> Map.get(:edition)
+        |> normalize_edition()
+
+      _ ->
+        @default_edition
+    end
   end
 end

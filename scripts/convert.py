@@ -1000,6 +1000,45 @@ def get_suit_tags_and_key(key: str, edition: str) -> Tuple[List[str], str]:
     return suit_tags, suit_key
 
 
+def _get_input_template_doc(args_input_file: str, input_is_absolute: bool) -> str:
+    """Find the --inputfile template under BASE_PATH or its parent; return it unchanged if absolute or not found."""
+    if input_is_absolute:
+        return args_input_file
+    if os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file):
+        return os.path.normpath(convert_vars.BASE_PATH + os.sep + args_input_file)
+    if os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file.replace(".." + os.sep, "")):
+        return os.path.normpath(convert_vars.BASE_PATH + os.sep + args_input_file.replace(".." + os.sep, ""))
+    if args_input_file.find("..") == -1 and os.path.isfile(
+        convert_vars.BASE_PATH + os.sep + ".." + os.sep + args_input_file
+    ):
+        return os.path.normpath(convert_vars.BASE_PATH + os.sep + ".." + os.sep + args_input_file)
+    if os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file.replace("scripts" + os.sep, "")):
+        return os.path.normpath(convert_vars.BASE_PATH + os.sep + args_input_file.replace("scripts" + os.sep, ""))
+    logging.debug(f" --- Template_doc NOT found. Input File = {args_input_file}")
+    return args_input_file
+
+
+def _get_default_template_doc(layout: str, template: str, edition: str, language: str, sfile_ext: str) -> str:
+    """Return the path of the language-specific default template, or the generic one if it doesn't exist."""
+    base_template = (
+        convert_vars.BASE_PATH
+        + os.sep
+        + convert_vars.DEFAULT_TEMPLATE_FILENAME.replace("edition", edition)
+        .replace("layout", layout)
+        .replace("document_template", template)
+    )
+    # Build language-specific path (e.g. ..._bridge_en.odt)
+    lang_template_doc = os.path.normpath(base_template.replace("_lang", "_" + language) + "." + sfile_ext)
+    # Build generic fallback path (e.g. ..._bridge_lang.odt)
+    generic_template_doc = os.path.normpath(base_template + "." + sfile_ext)
+
+    if os.path.isfile(lang_template_doc):
+        logging.info(f" --- Using language-specific template: {lang_template_doc}")
+        return lang_template_doc
+    logging.info(f" --- Using generic template (no language-specific found): {generic_template_doc}")
+    return generic_template_doc
+
+
 def get_template_for_edition(
     layout: str = "guide", template: str = "bridge", edition: str = "webapp", language: str = "en"
 ) -> str:
@@ -1011,46 +1050,9 @@ def get_template_for_edition(
     if layout == "guide":
         sfile_ext = "odt"
     if args_input_file:
-        # Input file was specified
-        if input_is_absolute:
-            template_doc = args_input_file
-        elif os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file):
-            template_doc = os.path.normpath(convert_vars.BASE_PATH + os.sep + args_input_file)
-        elif os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file.replace(".." + os.sep, "")):
-            template_doc = os.path.normpath(
-                convert_vars.BASE_PATH + os.sep + args_input_file.replace(".." + os.sep, "")
-            )
-        elif args_input_file.find("..") == -1 and os.path.isfile(
-            convert_vars.BASE_PATH + os.sep + ".." + os.sep + args_input_file
-        ):
-            template_doc = os.path.normpath(convert_vars.BASE_PATH + os.sep + ".." + os.sep + args_input_file)
-        elif os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file.replace("scripts" + os.sep, "")):
-            template_doc = os.path.normpath(
-                convert_vars.BASE_PATH + os.sep + args_input_file.replace("scripts" + os.sep, "")
-            )
-        else:
-            template_doc = args_input_file
-            logging.debug(f" --- Template_doc NOT found. Input File = {args_input_file}")
+        template_doc = _get_input_template_doc(args_input_file, input_is_absolute)
     else:
-        # No input file specified - try language-specific template first, then fall back to generic
-        base_template = (
-            convert_vars.BASE_PATH
-            + os.sep
-            + convert_vars.DEFAULT_TEMPLATE_FILENAME.replace("edition", edition)
-            .replace("layout", layout)
-            .replace("document_template", template)
-        )
-        # Build language-specific path (e.g. ..._bridge_en.odt)
-        lang_template_doc = os.path.normpath(base_template.replace("_lang", "_" + language) + "." + sfile_ext)
-        # Build generic fallback path (e.g. ..._bridge_lang.odt)
-        generic_template_doc = os.path.normpath(base_template + "." + sfile_ext)
-
-        if os.path.isfile(lang_template_doc):
-            template_doc = lang_template_doc
-            logging.info(f" --- Using language-specific template: {lang_template_doc}")
-        else:
-            template_doc = generic_template_doc
-            logging.info(f" --- Using generic template (no language-specific found): {generic_template_doc}")
+        template_doc = _get_default_template_doc(layout, template, edition, language, sfile_ext)
 
     template_doc = template_doc.replace("\\ ", " ")
     if not input_is_absolute:

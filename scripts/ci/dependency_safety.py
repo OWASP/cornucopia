@@ -30,6 +30,7 @@ from scripts.ci.github import GitHub, NoRedirect, output
 STATUS = "Dependency safety"
 MARKER = "<!-- dependency-safety:first:"
 FOLLOW_UP = "<!-- dependency-safety:follow-up -->"
+HEX_LOCKFILES = ("copi.owasp.org/mix.lock", "scripts/ci/vet-scanner/mix.lock")
 DEFAULT_GUARDDOG_RATE_LIMIT = (
     r"(?:Network error: 429 Client Error: Too Many Requests for url: (?P<url>https://\S+)\r?\n"
     r"Failed to download new cache data from (?P=url)\r?\n?)+"
@@ -346,6 +347,17 @@ def added_action_manifests(diff: list[dict[str, Any]]) -> set[str]:
     return {entry["manifest"] for entry in diff if entry["change_type"] == "added" and entry["ecosystem"] == "actions"}
 
 
+def hex_manifest_findings(files: list[dict[str, Any]]) -> list[str]:
+    manual_review = []
+    for file in files:
+        for name in filter(None, [file["filename"], file.get("previous_filename")]):
+            if dependency_kind(name) == "hex" and name not in HEX_LOCKFILES:
+                manual_review.append(
+                    f"{name}: executable Mix manifest or unsupported Mix project requires manual source review."
+                )
+    return manual_review
+
+
 def dependency_policy(files: list[dict[str, Any]], diff: list[dict[str, Any]]) -> dict[str, Any]:
     packages, usable = [], added_action_manifests(diff)
     manual_review: list[str] = []
@@ -353,7 +365,7 @@ def dependency_policy(files: list[dict[str, Any]], diff: list[dict[str, Any]]) -
     for entry in diff:
         if entry["change_type"] != "added" or entry["ecosystem"] == "actions":
             continue
-        if entry["ecosystem"] == "hex" and entry["manifest"] == "copi.owasp.org/mix.lock":
+        if entry["ecosystem"] == "hex" and entry["manifest"] in HEX_LOCKFILES:
             continue
         if entry["ecosystem"] not in {"npm", "pip"}:
             manual_review.append(f"{entry['manifest']}: unsupported dependency ecosystem {entry['ecosystem']}.")
@@ -368,12 +380,7 @@ def dependency_policy(files: list[dict[str, Any]], diff: list[dict[str, Any]]) -
                 f"{entry['manifest']}: {entry['name']}@{entry['version']} is not an unambiguous "
                 "default-registry version; review its source separately."
             )
-    for file in files:
-        for name in filter(None, [file["filename"], file.get("previous_filename")]):
-            if dependency_kind(name) == "hex" and name != "copi.owasp.org/mix.lock":
-                manual_review.append(
-                    f"{name}: executable Mix manifest or unsupported Mix project requires manual source review."
-                )
+    manual_review.extend(hex_manifest_findings(files))
     warnings.extend(coverage_findings(files, diff, usable))
     selected = packages_from_diff(
         [
@@ -396,7 +403,7 @@ def coverage_findings(files: list[dict[str, Any]], diff: list[dict[str, Any]], u
             kind = dependency_kind(name)
             if not kind and not any(entry["manifest"] == name for entry in diff):
                 continue
-            if name == "copi.owasp.org/mix.lock" and file["status"] != "removed":
+            if name in HEX_LOCKFILES and file["status"] != "removed":
                 continue
             if kind == "hex":
                 continue
@@ -646,6 +653,16 @@ def pip_manifest_packages(
     return selected, skipped, problems
 
 
+def npm_lock_root(filename: str, lock: dict[str, Any], pnpm: bool) -> dict[str, Any]:
+    roots = lock.get("importers") if pnpm else lock.get("packages")
+    if not isinstance(roots, dict):
+        raise ValueError(f"{filename}: invalid companion lockfile")
+    groups = roots.get(".") if pnpm else roots.get("")
+    if not isinstance(groups, dict):
+        raise ValueError(f"{filename}: missing companion lockfile root")
+    return groups
+
+
 def npm_manifest_packages(
     filename: str, content: str, lock_name: str, lock_content: str
 ) -> tuple[list[dict[str, str]], dict[str, str], list[str]]:
@@ -657,12 +674,7 @@ def npm_manifest_packages(
     locked, _ = locked_packages(lock_name, lock_content)
     available = {(item["name"], item["version"]): item for item in locked}
     pnpm = lock_name.endswith("pnpm-lock.yaml")
-    roots = lock.get("importers") if pnpm else lock.get("packages")
-    if not isinstance(roots, dict):
-        raise ValueError(f"{filename}: invalid companion lockfile")
-    groups = roots.get(".") if pnpm else roots.get("")
-    if not isinstance(groups, dict):
-        raise ValueError(f"{filename}: missing companion lockfile root")
+    groups = npm_lock_root(filename, lock, pnpm)
     selected: list[dict[str, str]] = []
     skipped: dict[str, str] = {}
     problems = []
@@ -732,7 +744,7 @@ def prepare_lockfiles(
     if missing:
         raise ValueError(f"Expected lockfiles are missing from the trusted checkout: {sorted(missing)}")
     for filename in inventory:
-        if filename not in SETTINGS.lockfiles and filename != "copi.owasp.org/mix.lock":
+        if filename not in SETTINGS.lockfiles and filename not in HEX_LOCKFILES:
             policy["warnings"].append(f"{filename}: lockfile is not included in the diff scan inventory.")
     lock_files = []
     for filename in SETTINGS.scan_inputs:
@@ -773,14 +785,14 @@ def prepare(github: GitHub) -> None:
         raise ValueError("Incomplete pull request file list")
     diff = github.repo(f"dependency-graph/compare/{base}...{head}")
     policy = dependency_policy(files, diff)
-    lock_path = "copi.owasp.org/mix.lock"
-    hex_lock = next((file for file in files if file["filename"] == lock_path and file["status"] != "removed"), None)
-    if any(
-        (file["filename"] == lock_path and file["status"] == "removed")
-        or (file.get("previous_filename") == lock_path and file["filename"] != lock_path)
-        for file in files
-    ):
-        policy["manualReview"].append(f"{lock_path}: removed or moved lockfile requires manual review.")
+    hex_locks = [file for file in files if file["filename"] in HEX_LOCKFILES and file["status"] != "removed"]
+    for lock_path in HEX_LOCKFILES:
+        if any(
+            (file["filename"] == lock_path and file["status"] == "removed")
+            or (file.get("previous_filename") == lock_path and file["filename"] != lock_path)
+            for file in files
+        ):
+            policy["manualReview"].append(f"{lock_path}: removed or moved lockfile requires manual review.")
     sources: list[dict[str, str | None]] = []
     workflows: list[dict[str, str | None]] = []
     for file in files:
@@ -827,17 +839,25 @@ def prepare(github: GitHub) -> None:
     )
     output("packages", policy["packages"])
     output("needs_scan", needs_scan)
-    output("needs_hex", hex_lock is not None)
-    if hex_lock is not None:
+    output("needs_hex", bool(hex_locks))
+    if hex_locks:
+        details["hexLocks"] = []
+    for hex_lock in hex_locks:
+        lock_path = hex_lock["filename"]
         lock = read_content(github, lock_path, head).encode()
         baseline = (
             "%{}"
             if hex_lock["status"] == "added"
             else read_content(github, hex_lock.get("previous_filename") or lock_path, base)
         )
-        details["hexLockSha256"] = hashlib.sha256(lock).hexdigest()
-        details["hexLock"] = base64.b64encode(lock).decode()
-        details["hexBaseline"] = base64.b64encode(baseline.encode()).decode()
+        details["hexLocks"].append(
+            {
+                "filename": lock_path,
+                "sha256": hashlib.sha256(lock).hexdigest(),
+                "lock": base64.b64encode(lock).decode(),
+                "baseline": base64.b64encode(baseline.encode()).decode(),
+            }
+        )
     audit("context", **details)
 
 
@@ -1701,7 +1721,8 @@ def escape_markdown(value: str) -> str:
 
 def hex_finding_line(item: dict[str, Any]) -> str:
     severity = f" ({escape_markdown(item['severity'])})" if item.get("severity") else ""
-    return f"- Hex audit{severity}: {escape_markdown(item['message'])}"
+    lockfile = f" [{escape_markdown(item['lockfile'])}]" if item.get("lockfile") else ""
+    return f"- Hex audit{severity}{lockfile}: {escape_markdown(item['message'])}"
 
 
 def guarddog_score_alert(displayed: list[dict[str, Any]], total: int) -> list[str]:
@@ -1726,8 +1747,9 @@ def guarddog_score_alert(displayed: list[dict[str, Any]], total: int) -> list[st
 def vet_finding_line(item: dict[str, Any]) -> str:
     findings = item.get("findings", [])
     detail = f"; {len(findings)} source finding(s)" if findings else ""
+    lockfile = f" [{escape_markdown(item['lockfile'])}]" if item.get("lockfile") else ""
     return (
-        f"- Vet: {escape_markdown(item['name'])} {escape_markdown(item['version'])}: "
+        f"- Vet{lockfile}: {escape_markdown(item['name'])} {escape_markdown(item['version'])}: "
         f"risk score {item['risk_score']}/100 ({escape_markdown(item['risk_level'])}){detail}"
     )
 
@@ -1812,7 +1834,7 @@ def comment_body(
             "and GitHub Actions references."
         ),
         (
-            "Hex audit checked the complete Copi lockfile for advisories and retired packages."
+            "Hex audit checked the changed Hex lockfiles for advisories and retired packages."
             if hex_report["scanned"]
             else "Hex audit was not completed or was not needed."
         ),
@@ -1988,6 +2010,38 @@ def complete(github: GitHub) -> None:
     github.status(pr["head"]["sha"], STATUS, "success", f"base:{pr['base']['sha']}")
 
 
+def scan_hex_locks(command: str, locks: list[dict[str, str]]) -> dict[str, Any]:
+    if not locks:
+        raise ValueError("No Hex lockfiles were prepared for scanning")
+    combined: dict[str, Any] = {
+        "scanned": True if command == "hex" else 0,
+        "findings": [],
+        "manualReview": [],
+        "warnings": [],
+    }
+    for item in locks:
+        filename = item["filename"]
+        if filename not in HEX_LOCKFILES:
+            raise ValueError("Unexpected Hex lockfile in scan inputs")
+        try:
+            result = scan_vet(item["lock"]) if command == "vet" else scan_hex(item["lock"], item["baseline"])
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            if command == "hex":
+                combined["scanned"] = False
+            warning = f"{filename}: {command} scan incomplete: {error}"
+            logging.warning("%s", json.dumps(warning))
+            combined["warnings"].append(warning)
+            continue
+        if command == "hex":
+            combined["scanned"] = combined["scanned"] and result["scanned"]
+        else:
+            combined["scanned"] += result["scanned"]
+        combined["findings"].extend({**finding, "lockfile": filename} for finding in result["findings"])
+        for field in ("manualReview", "warnings"):
+            combined[field].extend(f"{filename}: {message}" for message in result.get(field, []))
+    return combined
+
+
 def run_scanner(command: str) -> None:
     try:
         result: dict[str, Any]
@@ -2004,11 +2058,7 @@ def run_scanner(command: str) -> None:
                 result = (
                     scan_guarddog(json.loads(os.environ["PACKAGES"]), context)
                     if command == "guarddog"
-                    else (
-                        scan_vet(context["hexLock"])
-                        if command == "vet"
-                        else scan_hex(context["hexLock"], context["hexBaseline"])
-                    )
+                    else scan_hex_locks(command, context["hexLocks"])
                 )
         else:
             result = scan_vet("") if command == "vet" else scan_hex("")

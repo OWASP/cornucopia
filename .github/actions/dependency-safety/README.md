@@ -91,7 +91,11 @@ It copies bundled feeds into `RUNNER_TEMP/guarddog-top-packages` and sets
 `GUARDDOG_TOP_PACKAGES_CACHE_LOCATION` for later steps through `GITHUB_ENV`. Restored feeds take
 precedence over the bundled fallback; `date` preserves the existing daily UTC cache key.
 
-The `vet` command validates the Copi lockfile as literal data, downloads only listed Hex package tarballs at
+The `hex` and `vet` commands scan each changed lockfile from `copi.owasp.org/mix.lock` and
+`scripts/ci/vet-scanner/mix.lock`. Findings identify the originating lockfile. Removed or moved lockfiles
+require manual review. Vet itself is installed from the trusted base revision, not the PR's scanner project.
+
+The `vet` command validates each selected lockfile as literal data, downloads only listed Hex package tarballs at
 their locked versions, and writes them into an isolated temporary dependency tree. It runs the pinned Vet
 task from the trusted, hash-locked scanner project against that tree without loading the PR's `mix.exs`, compiling target dependencies, or installing
 project dependencies. Git and non-default registry entries are excluded from the fetched tree and require

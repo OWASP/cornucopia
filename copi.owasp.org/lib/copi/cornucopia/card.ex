@@ -17,6 +17,7 @@ defmodule Copi.Cornucopia.Card do
     field :owasp_scp, {:array, :string}
     field :owasp_devguide, {:array, :string}
     field :safecode, {:array, :string}
+    field :suit_id, :string
     field :value, :string
     field :version, :string
     field :biml, :string
@@ -28,7 +29,7 @@ defmodule Copi.Cornucopia.Card do
   @doc false
   def changeset(card, attrs) do
     card
-    |> cast(attrs, [:category, :value, :description, :misc, :edition, :external_id, :language, :version, :owasp_scp, :owasp_devguide, :owasp_asvs, :owasp_appsensor, :capec, :safecode, :owasp_mastg, :owasp_masvs, :biml, :url])
+    |> cast(attrs, [:category, :value, :description, :misc, :edition, :external_id, :language, :version, :owasp_scp, :owasp_devguide, :owasp_asvs, :owasp_appsensor, :capec, :safecode, :owasp_mastg, :owasp_masvs, :biml, :url, :suit_id])
     |> validate_required([:category, :value, :description, :misc, :edition, :external_id, :language, :version, :owasp_scp, :owasp_devguide, :owasp_asvs, :owasp_appsensor, :capec, :safecode, :owasp_mastg, :owasp_masvs])
   end
 end
