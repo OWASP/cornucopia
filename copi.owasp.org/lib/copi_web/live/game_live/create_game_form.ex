@@ -32,7 +32,12 @@ defmodule CopiWeb.GameLive.CreateGameForm do
           >
         </.input>
 
+        <%= if length(@language_options) > 1 do %>
+          <.input field={@form[:language]} type="select" label={gettext("Choose the language of the cards")} options={@language_options} />
+        <% end %>
+
         <input type="hidden" name="game[suits_edition]" value={@current_edition} />
+        <input type="hidden" name="game[suits_language]" value={@current_language} />
 
         <.input field={@form[:suits]} label={gettext("Select the suits you want to play:")} multiple={true} type="checkbox" options={@suit_options} />
 
@@ -78,66 +83,49 @@ defmodule CopiWeb.GameLive.CreateGameForm do
   @impl true
   def handle_event("validate", %{"game" => game_params}, socket) do
     base_game = socket.assigns[:game] || %Game{}
-    previous_edition = GameFormHelpers.current_form_edition(socket.assigns)
-    source_edition = GameFormHelpers.resolve_source_edition(game_params["suits_edition"], previous_edition)
-    catalog = GameFormHelpers.ensure_edition_in_catalog(socket.assigns.suit_catalog, source_edition)
 
-    {catalog, changeset} =
+    %{catalog: catalog, source_edition: source_edition, language: language, suits: suits} =
+      prepare_submission(socket, game_params)
+
+    changeset =
       case GameFormHelpers.resolve_edition(game_params["edition"]) do
         {:ok, edition} ->
-          catalog = GameFormHelpers.ensure_edition_in_catalog(catalog, edition)
+          case GameFormHelpers.resolve_checkbox_suits_with_catalog(catalog, edition, source_edition, suits) do
+            {:ok, checkbox_suits} ->
+              base_game
+              |> Cornucopia.change_game(%{
+                edition: edition,
+                language: language,
+                name: game_params["name"],
+                suits: checkbox_suits
+              })
 
-          changeset =
-            case GameFormHelpers.resolve_checkbox_suits_with_catalog(
-                   catalog,
-                   edition,
-                   source_edition,
-                   game_params["suits"]
-                 ) do
-              {:ok, checkbox_suits} ->
-                base_game
-                |> Cornucopia.change_game(%{
-                  edition: edition,
-                  name: game_params["name"],
-                  suits: checkbox_suits
-                })
-
-              {:error, :no_playable_suits} ->
-                base_game
-                |> Cornucopia.change_game(%{
-                  edition: edition,
-                  name: game_params["name"],
-                  suits: []
-                })
-                |> Ecto.Changeset.add_error(:suits, "Select at least one playable suit")
-            end
-
-          {catalog, changeset}
+            {:error, :no_playable_suits} ->
+              base_game
+              |> Cornucopia.change_game(%{
+                edition: edition,
+                language: language,
+                name: game_params["name"],
+                suits: []
+              })
+              |> Ecto.Changeset.add_error(:suits, "Select at least one playable suit")
+          end
 
         {:error, _reason} ->
-          catalog = GameFormHelpers.ensure_edition_in_catalog(catalog, "webapp")
-
           fallback_suits =
-            case GameFormHelpers.resolve_checkbox_suits_with_catalog(
-                   catalog,
-                   "webapp",
-                   source_edition,
-                   game_params["suits"]
-                 ) do
+            case GameFormHelpers.resolve_checkbox_suits_with_catalog(catalog, "webapp", source_edition, suits) do
               {:ok, checkbox_suits} -> checkbox_suits
               {:error, :no_playable_suits} -> []
             end
 
-          changeset =
-            base_game
-            |> Cornucopia.change_game(%{
-              edition: "webapp",
-              name: game_params["name"],
-              suits: fallback_suits
-            })
-            |> Ecto.Changeset.add_error(:edition, "is invalid")
-
-          {catalog, changeset}
+          base_game
+          |> Cornucopia.change_game(%{
+            edition: "webapp",
+            language: language,
+            name: game_params["name"],
+            suits: fallback_suits
+          })
+          |> Ecto.Changeset.add_error(:edition, "is invalid")
       end
 
     socket = assign(socket, :suit_catalog, catalog)
@@ -149,11 +137,13 @@ defmodule CopiWeb.GameLive.CreateGameForm do
 
     case RateLimiter.check_rate(ip, :game_creation) do
       {:error, :rate_limit_exceeded} ->
+        catalog = GameFormHelpers.ensure_edition_in_catalog(socket.assigns.suit_catalog, "webapp")
+
         reset_changeset =
           Cornucopia.change_game(%Game{
             edition: "",
             name: "",
-            suits: GameFormHelpers.default_suits_from_catalog(socket.assigns.suit_catalog, "webapp")
+            suits: GameFormHelpers.default_suits_from_catalog(catalog, "webapp")
           })
 
         send(
@@ -171,25 +161,22 @@ defmodule CopiWeb.GameLive.CreateGameForm do
   defp save_after_rate_check(socket, game_params) do
     base_game = socket.assigns[:game] || %Game{}
     previous_edition = GameFormHelpers.current_form_edition(socket.assigns)
-    source_edition = GameFormHelpers.resolve_source_edition(game_params["suits_edition"], previous_edition)
 
     case GameFormHelpers.resolve_edition(game_params["edition"]) do
       {:ok, edition} ->
-        catalog =
-          socket.assigns.suit_catalog
-          |> GameFormHelpers.ensure_edition_in_catalog(source_edition)
-          |> GameFormHelpers.ensure_edition_in_catalog(edition)
+        %{catalog: catalog, source_edition: source_edition, language: language, suits: suits} =
+          prepare_submission(socket, game_params)
 
         socket = assign(socket, :suit_catalog, catalog)
 
-        case GameFormHelpers.resolve_suits_for_save_with_catalog(
-               catalog,
-               edition,
-               source_edition,
-               game_params["suits"]
-             ) do
+        case GameFormHelpers.resolve_suits_for_save_with_catalog(catalog, edition, source_edition, suits) do
           {:ok, checkbox_suits, persisted_suits} ->
-            case Cornucopia.create_game(%{name: game_params["name"], edition: edition, suits: persisted_suits}) do
+            case Cornucopia.create_game(%{
+                   name: game_params["name"],
+                   edition: edition,
+                   language: language,
+                   suits: persisted_suits
+                 }) do
               {:ok, game} ->
                 {:noreply,
                  socket
@@ -204,7 +191,7 @@ defmodule CopiWeb.GameLive.CreateGameForm do
           {:error, :no_playable_suits} ->
             changeset =
               base_game
-              |> Cornucopia.change_game(%{edition: edition, name: game_params["name"], suits: []})
+              |> Cornucopia.change_game(%{edition: edition, language: language, name: game_params["name"], suits: []})
               |> Ecto.Changeset.add_error(:suits, "Select at least one playable suit")
               |> Map.put(:action, :insert)
 
@@ -212,7 +199,9 @@ defmodule CopiWeb.GameLive.CreateGameForm do
         end
 
       {:error, _reason} ->
-        default_webapp_suits = GameFormHelpers.default_suits_from_catalog(socket.assigns.suit_catalog, "webapp")
+        language = if previous_edition == "webapp", do: socket.assigns.current_language, else: "en"
+        catalog = GameFormHelpers.ensure_edition_in_catalog(socket.assigns.suit_catalog, "webapp", language)
+        default_webapp_suits = GameFormHelpers.default_suits_from_catalog(catalog, "webapp")
 
         existing_suits =
           if previous_edition == "webapp",
@@ -223,6 +212,7 @@ defmodule CopiWeb.GameLive.CreateGameForm do
           base_game
           |> Cornucopia.change_game(%{
             edition: "webapp",
+            language: language,
             name: game_params["name"],
             suits: existing_suits
           })
@@ -233,17 +223,29 @@ defmodule CopiWeb.GameLive.CreateGameForm do
     end
   end
 
+  defp prepare_submission(socket, game_params) do
+    GameFormHelpers.prepare_submission(
+      socket.assigns.suit_catalog,
+      game_params,
+      GameFormHelpers.current_form_edition(socket.assigns),
+      socket.assigns.current_language
+    )
+  end
+
   defp assign_form(socket, %Ecto.Changeset{} = changeset) do
     current_edition =
       changeset
       |> Ecto.Changeset.get_field(:edition)
       |> GameFormHelpers.normalize_edition()
 
-    catalog = GameFormHelpers.ensure_edition_in_catalog(socket.assigns.suit_catalog, current_edition)
+    current_language = Ecto.Changeset.get_field(changeset, :language)
+    catalog = GameFormHelpers.ensure_edition_in_catalog(socket.assigns.suit_catalog, current_edition, current_language)
 
     socket
     |> assign(:suit_catalog, catalog)
     |> assign(:current_edition, current_edition)
+    |> assign(:current_language, current_language)
+    |> assign(:language_options, GameFormHelpers.language_options(current_edition))
     |> assign(:suit_options, GameFormHelpers.deck_options_from_catalog(catalog, current_edition))
     |> assign(:companion_suit_options, GameFormHelpers.companion_options_from_catalog(catalog, current_edition))
     |> assign(:show_companion_suits, GameFormHelpers.companion_edition?(current_edition))

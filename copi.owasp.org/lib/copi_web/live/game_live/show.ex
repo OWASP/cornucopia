@@ -139,7 +139,7 @@ defmodule CopiWeb.GameLive.Show do
 
       true ->
         # Valid player count (3+), proceed with game start
-        all_cards = Copi.Cornucopia.list_cards_shuffled(game.edition, game.suits, latest_version(game.edition))
+        all_cards = Copi.Cornucopia.list_cards_shuffled(game.edition, game.suits, latest_version(game.edition), game.language)
         players = game.players
         player_count = length(players)
         repo = repo_module()

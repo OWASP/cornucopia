@@ -26,6 +26,31 @@ defmodule Copi.Cornucopia.Card do
     timestamps()
   end
 
+  # CSS classes come from the English suit names, so translated cards need them by suit id.
+  @suit_classes %{
+    "VE" => "data-validation-encoding",
+    "AT" => "authentication",
+    "SM" => "session-management",
+    "AZ" => "authorization",
+    "CR" => "cryptography",
+    "C" => "cornucopia",
+    "PC" => "platform-code",
+    "AA" => "authentication-authorization",
+    "NS" => "network-storage",
+    "RS" => "resilience",
+    "CRM" => "cryptography",
+    "CM" => "cornucopia",
+    "WC" => "wild-card",
+    "SP" => "spoofing",
+    "TA" => "tampering",
+    "RE" => "repudiation",
+    "ID" => "information-disclosure",
+    "DS" => "denial-of-service",
+    "EP" => "elevation-of-privilege"
+  }
+
+  def suit_class(card), do: @suit_classes[card.suit_id] || Slug.slugify(card.category)
+
   @doc false
   def changeset(card, attrs) do
     card

@@ -123,6 +123,25 @@ defmodule Copi.Cornucopia do
     end
   end
 
+  @doc """
+  Returns the languages a deck can be played in, English first.
+  """
+  def available_languages(edition, version) do
+    if Application.get_env(:copi, :multilingual_enabled, false) do
+      translations =
+        Repo.all(
+          from c in Card,
+            where: c.edition == ^edition and c.version == ^version and fragment("lower(?)", c.language) != @default_language,
+            select: fragment("lower(?)", c.language),
+            distinct: true
+        )
+
+      [@default_language | Enum.sort(translations)]
+    else
+      [@default_language]
+    end
+  end
+
   # The English decks store the language as either "EN" or "en".
   defp in_language(query, language) do
     where(query, [c], fragment("lower(?)", c.language) == ^language)
