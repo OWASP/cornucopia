@@ -14,6 +14,8 @@ defmodule Copi.Cornucopia do
   @companion_version "1.0"
   @companion_host_editions ["webapp", "mobileapp"]
   @trump_categories ["CORNUCOPIA", "DATASET RISK", "ELEVATION OF PRIVILEGE", "ACCESS & SECRETS"]
+  @trump_suit_ids ["C", "CM", "COR", "EDR", "EP", "AS"]
+  @default_language "en"
 
   @doc """
   Returns the list of games.
@@ -110,9 +112,25 @@ defmodule Copi.Cornucopia do
     Game.changeset(game, attrs)
   end
 
-  def get_suits_from_selected_deck(selected_edition) do
-    database_query = from c in Card,
-    where: c.edition == ^selected_edition,
+  @doc """
+  Returns the card language to use. Always English while multilingual decks are disabled.
+  """
+  def card_language(language) do
+    if Application.get_env(:copi, :multilingual_enabled, false) do
+      String.downcase(language)
+    else
+      @default_language
+    end
+  end
+
+  # The English decks store the language as either "EN" or "en".
+  defp in_language(query, language) do
+    where(query, [c], fragment("lower(?)", c.language) == ^language)
+  end
+
+  def get_suits_from_selected_deck(selected_edition, language \\ @default_language) do
+    database_query = from c in in_language(Card, card_language(language)),
+    where: c.edition == ^selected_edition and (is_nil(c.suit_id) or c.suit_id != "WC"),
     select: c.category,
     distinct: true
 
@@ -126,7 +144,7 @@ defmodule Copi.Cornucopia do
     companion_version = @companion_version
 
     database_query =
-      from c in Card,
+      from c in in_language(Card, @default_language),
         where: c.edition == ^companion_edition and c.version == ^companion_version,
         select: c.category,
         distinct: true,
@@ -270,7 +288,8 @@ defmodule Copi.Cornucopia do
   def list_cards do
     # Temporary fix: get all cards and deduplicate in memory
     # This is less efficient but guaranteed to work
-    Card 
+    Card
+    |> in_language(@default_language)
     |> Repo.all()
     |> Enum.group_by(fn card -> {card.external_id, card.edition, card.language} end)
     |> Enum.map(fn {_key, cards} -> 
@@ -280,23 +299,29 @@ defmodule Copi.Cornucopia do
     |> Enum.sort_by(fn card -> {card.edition, card.external_id, card.language} end)
   end
 
-  def list_cards_shuffled(edition, suits, version) when edition in @companion_host_editions do
+  def list_cards_shuffled(edition, suits, version, language \\ @default_language)
+
+  def list_cards_shuffled(edition, suits, version, language) when edition in @companion_host_editions do
     companion_edition = @companion_edition
     companion_version = @companion_version
+    card_language = card_language(language)
 
     Card
     |> where(
       [c],
       c.category in ^suits and
-        ((c.edition == ^edition and c.version == ^version) or
-           (c.edition == ^companion_edition and c.version == ^companion_version))
+        ((c.edition == ^edition and c.version == ^version and
+            fragment("lower(?)", c.language) == ^card_language) or
+           (c.edition == ^companion_edition and c.version == ^companion_version and
+              fragment("lower(?)", c.language) == ^@default_language))
     )
     |> order_by(fragment("RANDOM()"))
     |> Repo.all()
   end
 
-  def list_cards_shuffled(edition, suits, version) do
+  def list_cards_shuffled(edition, suits, version, language) do
     Card
+    |> in_language(card_language(language))
     |> where(
       [c],
       c.category in ^suits and c.edition == ^edition and c.version == ^version
@@ -335,8 +360,11 @@ defmodule Copi.Cornucopia do
       ** (Ecto.NoResultsError)
 
   """
-  def get_card_by_external_id!(version, external_id),
-    do: Repo.get_by!(Card, version: version, external_id: external_id)
+  def get_card_by_external_id!(version, external_id, language \\ @default_language) do
+    Card
+    |> in_language(card_language(language))
+    |> Repo.get_by!(version: version, external_id: external_id)
+  end
 
   @doc """
   Creates a card.
@@ -429,9 +457,12 @@ defmodule Copi.Cornucopia do
       |> elem(1)
   end
 
-  defp trump_card?(card) do
-    String.upcase(card.card.category) in @trump_categories
-  end
+  # Cards without a suit id fall back to the English suit name.
+  defp trump_card?(%{card: %{suit_id: nil, category: category}}), do: String.upcase(category) in @trump_categories
+  defp trump_card?(%{card: %{suit_id: suit_id}}), do: suit_id in @trump_suit_ids
+
+  defp same_suit?(%{card: %{suit_id: a}}, %{card: %{suit_id: b}}) when is_binary(a) and is_binary(b), do: a == b
+  defp same_suit?(a, b), do: a.card.category == b.card.category
 
   defp special_lead_cards(ordered_played_cards) do
     jokers = Enum.filter(ordered_played_cards, fn card ->
@@ -446,9 +477,9 @@ defmodule Copi.Cornucopia do
       if trumps != [] do
         trumps
       else
-        lead_suit = List.first(ordered_played_cards).card.category
+        lead_card = List.first(ordered_played_cards)
         Enum.filter(ordered_played_cards, fn card ->
-          card.card.category == lead_suit
+          same_suit?(card, lead_card)
         end)
       end
     end
@@ -470,10 +501,10 @@ defmodule Copi.Cornucopia do
     Enum.group_by(cards, fn card -> card.played_in_round end) # Convert to map where {round, [played_cards]}
       |> Map.new(fn {round, played_cards} -> {round, Enum.sort_by(played_cards, &(&1.updated_at))} end) # Sort played cards in rounds by when played
       |> Enum.flat_map(fn {_round, ordered_played_cards} ->
-        lead_category = List.first(ordered_played_cards).card.category
+        lead_card = List.first(ordered_played_cards)
 
         Enum.filter(ordered_played_cards, fn card ->
-          card.card.category == lead_category or card.card.value in ["JokerA", "JokerB"] or trump_card?(card)
+          same_suit?(card, lead_card) or card.card.value in ["JokerA", "JokerB"] or trump_card?(card)
         end)
       end) # Back to a list of just the lead suit cards in each round (plus jokers and trump cards)
   end
