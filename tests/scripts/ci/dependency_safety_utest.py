@@ -151,6 +151,14 @@ class DependencyPolicyTest(unittest.TestCase):
             ],
             [],
         )
+        scanner_lock = "scripts/ci/vet-scanner/mix.lock"
+        self.assertEqual(
+            safety.dependency_policy(
+                [{"filename": scanner_lock, "status": "modified"}],
+                [{**entry, "ecosystem": "hex", "manifest": scanner_lock}],
+            )["manualReview"],
+            [],
+        )
         self.assertEqual(safety.dependency_policy([], [{**entry, "change_type": "removed"}])["packages"], [])
 
     def test_actions_do_not_require_unsupported_ecosystem_review(self) -> None:
@@ -314,12 +322,15 @@ class ScannerTest(unittest.TestCase):
         self.assertIsNone(settings.manifest_locks[".clusterfuzzlite/Pipfile"])
         policy: dict[str, Any] = {"warnings": []}
         with patch.object(safety, "SETTINGS", settings), patch.object(
-            safety, "discover_lockfiles", return_value=[*expected_locks, "copi.owasp.org/package-lock.json"]
+            safety,
+            "discover_lockfiles",
+            return_value=[*expected_locks, "copi.owasp.org/package-lock.json", "scripts/ci/vet-scanner/mix.lock"],
         ), patch.object(safety, "read_content", return_value="content"):
             result = safety.prepare_lockfiles(github_fixture(), "head", [], [], policy)
         self.assertEqual({source["filename"] for source in result}, set(settings.scan_inputs))
         self.assertEqual(len(result), len(settings.scan_inputs))
         self.assertTrue(any("copi.owasp.org/package-lock.json" in warning for warning in policy["warnings"]))
+        self.assertFalse(any("scripts/ci/vet-scanner/mix.lock" in warning for warning in policy["warnings"]))
         with patch.object(safety, "SETTINGS", settings), patch.object(
             safety, "discover_lockfiles", return_value=list(expected_locks - {"Pipfile.lock"})
         ), self.assertRaisesRegex(ValueError, "Expected lockfiles are missing"):
@@ -1663,6 +1674,52 @@ class ScannerTest(unittest.TestCase):
         self.assertTrue(report["warnings"])
         self.assertFalse(safety.flagged(CLEAN, report))
 
+    def test_hex_and_vet_combine_results_for_each_changed_lockfile(self) -> None:
+        locks = [
+            {"filename": "copi.owasp.org/mix.lock", "lock": "copi", "baseline": "old-copi"},
+            {"filename": "scripts/ci/vet-scanner/mix.lock", "lock": "vet", "baseline": "old-vet"},
+        ]
+        hex_results = [
+            {"scanned": True, "findings": [], "manualReview": [], "warnings": []},
+            {
+                "scanned": False,
+                "findings": [{"kind": "retirement_or_policy", "message": "retired"}],
+                "manualReview": ["source"],
+                "warnings": ["incomplete"],
+            },
+        ]
+        with patch.object(safety, "scan_hex", side_effect=hex_results) as scan:
+            report = safety.scan_hex_locks("hex", locks)
+        self.assertEqual(scan.call_args_list[0].args, ("copi", "old-copi"))
+        self.assertEqual(scan.call_args_list[1].args, ("vet", "old-vet"))
+        self.assertFalse(report["scanned"])
+        self.assertEqual(report["findings"][0]["lockfile"], locks[1]["filename"])
+        self.assertIn(locks[1]["filename"], report["warnings"][0])
+        self.assertIn(locks[1]["filename"], report["manualReview"][0])
+        self.assertTrue(safety.flagged(CLEAN, report))
+        vet_results = [
+            {"scanned": 2, "findings": [], "manualReview": [], "warnings": []},
+            {
+                "scanned": 1,
+                "findings": [{"name": "risk", "version": "1.0", "risk_score": 50, "risk_level": "high"}],
+                "manualReview": [],
+                "warnings": [],
+            },
+        ]
+        with patch.object(safety, "scan_vet", side_effect=vet_results) as scan:
+            vet_report = safety.scan_hex_locks("vet", locks)
+        self.assertEqual([call.args[0] for call in scan.call_args_list], ["copi", "vet"])
+        self.assertEqual(vet_report["scanned"], 3)
+        self.assertEqual(vet_report["findings"][0]["lockfile"], locks[1]["filename"])
+        self.assertTrue(safety.flagged(CLEAN, NO_HEX, vet_report))
+        self.assertIn("vet\\-scanner", safety.vet_finding_line(vet_report["findings"][0]))
+        with patch.object(safety, "scan_hex", side_effect=[hex_results[1], ValueError("unavailable")]):
+            partial = safety.scan_hex_locks("hex", locks)
+        self.assertTrue(safety.flagged(CLEAN, partial))
+        self.assertIn(locks[1]["filename"], partial["warnings"][-1])
+        with self.assertRaisesRegex(ValueError, "No Hex lockfiles"):
+            safety.scan_hex_locks("hex", [])
+
     @patch.object(safety, "run_bounded")
     def test_hex_scans_only_a_validated_lock_in_a_fixed_project(self, run: Mock) -> None:
         directories = []
@@ -1839,6 +1896,63 @@ class ReleaseAgeTest(unittest.TestCase):
 class PreparationTest(unittest.TestCase):
     @patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request_target"})
     @patch.object(safety, "prepare_lockfiles", return_value=[])
+    @patch.object(safety, "read_content", return_value="%{}")
+    @patch.object(safety, "audit")
+    @patch.object(safety, "output")
+    def test_both_hex_lockfiles_are_prepared_for_scanning(
+        self, output: Mock, audit: Mock, read_content: Mock, prepare_lockfiles: Mock
+    ) -> None:
+        github = github_fixture()
+        github.event["pull_request"]["changed_files"] = 2
+        github.pages.return_value = [
+            {"filename": "copi.owasp.org/mix.lock", "status": "modified"},
+            {"filename": "scripts/ci/vet-scanner/mix.lock", "status": "modified"},
+        ]
+        github.repo.return_value = []
+        safety.prepare(github)
+        output.assert_any_call("needs_hex", True)
+        details = audit.call_args.kwargs
+        self.assertEqual(
+            {item["filename"] for item in details["hexLocks"]},
+            {"copi.owasp.org/mix.lock", "scripts/ci/vet-scanner/mix.lock"},
+        )
+        self.assertFalse(details["manualReview"])
+        for item in details["hexLocks"]:
+            self.assertEqual(base64.b64decode(item["lock"]), b"%{}")
+            self.assertEqual(base64.b64decode(item["baseline"]), b"%{}")
+
+    @patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request_target", "NEEDS_HEX": "true"})
+    @patch.object(safety, "prepare_lockfiles", return_value=[])
+    @patch.object(safety, "read_content", return_value="%{}")
+    @patch.object(safety, "audit")
+    @patch.object(safety, "output")
+    def test_prepared_lockfiles_reach_both_scanners(
+        self, output: Mock, audit: Mock, read_content: Mock, prepare_lockfiles: Mock
+    ) -> None:
+        github = github_fixture()
+        github.event["pull_request"]["changed_files"] = 2
+        github.pages.return_value = [
+            {"filename": "copi.owasp.org/mix.lock", "status": "modified"},
+            {"filename": "scripts/ci/vet-scanner/mix.lock", "status": "modified"},
+        ]
+        github.repo.return_value = []
+        safety.prepare(github)
+        with tempfile.TemporaryDirectory() as directory:
+            context = Path(directory) / "context.json"
+            context.write_text(json.dumps(audit.call_args.kwargs), encoding="utf-8")
+            with patch.dict(os.environ, {"DEPENDENCY_CONTEXT": str(context)}), patch.object(
+                safety, "scan_hex", return_value={"scanned": True, "findings": [], "manualReview": []}
+            ) as hex_scan, patch.object(
+                safety, "scan_vet", return_value={"scanned": 1, "findings": [], "manualReview": []}
+            ) as vet_scan:
+                safety.run_scanner("hex")
+                safety.run_scanner("vet")
+        self.assertEqual(hex_scan.call_count, 2)
+        self.assertEqual(vet_scan.call_count, 2)
+        self.assertEqual(audit.call_args.kwargs["result"]["scanned"], 2)
+
+    @patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request_target"})
+    @patch.object(safety, "prepare_lockfiles", return_value=[])
     @patch.object(safety, "read_content", return_value="example==1.0")
     @patch.object(safety, "audit")
     @patch.object(safety, "output")
@@ -1858,7 +1972,7 @@ class PreparationTest(unittest.TestCase):
     @patch.object(safety, "read_content", return_value="{}")
     @patch.object(safety, "audit")
     @patch.object(safety, "output")
-    def test_hex_runs_only_when_copi_lockfile_changes(
+    def test_hex_runs_only_when_supported_lockfile_changes(
         self, output: Mock, audit: Mock, read_content: Mock, prepare_lockfiles: Mock
     ) -> None:
         github = github_fixture()
@@ -1869,6 +1983,8 @@ class PreparationTest(unittest.TestCase):
             ("copi.owasp.org/mix.exs", "modified", False),
             ("copi.owasp.org/mix.lock", "modified", True),
             ("copi.owasp.org/mix.lock", "added", True),
+            ("scripts/ci/vet-scanner/mix.lock", "modified", True),
+            ("scripts/ci/vet-scanner/mix.lock", "added", True),
         ]:
             with self.subTest(filename=filename, status=status):
                 output.reset_mock()
@@ -1877,9 +1993,10 @@ class PreparationTest(unittest.TestCase):
                 safety.prepare(github)
                 output.assert_any_call("needs_hex", expected)
                 details = audit.call_args.kwargs
-                self.assertEqual("hexLock" in details, expected)
-                lock_reads = [call for call in read_content.call_args_list if call.args[1] == "copi.owasp.org/mix.lock"]
-                self.assertEqual(len(lock_reads), (1 if status == "added" else 2) if expected else 0)
+                self.assertEqual("hexLocks" in details, expected)
+                if expected:
+                    lock_reads = [call for call in read_content.call_args_list if call.args[1] == filename]
+                    self.assertEqual(len(lock_reads), 1 if status == "added" else 2)
 
     @patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request_target"})
     @patch.object(safety, "prepare_lockfiles", return_value=[])
@@ -1894,6 +2011,8 @@ class PreparationTest(unittest.TestCase):
         for file in [
             {"filename": "copi.owasp.org/mix.lock", "status": "removed"},
             {"filename": "old.lock", "previous_filename": "copi.owasp.org/mix.lock", "status": "renamed"},
+            {"filename": "scripts/ci/vet-scanner/mix.lock", "status": "removed"},
+            {"filename": "old.lock", "previous_filename": "scripts/ci/vet-scanner/mix.lock", "status": "renamed"},
         ]:
             with self.subTest(file=file):
                 output.reset_mock()
@@ -1901,7 +2020,7 @@ class PreparationTest(unittest.TestCase):
                 safety.prepare(github)
                 output.assert_any_call("needs_hex", False)
                 self.assertTrue(audit.call_args.kwargs["manualReview"])
-                self.assertNotIn("hexLock", audit.call_args.kwargs)
+                self.assertNotIn("hexLocks", audit.call_args.kwargs)
 
     @patch.dict(os.environ, {"GITHUB_EVENT_NAME": "pull_request_target"})
     @patch.object(safety, "prepare_lockfiles")
@@ -1959,7 +2078,7 @@ class PreparationTest(unittest.TestCase):
         self.assertEqual((details["head"], details["base"]), ("head", "base"))
         self.assertEqual(details["packages"], [PACKAGE])
         self.assertEqual(len(details["sources"]), 1)
-        self.assertEqual(base64.b64decode(details["hexBaseline"]), b"%{}")
+        self.assertEqual(base64.b64decode(details["hexLocks"][0]["baseline"]), b"%{}")
         output.assert_any_call("needs_scan", True)
         output.assert_any_call("needs_hex", True)
         github.pages.return_value[0] = {"filename": "package.json", "status": "added"}

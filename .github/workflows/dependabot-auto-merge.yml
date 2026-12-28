@@ -109,6 +109,7 @@ jobs:
             copi.owasp.org/assets/package-lock.json
             copi.owasp.org/mix.exs
             copi.owasp.org/mix.lock
+            scripts/ci/vet-scanner/mix.lock
             .github/workflows/build-website-staging.yml
             .github/workflows/build-website.yml
             .github/workflows/cflite_pr.yml
