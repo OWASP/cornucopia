@@ -43,7 +43,7 @@ CATALOG_RULES: dict[str, tuple[re.Pattern[str], str]] = {
     "mastg": (CAPEC_ID_PATTERN, "MASTG"),
     "maswe": (CAPEC_ID_PATTERN, "MASWE"),
 }
-CRE_ID_PATTERN = re.compile(r"\d{3}-\d{3}")
+CRE_ID_PATTERN = re.compile(r"[0-9]{3}-[0-9]{3}")
 
 VALID_STRIDE_VALUES = {
     "S",

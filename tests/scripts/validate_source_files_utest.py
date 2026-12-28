@@ -130,6 +130,12 @@ class TestSourceValidator(unittest.TestCase):
         self.assertFalse(res)
         self.assertIn("Invalid CRE id '166-151\\n'", self.validator.errors[0])
 
+    def test_mappings_rejects_cre_id_with_non_ascii_digits(self) -> None:
+        data = self._mappings_with_cre({"owasp_asvs": ["\uff11\uff16\uff16-\uff11\uff15\uff11"]})
+        res = self.validator.validate_file(self._write_yaml("webapp-mappings-3.0.yaml", data))
+        self.assertFalse(res)
+        self.assertIn("Invalid CRE id", self.validator.errors[0])
+
     def test_mappings_rejects_cre_ids_not_in_a_list(self) -> None:
         data = self._mappings_with_cre({"owasp_asvs": "166-151"})
         res = self.validator.validate_file(self._write_yaml("webapp-mappings-3.0.yaml", data))
