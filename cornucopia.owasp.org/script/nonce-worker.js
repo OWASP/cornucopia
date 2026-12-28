@@ -1,6 +1,14 @@
 const STATIC_NONCE_PATTERN = /DhcnhD3khTMePgXw/gi;
 // OWASP ASVS 5.0 V3.4.3 / V11.5 and W3C CSP3 require at least 128 bits (16 bytes) of nonce entropy.
 const NONCE_BYTE_LENGTH = 16;
+const STRIPPED_HTML_HEADERS = new Set([
+  "via",
+  "server",
+  "content-length",
+  "cache-control",
+  "etag",
+  "last-modified",
+]);
 
 /**
  * Generate a cryptographically secure 128-bit base64 CSP nonce.
@@ -99,7 +107,30 @@ export async function handleRequest(request) {
   }
 
   if (originresponse.status === 304) {
-    return generateNonceForResponse(originresponse);
+    if (originresponse.headers.has("content-type") && !isHtmlResponse(originresponse)) {
+      return originresponse;
+    }
+
+    if (request.headers.has("if-none-match") || request.headers.has("if-modified-since")) {
+      const unconditionalHeaders = new Headers(request.headers);
+      unconditionalHeaders.delete("if-none-match");
+      unconditionalHeaders.delete("if-modified-since");
+      unconditionalHeaders.delete("range");
+      unconditionalHeaders.delete("if-range");
+      const unconditionalResponse = await fetch(
+        new Request(request, { headers: unconditionalHeaders }),
+        { redirect: "manual" }
+      );
+
+      if (unconditionalResponse.status === 304 || !isHtmlResponse(unconditionalResponse)) {
+        await unconditionalResponse.body?.cancel();
+        return originresponse;
+      }
+
+      originresponse = unconditionalResponse;
+    } else {
+      return originresponse;
+    }
   }
 
   if (!isHtmlResponse(originresponse)) {
@@ -109,10 +140,13 @@ export async function handleRequest(request) {
   if (originresponse.status === 206 && request.headers.has("range")) {
     const fullHeaders = new Headers(request.headers);
     fullHeaders.delete("range");
+    fullHeaders.delete("if-range");
+    fullHeaders.delete("if-none-match");
+    fullHeaders.delete("if-modified-since");
     originresponse = await fetch(new Request(request, { headers: fullHeaders }), {
       redirect: "manual",
     });
-    if (originresponse.status !== 304 && !isHtmlResponse(originresponse)) {
+    if (originresponse.status === 304 || !isHtmlResponse(originresponse)) {
       return originresponse;
     }
   }
@@ -125,27 +159,6 @@ export async function handleRequest(request) {
  * @returns {Promise<Response>}
  */
 export async function generateNonceForResponse(originresponse) {
-  if (originresponse.status === 304) {
-    const headers = new Headers();
-    for (const [header, value] of originresponse.headers.entries()) {
-      const lowerHeader = header.toLowerCase();
-      if (
-        lowerHeader === "via" ||
-        lowerHeader === "server" ||
-        lowerHeader === "content-security-policy" ||
-        lowerHeader === "content-security-policy-report-only"
-      ) {
-        continue;
-      }
-      headers.append(header, value);
-    }
-    return new Response(null, {
-      status: originresponse.status,
-      statusText: originresponse.statusText,
-      headers,
-    });
-  }
-
   const nonce = generateNonce();
 
   const html = (await originresponse.text())
@@ -166,11 +179,7 @@ export async function generateNonceForResponse(originresponse) {
   const headers = new Headers();
   for (const [header, value] of originresponse.headers.entries()) {
     const lowerHeader = header.toLowerCase();
-    if (
-      lowerHeader === "via" ||
-      lowerHeader === "server" ||
-      lowerHeader === "content-length"
-    ) {
+    if (STRIPPED_HTML_HEADERS.has(lowerHeader)) {
       continue;
     }
 
@@ -182,6 +191,8 @@ export async function generateNonceForResponse(originresponse) {
 
     headers.append(header, updatedValue);
   }
+  // OWASP ASVS 5.0 V14.2 / V14.3 & W3C CSP3: Prevent shared/browser caching of per-request nonce HTML.
+  headers.set("cache-control", "no-store");
   headers.set("cf-nonce-generator", "HIT");
 
   return new Response(html, {

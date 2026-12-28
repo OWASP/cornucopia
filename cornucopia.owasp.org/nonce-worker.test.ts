@@ -76,6 +76,9 @@ describe('handleRequest', () => {
 					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`,
 					'content-security-policy-report-only': `script-src 'nonce-${STATIC_NONCE}';`,
 					'content-length': String(htmlBody.length),
+					'cache-control': 'public, max-age=300',
+					etag: '"v1-html"',
+					'last-modified': 'Mon, 28 Dec 2026 00:00:00 GMT',
 					via: '1.1 proxy',
 					server: 'cloudflare'
 				}
@@ -105,6 +108,9 @@ describe('handleRequest', () => {
 		expect(body).toContain(`cloudflare-static/email-decode.min.js" nonce="${nonce}"`);
 		expect(response.headers.get('cf-nonce-generator')).toBe('HIT');
 		expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(response.headers.get('etag')).toBeNull();
+		expect(response.headers.get('last-modified')).toBeNull();
 		expect(response.headers.get('via')).toBeNull();
 		expect(response.headers.get('server')).toBeNull();
 		expect(response.headers.get('content-length')).toBeNull();
@@ -191,6 +197,9 @@ describe('handleRequest', () => {
 				headers: {
 					'content-type': 'text/html; charset=utf-8',
 					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`,
+					'cache-control': 'public, max-age=300',
+					etag: '"404-etag"',
+					'last-modified': 'Mon, 28 Dec 2026 00:00:00 GMT',
 					'x-robots-tag': 'noindex',
 					'access-control-allow-origin': 'https://cornucopia.owasp.org'
 				}
@@ -216,6 +225,9 @@ describe('handleRequest', () => {
 		expect(response.status).toBe(404);
 		expect(response.statusText).toBe('Not Found');
 		expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(response.headers.get('etag')).toBeNull();
+		expect(response.headers.get('last-modified')).toBeNull();
 		expect(response.headers.get('x-robots-tag')).toBe('noindex');
 		expect(response.headers.get('x-origin-only')).toBeNull();
 		expect(response.headers.get('cf-nonce-generator')).toBe('HIT');
@@ -271,36 +283,164 @@ describe('handleRequest', () => {
 		expect(response.headers.get('location')).toBe(expectedLocation);
 	});
 
-	it('strips CSP headers and returns a null body on 304 Not Modified responses', async () => {
+	it('re-fetches without validators on 304 for cached HTML and serves a fresh non-cacheable nonce', async () => {
 		const url = 'https://cornucopia.owasp.org/taxonomy/asvs-5.0';
 		const origin304 = withUrl(
 			new Response(null, {
 				status: 304,
 				statusText: 'Not Modified',
 				headers: {
-					etag: '"abc123"',
+					etag: '"pre-fix-etag"',
 					'cache-control': 'public, max-age=300',
+					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`
+				}
+			}),
+			url
+		);
+		const freshHtml = withUrl(
+			new Response(`<script nonce="${STATIC_NONCE}">fresh()</script>`, {
+				status: 200,
+				headers: {
+					'content-type': 'text/html; charset=utf-8',
 					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`,
-					'content-security-policy-report-only': `script-src 'nonce-${STATIC_NONCE}';`,
-					via: '1.1 proxy',
-					server: 'cloudflare'
+					'cache-control': 'public, max-age=300',
+					etag: '"pre-fix-etag"',
+					'last-modified': 'Mon, 28 Dec 2026 00:00:00 GMT'
 				}
 			}),
 			url
 		);
 
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(origin304));
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(origin304)
+			.mockResolvedValueOnce(freshHtml);
+		vi.stubGlobal('fetch', fetchMock);
 
-		const response = await handleRequest(new Request(url, { headers: { Accept: 'text/html' } }));
+		const response = await handleRequest(
+			new Request(url, {
+				headers: {
+					Accept: 'text/html',
+					'If-None-Match': '"pre-fix-etag"',
+					'If-Modified-Since': 'Mon, 28 Dec 2026 00:00:00 GMT'
+				}
+			})
+		);
+		const body = await response.text();
+		const csp = response.headers.get('content-security-policy') ?? '';
+		const match = csp.match(/'nonce-([^']+)'/);
 
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		const retryRequest = fetchMock.mock.calls[1][0] as Request;
+		expect(retryRequest.headers.get('if-none-match')).toBeNull();
+		expect(retryRequest.headers.get('if-modified-since')).toBeNull();
+		expect(response.status).toBe(200);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(response.headers.get('etag')).toBeNull();
+		expect(response.headers.get('last-modified')).toBeNull();
+		expect(response.headers.get('cf-nonce-generator')).toBe('HIT');
+		expect(match).not.toBeNull();
+		expect(match![1]).toMatch(BASE64_128_BIT_RE);
+		expect(body).toContain(`<script nonce="${match![1]}">fresh()</script>`);
+		expect(body).not.toContain(STATIC_NONCE);
+	});
+
+	it('preserves original 304 headers for confirmed non-HTML responses such as SVGs', async () => {
+		const url = 'https://cornucopia.owasp.org/images/card.svg';
+		const origin304 = withUrl(
+			new Response(null, {
+				status: 304,
+				statusText: 'Not Modified',
+				headers: {
+					etag: '"svg-v2"',
+					'cache-control': 'public, max-age=3600',
+					'content-security-policy': "default-src 'none'; style-src 'self';"
+				}
+			}),
+			url
+		);
+		const fullSvg = withUrl(
+			new Response('<svg></svg>', {
+				status: 200,
+				headers: {
+					'content-type': 'image/svg+xml'
+				}
+			}),
+			url
+		);
+
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(origin304)
+			.mockResolvedValueOnce(fullSvg);
+		vi.stubGlobal('fetch', fetchMock);
+
+		const response = await handleRequest(
+			new Request(url, { headers: { 'If-None-Match': '"svg-v2"' } })
+		);
+
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(response).toBe(origin304);
 		expect(response.status).toBe(304);
-		expect(response.body).toBeNull();
-		expect(response.headers.get('etag')).toBe('"abc123"');
-		expect(response.headers.get('cache-control')).toBe('public, max-age=300');
-		expect(response.headers.get('content-security-policy')).toBeNull();
-		expect(response.headers.get('content-security-policy-report-only')).toBeNull();
-		expect(response.headers.get('via')).toBeNull();
-		expect(response.headers.get('server')).toBeNull();
+		expect(response.headers.get('content-security-policy')).toBe(
+			"default-src 'none'; style-src 'self';"
+		);
+		expect(response.headers.get('etag')).toBe('"svg-v2"');
+	});
+
+	it('returns non-HTML 304 responses immediately when Content-Type is already present', async () => {
+		const url = 'https://cornucopia.owasp.org/images/card.svg';
+		const origin304 = withUrl(
+			new Response(null, {
+				status: 304,
+				statusText: 'Not Modified',
+				headers: {
+					'content-type': 'image/svg+xml',
+					etag: '"svg-v2"',
+					'content-security-policy': "default-src 'none';"
+				}
+			}),
+			url
+		);
+
+		const fetchMock = vi.fn().mockResolvedValue(origin304);
+		vi.stubGlobal('fetch', fetchMock);
+
+		const response = await handleRequest(
+			new Request(url, { headers: { 'If-None-Match': '"svg-v2"' } })
+		);
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(response).toBe(origin304);
+		expect(response.headers.get('content-security-policy')).toBe("default-src 'none';");
+	});
+
+	it('sets no-store and removes validators on HEAD HTML responses', async () => {
+		const url = 'https://cornucopia.owasp.org/taxonomy/asvs-5.0';
+		const headOrigin = withUrl(
+			new Response(null, {
+				status: 200,
+				headers: {
+					'content-type': 'text/html; charset=utf-8',
+					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`,
+					'cache-control': 'public, max-age=300',
+					etag: '"head-etag"',
+					'last-modified': 'Mon, 28 Dec 2026 00:00:00 GMT'
+				}
+			}),
+			url
+		);
+
+		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(headOrigin));
+
+		const response = await handleRequest(new Request(url, { method: 'HEAD' }));
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(response.headers.get('etag')).toBeNull();
+		expect(response.headers.get('last-modified')).toBeNull();
+		expect(response.headers.get('cf-nonce-generator')).toBe('HIT');
+		expect(response.headers.get('content-security-policy')).not.toContain(STATIC_NONCE);
 	});
 
 	it('re-fetches without Range when origin returns 206 Partial Content for HTML', async () => {
