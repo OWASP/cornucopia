@@ -134,7 +134,7 @@ MULTILINGUAL_ENABLED=true
 
 Keep it off in production until the feature is finished.
 
-When it is on, the form for creating a game lets you choose the language of the cards. Website App 3.0 is available in Hindi. Companion cards are always in English. If you turn the setting off again, games in another language that have not started yet need to be created again.
+When it is on, the form for creating a game lets you choose the language of the cards. Website App 3.0 is available in Hindi. Companion cards are always in English. If you turn the setting off again, games in another language that have not started yet cannot be started.
 
 ### Adding a language to a deck
 

@@ -39,7 +39,7 @@ defmodule CopiWeb.GameLive.CreateGameForm do
         <input type="hidden" name="game[suits_edition]" value={@current_edition} />
         <input type="hidden" name="game[suits_language]" value={@current_language} />
 
-        <.input field={@form[:suits]} label={gettext("Select the suits you want to play:")} multiple={true} type="checkbox" options={@suit_options} />
+        <.input field={@form[:suits]} label={gettext("Select the suits you want to play:")} multiple={true} type="checkbox" options={@suit_options} options_lang={@current_language} />
 
         <%= if @show_companion_suits do %>
           <.input

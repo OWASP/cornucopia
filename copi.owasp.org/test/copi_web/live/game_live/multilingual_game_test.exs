@@ -37,7 +37,7 @@ defmodule CopiWeb.GameLive.MultilingualGameTest do
     view |> element("button", "Start Game") |> render_click()
 
     {:ok, game} = Game.find(game.id)
-    {players, Enum.map(Cornucopia.all_dealt_cards(game), & &1.card)}
+    {players, Cornucopia.all_dealt_cards(game)}
   end
 
   test "disabled, there is no language choice and games are in English", %{conn: conn} do
@@ -52,9 +52,9 @@ defmodule CopiWeb.GameLive.MultilingualGameTest do
     game = newest_game()
     assert game.language == "en"
 
-    {_players, cards} = start_game(conn, game)
-    assert length(cards) == 13
-    assert Enum.all?(cards, &(&1.category == "AUTHENTICATION"))
+    {_players, dealt_cards} = start_game(conn, game)
+    assert length(dealt_cards) == 13
+    assert Enum.all?(dealt_cards, &(&1.card.category == "AUTHENTICATION"))
   end
 
   test "enabled, a game can be created and played in Hindi", %{conn: conn} do
@@ -66,6 +66,8 @@ defmodule CopiWeb.GameLive.MultilingualGameTest do
 
     html = view |> form("#game-form", game: %{name: "Hindi", language: "hi"}) |> render_change()
     assert html =~ "प्रमाणीकरण"
+    assert has_element?(view, ~s(#game-form label[lang="hi"]), "प्रमाणीकरण")
+    refute has_element?(view, ~s(#game-form label[lang="hi"]), "Cloud")
     refute html =~ "वाइल्ड कार्ड"
     refute html =~ "webapp-AUTHENTICATION"
 
@@ -74,14 +76,32 @@ defmodule CopiWeb.GameLive.MultilingualGameTest do
     assert game.language == "hi"
     assert length(Enum.filter(game.suits, &(&1 =~ ~r/[\x{0900}-\x{097F}]/u))) == 6
 
-    {[player | _], cards} = start_game(conn, game)
+    {players, dealt_cards} = start_game(conn, game)
+    cards = Enum.map(dealt_cards, & &1.card)
     webapp = Enum.filter(cards, &(&1.edition == "webapp"))
     assert length(webapp) == 78
     assert Enum.all?(webapp, &(&1.language == "hi"))
 
+    authentication = Enum.find(dealt_cards, &(&1.card.suit_id == "AT"))
+    player = Enum.find(players, &(&1.id == authentication.player_id))
     session = %{"resume_player_session" => [%{"game_id" => game.id, "player_id" => player.id}]}
     {:ok, view, _html} = live(init_test_session(conn, session), "/games/#{game.id}/players/#{player.id}")
     assert has_element?(view, "#hand .card.webapp.authentication .left-bar", "प्रमाणीकरण")
+    assert has_element?(view, ~s(#hand .card.webapp[lang="hi"]))
+  end
+
+  test "a Hindi game cannot be started after the setting is turned off", %{conn: conn} do
+    {:ok, game} = Cornucopia.create_game(%{name: "Hindi", edition: "webapp", language: "hi", suits: ["प्रमाणीकरण"]})
+
+    for name <- ["A", "B", "C"], do: {:ok, _player} = Cornucopia.create_player(%{name: name, game_id: game.id})
+
+    {:ok, view, _html} = live(conn, "/games/#{game.id}")
+    view |> element("button", "Start Game") |> render_click()
+
+    assert render(view) =~ "The cards are not available in the language of this game"
+    {:ok, game} = Game.find(game.id)
+    assert game.started_at == nil
+    assert Cornucopia.all_dealt_cards(game) == []
   end
 
   test "enabled, decks without translations have no language choice", %{conn: conn} do
