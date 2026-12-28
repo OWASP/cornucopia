@@ -20,6 +20,15 @@ def output(name: str, value: str | bool | list[Any]) -> None:
         handle.write(f"{name}={rendered}\n")
 
 
+def http_error_message(error: HTTPError) -> str:
+    try:
+        body = json.loads(error.read(4096)) if error.fp is not None else None
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        body = None
+    message = body.get("message", "") if isinstance(body, dict) else ""
+    return message if isinstance(message, str) else ""
+
+
 def http_error_details(error: HTTPError) -> str:
     details = [f"HTTP {error.code}"]
     if error.headers:
@@ -31,19 +40,13 @@ def http_error_details(error: HTTPError) -> str:
             value = error.headers.get(header, "")
             if value.isascii() and value.isdecimal() and len(value) <= 12:
                 details.append(f"{label}={value}")
-    if error.fp is not None:
-        try:
-            body = json.loads(error.read(4096))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            body = None
-        message = body.get("message", "") if isinstance(body, dict) else ""
-        if isinstance(message, str):
-            if "secondary rate limit" in message.lower():
-                details.append("secondary rate limit")
-            elif message.startswith("API rate limit exceeded"):
-                details.append("primary rate limit")
-            elif message == "Resource not accessible by integration":
-                details.append("resource not accessible by integration")
+    message = http_error_message(error)
+    if "secondary rate limit" in message.lower():
+        details.append("secondary rate limit")
+    elif message.startswith("API rate limit exceeded"):
+        details.append("primary rate limit")
+    elif message == "Resource not accessible by integration":
+        details.append("resource not accessible by integration")
     return ", ".join(details)
 
 

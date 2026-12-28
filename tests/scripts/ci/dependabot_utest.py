@@ -581,6 +581,13 @@ class DependabotTest(unittest.TestCase):
         self.assertFalse(any(call.args[1:2] == ("POST",) for call in self.github.repo.call_args_list))
         run.assert_not_called()
 
+    def test_build_evidence_only_queries_runs_for_the_current_head(self) -> None:
+        self.assertTrue(dependabot.build_evidence(self.github, self.github.pull_request.return_value))
+        endpoints = [call.args[0] for call in self.github.repo.call_args_list]
+        self.assertEqual(len(endpoints), 2)
+        for endpoint in endpoints:
+            self.assertIn("head_sha=head&", endpoint)
+
     @patch("scripts.ci.dependabot.subprocess.run")
     def test_ineligible_success_status_never_approves_or_enables_auto_merge(self, run: Mock) -> None:
         env = {
