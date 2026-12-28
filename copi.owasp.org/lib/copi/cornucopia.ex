@@ -130,7 +130,7 @@ defmodule Copi.Cornucopia do
 
   def get_suits_from_selected_deck(selected_edition, language \\ @default_language) do
     database_query = from c in in_language(Card, card_language(language)),
-    where: c.edition == ^selected_edition,
+    where: c.edition == ^selected_edition and (is_nil(c.suit_id) or c.suit_id != "WC"),
     select: c.category,
     distinct: true
 
@@ -461,7 +461,8 @@ defmodule Copi.Cornucopia do
   defp trump_card?(%{card: %{suit_id: nil, category: category}}), do: String.upcase(category) in @trump_categories
   defp trump_card?(%{card: %{suit_id: suit_id}}), do: suit_id in @trump_suit_ids
 
-  defp suit(dealt_card), do: dealt_card.card.suit_id || dealt_card.card.category
+  defp same_suit?(%{card: %{suit_id: a}}, %{card: %{suit_id: b}}) when is_binary(a) and is_binary(b), do: a == b
+  defp same_suit?(a, b), do: a.card.category == b.card.category
 
   defp special_lead_cards(ordered_played_cards) do
     jokers = Enum.filter(ordered_played_cards, fn card ->
@@ -476,9 +477,9 @@ defmodule Copi.Cornucopia do
       if trumps != [] do
         trumps
       else
-        lead_suit = suit(List.first(ordered_played_cards))
+        lead_card = List.first(ordered_played_cards)
         Enum.filter(ordered_played_cards, fn card ->
-          suit(card) == lead_suit
+          same_suit?(card, lead_card)
         end)
       end
     end
@@ -500,10 +501,10 @@ defmodule Copi.Cornucopia do
     Enum.group_by(cards, fn card -> card.played_in_round end) # Convert to map where {round, [played_cards]}
       |> Map.new(fn {round, played_cards} -> {round, Enum.sort_by(played_cards, &(&1.updated_at))} end) # Sort played cards in rounds by when played
       |> Enum.flat_map(fn {_round, ordered_played_cards} ->
-        lead_suit = suit(List.first(ordered_played_cards))
+        lead_card = List.first(ordered_played_cards)
 
         Enum.filter(ordered_played_cards, fn card ->
-          suit(card) == lead_suit or card.card.value in ["JokerA", "JokerB"] or trump_card?(card)
+          same_suit?(card, lead_card) or card.card.value in ["JokerA", "JokerB"] or trump_card?(card)
         end)
       end) # Back to a list of just the lead suit cards in each round (plus jokers and trump cards)
   end

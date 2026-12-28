@@ -77,6 +77,13 @@ defmodule Copi.Cornucopia.MultilingualTest do
     end
   end
 
+  test "a higher card follows suit when only one of the cards has a suit id" do
+    lead = create_card(%{suit_id: nil, value: "3", external_id: "AT3"})
+    higher = create_card(%{value: "K", external_id: "ATK"})
+
+    assert winner([lead, higher]).id == higher.id
+  end
+
   describe "suit ids in the database" do
     test "every card from the decks has one" do
       assert Repo.aggregate(Card, :count) > 0
@@ -128,6 +135,13 @@ defmodule Copi.Cornucopia.MultilingualTest do
       assert Enum.map(Cornucopia.list_cards_shuffled("webapp", suits, "test"), & &1.id) == [english.id]
       assert Cornucopia.get_card_by_external_id!("test", "TEST2").id == english.id
       refute hindi.category in Cornucopia.get_suits_from_selected_deck("webapp")
+    end
+
+    test "enabled, translated wild cards are not a playable suit" do
+      Application.put_env(:copi, :multilingual_enabled, true)
+      wild_card = create_card(%{category: "वाइल्ड कार्ड", suit_id: "WC", value: "JokerA", language: "hi", external_id: "JOA"})
+
+      refute wild_card.category in Cornucopia.get_suits_from_selected_deck("webapp", "hi")
     end
 
     test "enabled, the requested language is used", %{english: english, hindi: hindi} do

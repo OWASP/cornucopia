@@ -3,10 +3,11 @@ defmodule Copi.Repo.Migrations.AddSuitIdToCards do
 
   import Ecto.Query
 
+  # The migrations that load cards use the Card schema, so this column has to exist before they run
+  # and until they are rolled back. That is why this migration is dated right after create_cards.
   def up do
-    # New databases already have the column, because the card migrations need it.
     alter table(:cards) do
-      add_if_not_exists :suit_id, :string
+      add :suit_id, :string
     end
 
     flush()
@@ -19,7 +20,7 @@ defmodule Copi.Repo.Migrations.AddSuitIdToCards do
 
   def down do
     alter table(:cards) do
-      remove_if_exists :suit_id, :string
+      remove :suit_id, :string
     end
   end
 

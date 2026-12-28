@@ -20,7 +20,6 @@ defmodule Copi.Repo.Migrations.CreateCards do
       add :safecode, {:array, :string}
       add :biml, :string, default: ""
       add :url, :string, default: ""
-      add :suit_id, :string
       timestamps()
     end
 
