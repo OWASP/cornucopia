@@ -3,6 +3,7 @@ defmodule CopiWeb.GameLive.Index do
   use Phoenix.Component
 
   alias Copi.Cornucopia.Game
+  alias CopiWeb.GameLive.GameFormHelpers
 
   @impl true
   def mount(_params, session, socket) do
@@ -25,12 +26,27 @@ defmodule CopiWeb.GameLive.Index do
   defp apply_action(socket, :index, _params) do
     socket
     |> assign(:page_title, "Listing Games")
-    |> assign(:game, nil)
+    |> assign(:game, %Game{})
   end
 
   @impl true
+  def handle_info({:rate_limit_exceeded, new_state, message}, socket) do
+    {:noreply,
+     socket
+     |> put_flash(:error, message)
+     |> assign(:games, new_state)}
+  end
+
   def handle_info({:update_parent, new_state}, socket) do
     {:noreply, assign(socket, :games, new_state)}
   end
+
+  def selected_edition(%Ecto.Changeset{} = changeset) do
+    changeset
+    |> Ecto.Changeset.get_field(:edition)
+    |> GameFormHelpers.normalize_edition()
+  end
+
+  def selected_edition(_), do: "webapp"
 
 end

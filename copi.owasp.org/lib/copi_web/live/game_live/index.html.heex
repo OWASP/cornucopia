@@ -3,7 +3,7 @@
     module={CopiWeb.GameLive.CreateGameForm}
     id={:new}
     title={@page_title}
-    action={@live_action}
+    action={:new}
     game={@game}
     client_ip={@client_ip}
     patch={~p"/games"}
@@ -12,39 +12,35 @@
 
 
 <div class="prose max-w-none mt-10">
+  <% edition = selected_edition(@games) %>
 
-      <%= if @games != nil && @games do %>
-        <%= cond do %>
-        <% @games.changes.edition == "eop" -> %>
-          <.header1 id="howtoplay">How to play Elevation of privilege</.header1>
-        <% @games.changes.edition == "mlsec" -> %>
-          <.header1 id="howtoplay">How to play Elevation of MLSec</.header1>
-        <% @games.changes.edition == "cumulus" -> %>
-          <.header1 id="howtoplay">How to play OWASP Cumulus</.header1>
-        <% true -> %>
-          <.header1 id="howtoplay">How to play Cornucopia</.header1>
-        <% end %>
-      <% end %>
+  <%= cond do %>
+  <% edition == "eop" -> %>
+    <.header1 id="howtoplay">How to play Elevation of privilege</.header1>
+  <% edition == "mlsec" -> %>
+    <.header1 id="howtoplay">How to play Elevation of MLSec</.header1>
+  <% edition == "cumulus" -> %>
+    <.header1 id="howtoplay">How to play OWASP Cumulus</.header1>
+  <% true -> %>
+    <.header1 id="howtoplay">How to play Cornucopia</.header1>
+  <% end %>
 
-    <.header2>Preparations</.header2>
+  <.header2>Preparations</.header2>
 
   <ol>
-    <%= if @games != nil && @games do %>
-      <%= cond do %>
-      <% @games.changes.edition == "cumulus" -> %>
-        <li>In preparation for a game of OWASP Cumulus an architectural overview is generated. Ideally, this is in the form of a data flow diagram, but in the end every overview which is understood by the players is fine.</li>
-      <% true -> %>
-        <li>Identify an application or application process to review; this might be a concept, design or an actual implementation</li>
-        <li>Have a data flow diagram, or make one! This will help answer the question: "What are we working on"</li>
-      <% end %>
+    <%= cond do %>
+    <% edition == "cumulus" -> %>
+      <li>In preparation for a game of OWASP Cumulus an architectural overview is generated. Ideally, this is in the form of a data flow diagram, but in the end every overview which is understood by the players is fine.</li>
+    <% true -> %>
+      <li>Identify an application or application process to review; this might be a concept, design or an actual implementation</li>
+      <li>Have a data flow diagram, or make one! This will help answer the question: "What are we working on"</li>
     <% end %>
     <li>Invite a group of 3-6 people on your team who know what's been built, or what's going to be built, inside out</li>
     <li>Have some prizes to hand (gold stars, chocolate, pizza, beer, flowers, whatever you need)</li>
   </ol>
 
-<%= if @games != nil && @games do %>
   <%= cond do %>
-  <% @games.changes.edition == "eop" -> %>
+  <% edition == "eop" -> %>
     <.header2>Play</.header2>
     <ol>
       <li>Create a game in Copi using the button below</li>
@@ -58,7 +54,7 @@
       <li>To win the round the players have to vote. The highest card that is voted on by 2 or more players takes the trick and wins the round, but every card that gets 2 or more votes get a point.</li>
       <li>Make sure people take notes on the threats and that you discuss what can be done to mitigate against these threats. Create tasks in you Issue Tracker Software and/or threat model!</li>
     </ol>
-  <% @games.changes.edition == "cumulus" -> %>
+  <% edition == "cumulus" -> %>
     <.header2>Play</.header2>
     <ol>
       <li>Create a game in Copi using the button below</li>
@@ -75,7 +71,7 @@
       <li>The player who wins the round, leads the next round (i.e., they play first), and thus define the next lead suit</li>
       <li>Make sure people take notes on the risks and that you discuss what can be done to mitigate against these risks. Create tasks in you Issue Tracker Software and/or threat model!</li>
     </ol>
-  <% @games.changes.edition == "mlsec" -> %>
+  <% edition == "mlsec" -> %>
     <.header2>Play</.header2>
     <ol>
       <li>Create a game in Copi using the button below</li>
@@ -110,7 +106,6 @@
         <li>If you are in doubt about how to mitigate a threat, use the "Need more info" links to access the card help page and read the section called: "What are we going to do about it?"</li>
       </ol>
   <% end %>
-<% end %>
 
   <.header2>Scoring</.header2>
 
