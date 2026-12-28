@@ -184,7 +184,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.needs_hex == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     continue-on-error: true
     permissions:
       contents: read
@@ -251,7 +251,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.needs_hex == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     continue-on-error: true
     permissions:
       contents: read

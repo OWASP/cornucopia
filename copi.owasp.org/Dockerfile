@@ -53,6 +53,16 @@ COPY assets assets
 # Install npm dependencies first
 RUN cd assets && npm install
 
+# The Tailwind mix downloader limits TLS certificate chain depth to two.
+# Update the version and checksum together with config/config.exs.
+RUN TAILWIND_VERSION="$(mix run --no-start --no-compile -e 'IO.write(Application.fetch_env!(:tailwind, :version))')" \
+    && if [ "$TAILWIND_VERSION" != "3.4.0" ]; then echo "Update the pinned Tailwind checksum for version $TAILWIND_VERSION" >&2; exit 1; fi \
+    && TAILWIND_PATH="$(mix run --no-start --no-compile -e 'IO.write(Tailwind.bin_path())')" \
+    && mkdir -p "$(dirname "$TAILWIND_PATH")" \
+    && curl -fsSL --proto '=https' --proto-redir '=https' "https://github.com/tailwindlabs/tailwindcss/releases/download/v${TAILWIND_VERSION}/tailwindcss-linux-x64" -o "$TAILWIND_PATH" \
+    && printf '%s  %s\n' '4b8feb8eb0632bbb21e43f95e8e9ffaf93572c82347c29674beee52a60c430be' "$TAILWIND_PATH" | sha256sum --check \
+    && chmod 755 "$TAILWIND_PATH"
+
 # compile assets
 RUN mix assets.deploy
 

@@ -96,6 +96,16 @@ Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
 
 Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).
 
+### Build the Docker image
+
+From the `copi.owasp.org` directory, run `docker build -f Dockerfile .`.
+The build downloads the configured Tailwind CLI with `curl` to avoid the Mix
+downloader's certificate-chain depth limit and verifies it against a pinned
+SHA-256 checksum. When updating the Tailwind version in `config/config.exs`,
+also update the version and verified Linux x64 checksum in the Dockerfile. If
+the download fails behind a proxy, configure the proxy and its trusted CA
+certificates for the Docker build.
+
 ## Player session and replay storage
 
 Copi uses encrypted cookie sessions and single-node, in-memory capability replay protection by default. This mode does not store player sessions or capability digests in PostgreSQL.
