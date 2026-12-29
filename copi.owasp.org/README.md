@@ -146,6 +146,17 @@ The deck has to be the version Copi plays, see `latest_version/1` in `lib/copi_w
 4. If the deck has never been translated in Copi before, check that its suits are in `@suit_classes` in `lib/copi/cornucopia/card.ex`.
 5. Run `mix test`. It checks that the translation has the same suits, card ids and values as the English deck.
 
+### Adding a language to the site
+
+The menu can be shown in English and Hindi. The rest of the site is still in English. Players choose the language under the menu, and text without a translation is shown in English.
+
+1. Create the translation files, for example for Spanish: `mix gettext.extract && mix gettext.merge priv/gettext --locale es`.
+2. Fill in the `msgstr` lines in `priv/gettext/es/LC_MESSAGES/default.po`.
+3. Add the language to `@languages` in `lib/copi_web/locale.ex`.
+4. Run `mix test`. It fails if part of the menu is not translated.
+
+To make more text translatable, wrap it in `gettext("...")` and run the commands from step 1 again.
+
 ## More about Phoenix
 
   * Official website: [https://www.phoenixframework.org/](https://www.phoenixframework.org/)

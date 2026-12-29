@@ -11,6 +11,7 @@ defmodule CopiWeb.Router do
     plug :protect_from_forgery
     plug :put_secure_browser_headers, SecurityHeaders.browser_headers()
     plug CopiWeb.Plugs.RateLimiterPlug
+    plug CopiWeb.Locale
   end
 
   pipeline :browser_api do
