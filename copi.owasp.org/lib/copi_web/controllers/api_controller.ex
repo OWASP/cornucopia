@@ -130,9 +130,11 @@ defmodule CopiWeb.ApiController do
                   true ->
                     result =
                       Copi.Repo.transaction(fn ->
-                        # Lock the player row to serialize plays by the same player so
-                        # the conditional update below always sees the freshest state.
-                        case Copi.Repo.get(Copi.Cornucopia.Player, player_id, lock: "FOR UPDATE") do
+                        # Lock the game row to serialize plays in the same game so the
+                        # conditional update below always sees the freshest state.
+                        Copi.Repo.get(from(g in Game, lock: "FOR UPDATE"), game_id)
+
+                        case Copi.Repo.get(Player, player_id) do
                           nil ->
                             Copi.Repo.rollback(:player_missing)
 
@@ -155,7 +157,7 @@ defmodule CopiWeb.ApiController do
                                    ),
                                    set: [
                                      played_in_round: current_round,
-                                     updated_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+                                     updated_at: next_played_at(game_id, current_round)
                                    ]
                                  ) do
                               {1, _} ->
@@ -231,6 +233,27 @@ defmodule CopiWeb.ApiController do
       {:error, reason} ->
         Logger.debug("Transient game lookup failure for game_id=#{inspect(game_id)}, reason=#{inspect(reason)}")
         conn |> put_status(:service_unavailable) |> json(%{"error" => "Temporary service issue. Please retry."})
+    end
+  end
+
+  # updated_at is in whole seconds, so a card played in the same second as the
+  # last one is saved one second later to keep the play order.
+  defp next_played_at(game_id, round) do
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    last_played_at =
+      Copi.Repo.one(
+        from(dc in Copi.Cornucopia.DealtCard,
+          join: p in assoc(dc, :player),
+          where: p.game_id == ^game_id and dc.played_in_round == ^round,
+          select: max(dc.updated_at)
+        )
+      )
+
+    if last_played_at do
+      Enum.max([now, NaiveDateTime.add(last_played_at, 1)], NaiveDateTime)
+    else
+      now
     end
   end
 
