@@ -93,6 +93,24 @@ export function isHTMLContentTypeAccepted(request) {
 }
 
 /**
+ * Return a null-body 304 response without CSP headers so an HTML or
+ * unknown-type 304 fallback cannot overwrite a cached page's rotated CSP
+ * with the origin's static placeholder nonce.
+ * @param {Response} response
+ * @returns {Response}
+ */
+function stripCspFromNotModified(response) {
+  const headers = new Headers(response.headers);
+  headers.delete("content-security-policy");
+  headers.delete("content-security-policy-report-only");
+  return new Response(null, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+/**
  * Respond to the request.
  * @param {Request} request
  * @returns {Promise<Response>}
@@ -122,14 +140,19 @@ export async function handleRequest(request) {
         { redirect: "manual" }
       );
 
-      if (unconditionalResponse.status === 304 || !isHtmlResponse(unconditionalResponse)) {
+      if (unconditionalResponse.status === 304) {
+        await unconditionalResponse.body?.cancel();
+        return stripCspFromNotModified(originresponse);
+      }
+
+      if (!isHtmlResponse(unconditionalResponse)) {
         await unconditionalResponse.body?.cancel();
         return originresponse;
       }
 
       originresponse = unconditionalResponse;
     } else {
-      return originresponse;
+      return stripCspFromNotModified(originresponse);
     }
   }
 
@@ -146,7 +169,10 @@ export async function handleRequest(request) {
     originresponse = await fetch(new Request(request, { headers: fullHeaders }), {
       redirect: "manual",
     });
-    if (originresponse.status === 304 || !isHtmlResponse(originresponse)) {
+    if (originresponse.status === 304) {
+      return stripCspFromNotModified(originresponse);
+    }
+    if (!isHtmlResponse(originresponse)) {
       return originresponse;
     }
   }

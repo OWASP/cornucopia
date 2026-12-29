@@ -492,6 +492,123 @@ describe('handleRequest', () => {
 		expect(body).not.toContain(STATIC_NONCE);
 	});
 
+	it('strips CSP headers when unconditional retry for a 304 also returns 304', async () => {
+		const url = 'https://cornucopia.owasp.org/taxonomy/asvs-5.0';
+		const origin304 = withUrl(
+			new Response(null, {
+				status: 304,
+				statusText: 'Not Modified',
+				headers: {
+					etag: '"v1-html"',
+					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`,
+					'content-security-policy-report-only': `script-src 'nonce-${STATIC_NONCE}';`
+				}
+			}),
+			url
+		);
+		const retry304 = withUrl(
+			new Response(null, {
+				status: 304,
+				statusText: 'Not Modified',
+				headers: {
+					etag: '"v1-html"',
+					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`
+				}
+			}),
+			url
+		);
+
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(origin304)
+			.mockResolvedValueOnce(retry304);
+		vi.stubGlobal('fetch', fetchMock);
+
+		const response = await handleRequest(
+			new Request(url, { headers: { 'If-None-Match': '"v1-html"' } })
+		);
+
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(response.status).toBe(304);
+		expect(response.statusText).toBe('Not Modified');
+		expect(response.body).toBeNull();
+		expect(response.headers.get('content-security-policy')).toBeNull();
+		expect(response.headers.get('content-security-policy-report-only')).toBeNull();
+		expect(response.headers.get('etag')).toBe('"v1-html"');
+	});
+
+	it('strips CSP headers on HTML or unknown-type 304 responses when no retry occurs', async () => {
+		const url = 'https://cornucopia.owasp.org/taxonomy/asvs-5.0';
+		const origin304 = withUrl(
+			new Response(null, {
+				status: 304,
+				statusText: 'Not Modified',
+				headers: {
+					etag: '"v1-html"',
+					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`,
+					'content-security-policy-report-only': `script-src 'nonce-${STATIC_NONCE}';`
+				}
+			}),
+			url
+		);
+
+		const fetchMock = vi.fn().mockResolvedValue(origin304);
+		vi.stubGlobal('fetch', fetchMock);
+
+		const response = await handleRequest(new Request(url));
+
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(response.status).toBe(304);
+		expect(response.body).toBeNull();
+		expect(response.headers.get('content-security-policy')).toBeNull();
+		expect(response.headers.get('content-security-policy-report-only')).toBeNull();
+		expect(response.headers.get('etag')).toBe('"v1-html"');
+	});
+
+	it('strips CSP headers when Range retry for HTML 206 returns 304', async () => {
+		const url = 'https://cornucopia.owasp.org/taxonomy/asvs-5.0';
+		const partialHtml = withUrl(
+			new Response(`<script nonce="${STATIC_NONCE}">`, {
+				status: 206,
+				headers: {
+					'content-type': 'text/html; charset=utf-8',
+					'content-range': 'bytes 0-31/100',
+					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`
+				}
+			}),
+			url
+		);
+		const retry304 = withUrl(
+			new Response(null, {
+				status: 304,
+				statusText: 'Not Modified',
+				headers: {
+					etag: '"v1-html"',
+					'content-security-policy': `script-src 'self' 'nonce-${STATIC_NONCE}';`,
+					'content-security-policy-report-only': `script-src 'nonce-${STATIC_NONCE}';`
+				}
+			}),
+			url
+		);
+
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(partialHtml)
+			.mockResolvedValueOnce(retry304);
+		vi.stubGlobal('fetch', fetchMock);
+
+		const response = await handleRequest(
+			new Request(url, { headers: { Accept: 'text/html', Range: 'bytes=0-31' } })
+		);
+
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+		expect(response.status).toBe(304);
+		expect(response.body).toBeNull();
+		expect(response.headers.get('content-security-policy')).toBeNull();
+		expect(response.headers.get('content-security-policy-report-only')).toBeNull();
+		expect(response.headers.get('etag')).toBe('"v1-html"');
+	});
+
 	it('passes non-HTML 206 Partial Content responses through untouched', async () => {
 		const url = 'https://cornucopia.owasp.org/downloads/deck.pdf';
 		const partialPdf = withUrl(
