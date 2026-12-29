@@ -41,8 +41,22 @@ defmodule CopiWeb.LocaleTest do
   test "content that is not translated yet is marked as English", %{conn: conn} do
     conn = get(conn, "/cards?locale=hi")
 
-    assert html_response(conn, 200) =~ ~s(<main lang="en">)
-    assert conn |> get("/") |> html_response(200) =~ ~s(<main lang="en">)
+    html = html_response(conn, 200)
+    assert html =~ ~s(<head lang="en">)
+    assert html =~ ~s(<main lang="en">)
+
+    home = conn |> get("/") |> html_response(200) |> LazyHTML.from_document()
+    assert home |> LazyHTML.query("[lang='en'] main") |> Enum.count() == 1
+    assert home |> LazyHTML.query("[lang='en'] footer") |> Enum.count() == 1
+  end
+
+  test "changing the language keeps the round that is shown", %{conn: conn} do
+    {:ok, game} = Copi.Cornucopia.create_game(%{name: "Test game"})
+    path = "/games/#{game.id}?round=1&locale=en"
+
+    assert conn |> get(path) |> html_response(200) =~ ~s(href="?locale=hi&amp;round=1")
+    {:ok, view, _html} = live(conn, path)
+    assert has_element?(view, "nav a[lang='hi'][href='?locale=hi&round=1']")
   end
 
   test "unknown languages are ignored", %{conn: conn} do

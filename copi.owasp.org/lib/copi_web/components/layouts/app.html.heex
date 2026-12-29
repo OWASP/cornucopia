@@ -44,7 +44,7 @@
     <nav :if={CopiWeb.Locale.enabled?()} aria-label={gettext("Language")} class="mx-auto flex max-w-7xl justify-end gap-1 px-4 py-1 sm:px-6 lg:px-8">
       <a
         :for={{locale, name} <- CopiWeb.Locale.languages()}
-        href={"?locale=#{locale}"}
+        href={CopiWeb.Locale.link(assigns[:query_params], locale)}
         lang={locale}
         hreflang={locale}
         aria-current={locale == CopiWeb.Locale.current() && "true"}
