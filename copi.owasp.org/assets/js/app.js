@@ -29,13 +29,13 @@ const isValidUlid = (value) => typeof value === 'string' && ulidPattern.test(val
 
 const exchangePlayerCapability = async (capability) => {
   if (typeof capability !== 'string' || capability.length === 0) {
-    return;
+    return false;
   }
 
   const csrfToken = document.querySelector("meta[name='csrf-token']")?.getAttribute("content");
 
   if (!csrfToken) {
-    return;
+    return false;
   }
 
   try {
@@ -61,8 +61,10 @@ const exchangePlayerCapability = async (capability) => {
     }
 
     window.location.assign(result.redirect_to);
+    return true;
   } catch (error) {
     console.warn('Unable to exchange player capability', error);
+    return false;
   }
 };
 
@@ -231,9 +233,54 @@ Hooks.PersistPlayerSession = {
 
 Hooks.ExchangePlayerCapability = {
   mounted() {
+    this.isExchanging = false;
+    this.originalButtonText = null;
+
+    const disableSubmitButton = () => {
+      const button = this.el?.querySelector('button[type="submit"]');
+      if (!button) {
+        return null;
+      }
+
+      if (this.originalButtonText === null) {
+        this.originalButtonText = button.textContent;
+      }
+
+      button.disabled = true;
+      const disableWithText = button.getAttribute('phx-disable-with');
+      if (disableWithText !== null) {
+        button.textContent = disableWithText;
+      }
+
+      return button;
+    };
+
+    this.disableSubmitButton = disableSubmitButton;
+
     this.handleEvent('exchange-player-capability', ({ capability }) => {
-      void exchangePlayerCapability(capability);
+      this.isExchanging = true;
+      disableSubmitButton();
+
+      void exchangePlayerCapability(capability).then((succeeded) => {
+        if (!succeeded) {
+          this.isExchanging = false;
+          const button = this.el?.querySelector('button[type="submit"]');
+          if (button) {
+            button.disabled = false;
+            if (this.originalButtonText !== null) {
+              button.textContent = this.originalButtonText;
+            }
+          }
+          this.originalButtonText = null;
+        }
+      });
     });
+  },
+
+  updated() {
+    if (this.isExchanging && typeof this.disableSubmitButton === 'function') {
+      this.disableSubmitButton();
+    }
   }
 }
 
