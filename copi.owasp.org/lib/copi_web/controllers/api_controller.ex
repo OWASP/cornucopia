@@ -153,7 +153,6 @@ defmodule CopiWeb.ApiController do
                                          )
                                        )
                                    ),
-                                   # update_all skips timestamps, and updated_at decides the play order.
                                    set: [
                                      played_in_round: current_round,
                                      updated_at: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
