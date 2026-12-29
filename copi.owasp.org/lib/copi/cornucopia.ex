@@ -518,7 +518,7 @@ defmodule Copi.Cornucopia do
 
   def lead_suit_cards(cards) do
     Enum.group_by(cards, fn card -> card.played_in_round end) # Convert to map where {round, [played_cards]}
-      |> Map.new(fn {round, played_cards} -> {round, Enum.sort_by(played_cards, &(&1.updated_at))} end) # Sort played cards in rounds by when played
+      |> Map.new(fn {round, played_cards} -> {round, Enum.sort_by(played_cards, &(&1.updated_at), NaiveDateTime)} end) # Sort played cards in rounds by when played
       |> Enum.flat_map(fn {_round, ordered_played_cards} ->
         lead_card = List.first(ordered_played_cards)
 
@@ -535,6 +535,6 @@ defmodule Copi.Cornucopia do
   def ordered_cards_played_in_round(game, round) do
     all_dealt_cards(game)
       |> Enum.filter(fn card -> card.played_in_round == round end)
-      |> Enum.sort_by(&(&1.updated_at))
+      |> Enum.sort_by(&(&1.updated_at), NaiveDateTime)
   end
 end

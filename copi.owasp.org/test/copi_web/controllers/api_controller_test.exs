@@ -104,6 +104,19 @@ defmodule CopiWeb.ApiControllerTest do
     assert updated.played_in_round == 1
   end
 
+  test "play_card records when the card was played", %{conn: conn, game: game, player: player, dealt_card: dealt_card} do
+    dealt_at = ~N[2026-01-01 12:00:00]
+    {:ok, _} = Repo.update(Ecto.Changeset.change(dealt_card, updated_at: dealt_at))
+    {:ok, _game} = Cornucopia.update_game(game, %{started_at: DateTime.utc_now()})
+
+    conn = put(conn, "/api/games/#{game.id}/players/#{player.id}/card", %{
+      "dealt_card_id" => to_string(dealt_card.id)
+    })
+
+    assert json_response(conn, 200)["id"] == dealt_card.id
+    assert NaiveDateTime.compare(Repo.get(DealtCard, dealt_card.id).updated_at, dealt_at) == :gt
+  end
+
   test "play_card requires a player session", %{conn: conn, game: game, player: player, dealt_card: dealt_card} do
     conn =
       conn
