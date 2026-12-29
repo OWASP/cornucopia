@@ -10,12 +10,18 @@ from packaging.requirements import InvalidRequirement, Requirement
 
 
 def registry_url(value: str, ecosystem: str) -> bool:
-    parsed = urlsplit(value)
+    if not value or any(char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError:
+        return False
     hosts = {"registry.npmjs.org"} if ecosystem == "npm" else {"pypi.org", "files.pythonhosted.org"}
     return (
         parsed.scheme == "https"
         and parsed.hostname in hosts
-        and parsed.port in (None, 443)
+        and port in (None, 443)
         and not parsed.username
         and not parsed.password
         and not parsed.query
@@ -51,11 +57,18 @@ def parse_document(filename: str, content: str) -> Any:
     raise ValueError("Unsupported dependency document; source review is required")
 
 
+def requirement_lines(content: str) -> list[str]:
+    normalized = content.replace("\\\r\n", " ").replace("\\\n", " ")
+    lines: list[str] = []
+    for raw_line in normalized.splitlines():
+        line = re.split(r"\s+#", raw_line.strip(), maxsplit=1)[0].strip()
+        if line and not line.startswith("#"):
+            lines.append(line)
+    return lines
+
+
 def requirement_risks(content: str) -> bool:
-    for line in content.replace("\\\n", " ").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
+    for line in requirement_lines(content):
         if line.startswith("--index-url "):
             if not registry_url(line.split(maxsplit=1)[1], "pip"):
                 return True
@@ -63,7 +76,6 @@ def requirement_risks(content: str) -> bool:
         if line == "--require-hashes":
             continue
         line = re.sub(r"\s+--hash=sha256:[a-fA-F0-9]{64}", "", line)
-        line = re.split(r"\s+#", line, maxsplit=1)[0]
         try:
             if Requirement(line).url:
                 return True

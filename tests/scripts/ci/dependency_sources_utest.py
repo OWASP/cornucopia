@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from scripts.ci.dependency_sources import inspect_source, leaves
+from scripts.ci.dependency_sources import inspect_source, leaves, registry_url
 
 
 class DependencySourcesTest(unittest.TestCase):
@@ -105,6 +105,45 @@ class DependencySourcesTest(unittest.TestCase):
                 }
             )
         )
+        self.assertEqual(
+            inspect_source(
+                {
+                    "filename": "requirements.txt",
+                    "before": None,
+                    "after": (
+                        "--index-url https://pypi.org/simple # default index\r\n"
+                        "--require-hashes # enforce hashes\r\n"
+                        "example==1.0 \\\r\n --hash=sha256:" + "a" * 64
+                    ),
+                }
+            ),
+            [],
+        )
+        for bad_line in [
+            "--index-url https://pypi.org/simple --extra-index-url https://attacker.example/simple",
+            "--index-url https://pypi.org/simple -r evil.txt",
+            "--index-url https://pypi.org/simple --find-links https://attacker.example/wheels",
+            "--index-url https://pypi.org/simple --trusted-host attacker.example",
+            "--index-url https://pypi.org/simple evilpkg==1.0",
+            "--index-url https://pypi.org/simple \\\r\n --extra-index-url https://attacker.example/simple",
+            "--index-url https://pypi.org/simple#fragment",
+        ]:
+            with self.subTest(bad_line=bad_line):
+                self.assertTrue(inspect_source({"filename": "requirements.txt", "before": None, "after": bad_line}))
+        for bad_url in [
+            "",
+            " https://pypi.org/simple",
+            "https://pypi.org/simple ",
+            "https://pypi.org/simple --extra-index-url https://attacker.example/simple",
+            "https://pypi.org/simple\t",
+            "https://pypi.org/simple\r\n",
+            "https://pypi.org/simple\x00",
+            "https://pypi.org/simple\x7f",
+            "https://pypi.org:notaport/simple",
+            "https://[::1",
+        ]:
+            with self.subTest(bad_url=bad_url):
+                self.assertFalse(registry_url(bad_url, "pip"))
         with self.assertRaises(ValueError):
             leaves(None, tuple("deep" for _ in range(51)))
         with self.assertRaises(ValueError):

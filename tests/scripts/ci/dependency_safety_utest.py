@@ -1067,6 +1067,18 @@ class ScannerTest(unittest.TestCase):
         )
         self.assertEqual(packages, [("pip", "valid", "1.0")])
         self.assertEqual(len(skipped), 4)
+        packages, skipped = safety.requirement_packages(
+            "--index-url https://pypi.org/simple # default index\r\n"
+            "--index-url https://pypi.org/simple --extra-index-url https://attacker.example/simple\r\n"
+            "--index-url https://pypi.org/simple -r evil.txt\r\n"
+            "--index-url https://pypi.org/simple --find-links https://attacker.example/wheels\r\n"
+            "--index-url https://pypi.org/simple --trusted-host attacker.example\r\n"
+            "--index-url https://pypi.org/simple evilpkg==1.0\r\n"
+            "--index-url https://pypi.org/simple \\\r\n --extra-index-url https://attacker.example/simple\r\n"
+            "valid==1.0 \\\r\n --hash=sha256:" + "a" * 64 + "\r\n"
+        )
+        self.assertEqual(packages, [("pip", "valid", "1.0")])
+        self.assertEqual(len(skipped), 6)
         npm = {
             "lockfileVersion": 3,
             "packages": {

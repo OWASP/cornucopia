@@ -428,13 +428,12 @@ def read_content(github: GitHub, filename: str, ref: str) -> str:
 
 def requirement_packages(content: str) -> tuple[list[tuple[str, str, str]], dict[str, str]]:
     from packaging.requirements import InvalidRequirement, Requirement
-    from scripts.ci.dependency_sources import registry_url
+    from scripts.ci.dependency_sources import registry_url, requirement_lines
 
     candidates: list[tuple[str, str, str]] = []
     skipped: dict[str, str] = {}
-    for line in content.replace("\\\n", " ").splitlines():
-        line = re.split(r"\s+#", line.strip(), maxsplit=1)[0]
-        if not line or line.startswith("#") or line == "--require-hashes":
+    for line in requirement_lines(content):
+        if line == "--require-hashes":
             continue
         if line.startswith("--index-url "):
             if not registry_url(line.split(maxsplit=1)[1], "pip"):
