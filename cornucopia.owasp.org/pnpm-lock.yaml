@@ -39,8 +39,8 @@ importers:
         specifier: ^0.4.1
         version: 0.4.1(patch_hash=c747fe60d083a97a66df7ee14f43595bb7b41da3a054d98c5b6426e98894ffdc)(svelte@5.63.0(@typescript-eslint/types@8.77.0))
       sveltekit-i18n:
-        specifier: ^3.8.0
-        version: 3.8.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))
+        specifier: ^3.8.1
+        version: 3.8.1(svelte@5.63.0(@typescript-eslint/types@8.77.0))
       swagger-ui-dist:
         specifier: ^5.34.1
         version: 5.34.1
@@ -1037,14 +1037,14 @@ packages:
       svelte: ^5.0.0
       vite: ^6.3.0 || ^7.0.0
 
-  '@sveltekit-i18n/base@3.7.0':
-    resolution: {integrity: sha512-n76vdQjKs85JaN1YCIn5FOogA91LFNCxdnwUExWLgfiIXFCMnQkivXhL4/ElIlSF8XuIoNyJc6VxGVDPeAM11A==}
+  '@sveltekit-i18n/base@3.7.1':
+    resolution: {integrity: sha512-wfWRp7eOUKF+IgIaZU21xsfzoUsfboibeQZEZSj/I5tXPsfOiEkOlDs5NiGHm6a7IGBVge6YV4wtepaYrzjhzw==}
     engines: {bun: '>=1.2', deno: '>=2', node: '>=22'}
     peerDependencies:
       svelte: '>=5'
 
-  '@sveltekit-i18n/parser-curly@3.4.0':
-    resolution: {integrity: sha512-2lRjDQusGNqO6xnTeHUe7tWUJyz7HNUa15wHNpwW7oP+aF6ZZ+46869CnHOwoG0H/cp9kKI/JVSwnxTkZOCJ/w==}
+  '@sveltekit-i18n/parser-curly@3.4.2':
+    resolution: {integrity: sha512-PFqmFKJk9x7E6nb4kF+kTfAjw3o699lTloT+Relp6rDCOydCQQcbX9Xg9cGT6dq0V+dk1LbhIC4FMkvLJl58rA==}
     engines: {bun: '>=1.2', deno: '>=2', node: '>=22'}
     peerDependencies:
       '@sveltekit-i18n/base': ^3.7.0
@@ -2421,8 +2421,8 @@ packages:
     resolution: {integrity: sha512-tCXMsu5zRW6DY8VEoHUhC+FQrrq9zNWW0/TijEaP4RJVYildSl2M5MwWtYyE+NPBS45/sI571jeT6OGDH5Ts5Q==}
     engines: {node: '>=18'}
 
-  sveltekit-i18n@3.8.0:
-    resolution: {integrity: sha512-dbX5O1t0VBisPJ6+TnzT4dqKUf6PLDwMsrYmrwZ2tKNWwIBhSMsSFhAc4/GcE43qPyg6BkyfK3o6DrtB3fRh9g==}
+  sveltekit-i18n@3.8.1:
+    resolution: {integrity: sha512-xzycXAgNcSa+ULS7op78BOVPv0RLUPwIe1cBnMjUsSA7PRrC1w4NGlxbWyaof8KoRC//VHT6mYBa3m2hTN+C3Q==}
     engines: {bun: '>=1.2', deno: '>=2', node: '>=22'}
     peerDependencies:
       svelte: '>=5'
@@ -3358,14 +3358,14 @@ snapshots:
       vite: 7.3.7(@types/node@26.6.6)(jiti@2.7.0)
       vitefu: 1.1.3(vite@7.3.7(@types/node@26.6.6)(jiti@2.7.0))
 
-  '@sveltekit-i18n/base@3.7.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))':
+  '@sveltekit-i18n/base@3.7.1(svelte@5.63.0(@typescript-eslint/types@8.77.0))':
     dependencies:
       svelte: 5.63.0(@typescript-eslint/types@8.77.0)
 
-  '@sveltekit-i18n/parser-curly@3.4.0(@sveltekit-i18n/base@3.7.0(svelte@5.63.0(@typescript-eslint/types@8.77.0)))':
+  '@sveltekit-i18n/parser-curly@3.4.2(@sveltekit-i18n/base@3.7.1(svelte@5.63.0(@typescript-eslint/types@8.77.0)))':
     dependencies:
       '@curly-message/parser': 4.2.3
-      '@sveltekit-i18n/base': 3.7.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))
+      '@sveltekit-i18n/base': 3.7.1(svelte@5.63.0(@typescript-eslint/types@8.77.0))
 
   '@types/chai@5.2.3':
     dependencies:
@@ -4887,10 +4887,10 @@ snapshots:
     transitivePeerDependencies:
       - '@typescript-eslint/types'
 
-  sveltekit-i18n@3.8.0(svelte@5.63.0(@typescript-eslint/types@8.77.0)):
+  sveltekit-i18n@3.8.1(svelte@5.63.0(@typescript-eslint/types@8.77.0)):
     dependencies:
-      '@sveltekit-i18n/base': 3.7.0(svelte@5.63.0(@typescript-eslint/types@8.77.0))
-      '@sveltekit-i18n/parser-curly': 3.4.0(@sveltekit-i18n/base@3.7.0(svelte@5.63.0(@typescript-eslint/types@8.77.0)))
+      '@sveltekit-i18n/base': 3.7.1(svelte@5.63.0(@typescript-eslint/types@8.77.0))
+      '@sveltekit-i18n/parser-curly': 3.4.2(@sveltekit-i18n/base@3.7.1(svelte@5.63.0(@typescript-eslint/types@8.77.0)))
       svelte: 5.63.0(@typescript-eslint/types@8.77.0)
 
   swagger-ui-dist@5.34.1:
