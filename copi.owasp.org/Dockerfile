@@ -4,7 +4,7 @@
 # https://hub.docker.com/r/hexpm/elixir/tags?page=1&name=ubuntu
 # https://hub.docker.com/_/ubuntu?tab=tags
 #
-FROM --platform=linux/amd64 hexpm/elixir:1.21.0-rc.0-erlang-29.2-debian-bookworm-20261218@sha256:47409d948540dc54018647bd25345f2514c201fb678156c65d6c1fc7c33ea022 as builder
+FROM --platform=linux/amd64 hexpm/elixir:1.21.0-rc.0-erlang-29.2.1-debian-bookworm-20261218@sha256:d1fcf20f8a6dd3a0893d462b488a71e023612c144bf346c70f6712063c3dd81e as builder
 # install build dependencies (retry up to 3 times with backoff)
 RUN apt-get update -y && apt-get install -y --no-install-recommends --fix-missing libstdc++6 openssl libncurses5 locales \
     && apt-get clean && rm -rf /var/lib/apt/lists/* \
@@ -77,7 +77,7 @@ RUN mix release
 
 # start a new build stage so that the final image will only contain
 # the compiled release and other runtime necessities
-FROM --platform=linux/amd64 hexpm/elixir:1.21.0-rc.0-erlang-29.2-debian-bookworm-20261218@sha256:47409d948540dc54018647bd25345f2514c201fb678156c65d6c1fc7c33ea022
+FROM --platform=linux/amd64 hexpm/elixir:1.21.0-rc.0-erlang-29.2.1-debian-bookworm-20261218@sha256:d1fcf20f8a6dd3a0893d462b488a71e023612c144bf346c70f6712063c3dd81e
 
 RUN apt-get update -y && apt-get install -y --no-install-recommends libstdc++6 openssl libncurses5 locales \
     && apt-get clean && rm -rf /var/lib/apt/lists/* \
