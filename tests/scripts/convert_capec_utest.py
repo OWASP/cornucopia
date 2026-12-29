@@ -83,6 +83,34 @@ class TestParseDescription(unittest.TestCase):
         result = capec.parse_description(description)
         self.assertEqual(result, "{}")
 
+    def test_parse_description_with_direct_paragraph_dict(self):
+        """Test parsing the CAPEC JSON shape where the paragraph sits directly under p"""
+        description = {"p": {"__prefix": "xhtml", "__text": "Single paragraph description"}}
+        result = capec.parse_description(description)
+        self.assertEqual(result, "Single paragraph description")
+
+    def test_parse_description_with_direct_paragraph_list(self):
+        """Test parsing the CAPEC JSON shape where a list of paragraphs sits directly under p"""
+        description = {
+            "p": [
+                {"__prefix": "xhtml", "__text": "First paragraph"},
+                {"__prefix": "xhtml", "__text": "Second paragraph"},
+            ]
+        }
+        result = capec.parse_description(description)
+        self.assertEqual(result, "First paragraph Second paragraph")
+
+    def test_parse_description_with_bold_paragraph(self):
+        """Test parsing a paragraph whose text is nested inside bold markup"""
+        description = {
+            "p": [
+                {"__prefix": "xhtml", "__text": "First paragraph"},
+                {"b": {"__prefix": "xhtml", "__text": "Bold paragraph"}, "__prefix": "xhtml"},
+            ]
+        }
+        result = capec.parse_description(description)
+        self.assertEqual(result, "First paragraph Bold paragraph")
+
     def test_parse_description_none_value(self):
         """Test parsing None value"""
         description = None

@@ -90,17 +90,27 @@ def has_no_asvs_mapping(capec_id: int, capec_to_asvs_map: dict[int, dict[str, Li
     )
 
 
+def _paragraph_text(paragraph: Any) -> str:
+    """Return the text of one CAPEC paragraph, including text nested in inline markup such as bold."""
+    if isinstance(paragraph, dict):
+        if "__text" in paragraph:
+            return str(paragraph["__text"])
+        return " ".join(_paragraph_text(value) for key, value in paragraph.items() if key != "__prefix")
+    if isinstance(paragraph, list):
+        return " ".join(_paragraph_text(item) for item in paragraph)
+    return str(paragraph)
+
+
 def parse_description(description_field: Any) -> str:
     """Parse CAPEC description field which can be dict, list, or string."""
     if isinstance(description_field, dict):
-        if "Description" in description_field and "p" in description_field["Description"]:
-            p_content = description_field["Description"]["p"]
-            if isinstance(p_content, dict) and "__text" in p_content:
-                return str(p_content["__text"])
-            elif isinstance(p_content, list):
-                return " ".join(
-                    [str(p["__text"]) if isinstance(p, dict) and "__text" in p else str(p) for p in p_content]
-                )
+        # The CAPEC JSON stores paragraphs directly under "p", while some older data wraps them in "Description".
+        container = description_field.get("Description", description_field)
+        if isinstance(container, dict) and "p" in container:
+            p_content = container["p"]
+            if isinstance(p_content, list):
+                return " ".join(_paragraph_text(p) for p in p_content)
+            return _paragraph_text(p_content)
     return str(description_field)
 
 
