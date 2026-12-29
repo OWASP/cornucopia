@@ -155,8 +155,11 @@
               <%= if player.id == @player.id do %>
                 <.vote_card player_card={player_card}  game={@game} />
               <% else %>
-                  <div phx-click="toggle_vote" phx-value-dealt_card_id={player_card.id}  class="cursor-pointer my-2 flex flex-row justify-start items-center" class={["vote"] ++ [(if get_vote(player_card, @player), do: "voted")]}>
-                  <.icon name="hero-hand-thumb-up" class="h-8 w-8" />
+                  <div phx-click="toggle_vote" phx-value-dealt_card_id={player_card.id}  class={["vote cursor-pointer my-2 flex flex-row justify-start items-center", (if get_vote(player_card, @player), do: "voted")]}>
+                  <span class="vote-thumb relative inline-block h-8 w-8">
+  <.icon name="hero-hand-thumb-up-solid" class="vote-thumb-fill absolute inset-0 h-8 w-8" />
+  <.icon name="hero-hand-thumb-up" class="vote-thumb-outline absolute inset-0 h-8 w-8" />
+</span>
                   
                   <p class="badge ml-4"><%= Enum.count(player_card.votes) %> / <%= Enum.count(@game.players) %></p>
                 </div>

@@ -1744,7 +1744,7 @@ $dbd-suits: (
 
   .vote {
     font-size: clamp(17px, 2.4vw, 38px);
-    opacity: 20%;
+    opacity: 100%;
 
     &.none {
       cursor: default;
@@ -1965,4 +1965,16 @@ $dbd-suits: (
   opacity: 0.2;
   -ms-filter: "progid:DXImageTransform.Microsoft.Alpha(Opacity=20)";
   filter: alpha(opacity=20);
+}
+
+.vote .vote-thumb-fill {
+  color: transparent;
+}
+
+.vote .vote-thumb-outline {
+  color: #000000;
+}
+
+.vote.voted .vote-thumb-fill {
+  color: #f59e0b;
 }
