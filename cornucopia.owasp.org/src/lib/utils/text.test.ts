@@ -26,10 +26,26 @@ describe('Text', () => {
         expect(Text.FormatDate('20201219')).toBe('19 Dec, 2020');
     });
 
-    it('formats a Date with its UTC time', () => {
-        const date = new Date(2026, 11, 24, 12, 5, 7);
-        const utcTime = `${date.getUTCHours()}:${date.getUTCMinutes()}:${date.getUTCSeconds()}`;
-        expect(Text.FormatDateAsDate(date)).toBe(`24 Dec, 2026 ${utcTime} UTC`);
+    it('formats a Date with its UTC date and zero-padded UTC time', () => {
+        const date = new Date('2026-12-31T01:05:07Z');
+        expect(Text.FormatDateAsDate(date)).toBe('31 Dec, 2026 01:05:07 UTC');
+    });
+
+    it('uses UTC date across timezone day, month, and year boundaries', () => {
+        const originalTz = process.env.TZ;
+        try {
+            process.env.TZ = 'Asia/Kolkata';
+            expect(Text.FormatDateAsDate(new Date('2026-12-31T23:30:00Z'))).toBe('31 Dec, 2026 23:30:00 UTC');
+
+            process.env.TZ = 'America/New_York';
+            expect(Text.FormatDateAsDate(new Date('2026-12-31T01:05:07Z'))).toBe('31 Dec, 2026 01:05:07 UTC');
+        } finally {
+            if (originalTz === undefined) {
+                delete process.env.TZ;
+            } else {
+                process.env.TZ = originalTz;
+            }
+        }
     });
 
     it('strips the protocol from a link', () => {
