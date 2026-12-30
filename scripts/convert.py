@@ -19,6 +19,11 @@ from pathvalidate.argparse import validate_filepath_arg
 from pathvalidate import sanitize_filepath
 
 
+def _version_key(version: str) -> Tuple[int, ...]:
+    """Return a numeric key for dotted version strings so 1.10 sorts after 1.9."""
+    return tuple(int(part) if part.isdigit() else 0 for part in version.split("."))
+
+
 class ConvertVars:
     BASE_PATH = os.path.split(os.path.dirname(os.path.realpath(__file__)))[0]
     EDITION_CHOICES: List[str] = ["all"]
@@ -100,14 +105,14 @@ class ConvertVars:
 
         self.EDITION_CHOICES = ["all"] + sorted(list(editions))
         self.LANGUAGE_CHOICES = ["all"] + sorted(list(languages))
-        self.VERSION_CHOICES = ["all", "latest"] + sorted(list(versions))
+        self.VERSION_CHOICES = ["all", "latest"] + sorted(list(versions), key=_version_key)
         self.LAYOUT_CHOICES = ["all"] + sorted(list(layouts))
         self.TEMPLATE_CHOICES = ["all"] + sorted(list(templates))
         self.EDITION_VERSION_MAP = edition_version_map
         self.EDITION_VERSION_MAP["all"] = {v: v for v in versions}
 
-        latest_versions = [max(v_map.keys()) for v_map in edition_version_map.values() if v_map]
-        self.LATEST_VERSION_CHOICES = sorted(list(set(latest_versions)))
+        latest_versions = [max(v_map.keys(), key=_version_key) for v_map in edition_version_map.values() if v_map]
+        self.LATEST_VERSION_CHOICES = sorted(list(set(latest_versions)), key=_version_key)
 
 
 def check_fix_file_extension(filename: str, file_type: str) -> str:
@@ -502,7 +507,7 @@ def main() -> None:
         for layout in get_valid_layout_choices():
             for language in get_valid_language_choices():
                 for template in get_valid_templates():
-                    for version in get_valid_version_choices():
+                    for version in get_valid_version_choices(edition):
                         create_edition_from_template(layout, language, template, version, edition)
 
 
@@ -893,9 +898,8 @@ def get_language_data(
 def is_mapping_file_for_version(path: str, version: str, edition: str) -> bool:
     """Check if file is a mapping file for the specified version and edition."""
     base = os.path.basename(path)
-    return (
-        not base.startswith(".") and base.find("mappings") >= 0 and base.find(edition) >= 0 and base.find(version) >= 0
-    )
+    # Match the version exactly: a plain substring test let "2.0" pick up "...-mappings-2.00.yaml".
+    return not base.startswith(".") and base.find(edition) >= 0 and base.find(f"mappings-{version}.") >= 0
 
 
 def is_lang_file_for_version(path: str, version: str, lang: str, edition: str) -> bool:
@@ -909,7 +913,7 @@ def is_lang_file_for_version(path: str, version: str, lang: str, edition: str) -
 
     return (
         filename.find(edition.lower()) != -1
-        and filename.find(version.lower()) != -1
+        and filename.find(f"-{version.lower()}-") != -1
         and has_lang
         and filename.find("mappings") == -1
     )
@@ -996,6 +1000,45 @@ def get_suit_tags_and_key(key: str, edition: str) -> Tuple[List[str], str]:
     return suit_tags, suit_key
 
 
+def _get_input_template_doc(args_input_file: str, input_is_absolute: bool) -> str:
+    """Find the --inputfile template under BASE_PATH or its parent; return it unchanged if absolute or not found."""
+    if input_is_absolute:
+        return args_input_file
+    if os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file):
+        return os.path.normpath(convert_vars.BASE_PATH + os.sep + args_input_file)
+    if os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file.replace(".." + os.sep, "")):
+        return os.path.normpath(convert_vars.BASE_PATH + os.sep + args_input_file.replace(".." + os.sep, ""))
+    if args_input_file.find("..") == -1 and os.path.isfile(
+        convert_vars.BASE_PATH + os.sep + ".." + os.sep + args_input_file
+    ):
+        return os.path.normpath(convert_vars.BASE_PATH + os.sep + ".." + os.sep + args_input_file)
+    if os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file.replace("scripts" + os.sep, "")):
+        return os.path.normpath(convert_vars.BASE_PATH + os.sep + args_input_file.replace("scripts" + os.sep, ""))
+    logging.debug(f" --- Template_doc NOT found. Input File = {args_input_file}")
+    return args_input_file
+
+
+def _get_default_template_doc(layout: str, template: str, edition: str, language: str, sfile_ext: str) -> str:
+    """Return the path of the language-specific default template, or the generic one if it doesn't exist."""
+    base_template = (
+        convert_vars.BASE_PATH
+        + os.sep
+        + convert_vars.DEFAULT_TEMPLATE_FILENAME.replace("edition", edition)
+        .replace("layout", layout)
+        .replace("document_template", template)
+    )
+    # Build language-specific path (e.g. ..._bridge_en.odt)
+    lang_template_doc = os.path.normpath(base_template.replace("_lang", "_" + language) + "." + sfile_ext)
+    # Build generic fallback path (e.g. ..._bridge_lang.odt)
+    generic_template_doc = os.path.normpath(base_template + "." + sfile_ext)
+
+    if os.path.isfile(lang_template_doc):
+        logging.info(f" --- Using language-specific template: {lang_template_doc}")
+        return lang_template_doc
+    logging.info(f" --- Using generic template (no language-specific found): {generic_template_doc}")
+    return generic_template_doc
+
+
 def get_template_for_edition(
     layout: str = "guide", template: str = "bridge", edition: str = "webapp", language: str = "en"
 ) -> str:
@@ -1007,46 +1050,9 @@ def get_template_for_edition(
     if layout == "guide":
         sfile_ext = "odt"
     if args_input_file:
-        # Input file was specified
-        if input_is_absolute:
-            template_doc = args_input_file
-        elif os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file):
-            template_doc = os.path.normpath(convert_vars.BASE_PATH + os.sep + args_input_file)
-        elif os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file.replace(".." + os.sep, "")):
-            template_doc = os.path.normpath(
-                convert_vars.BASE_PATH + os.sep + args_input_file.replace(".." + os.sep, "")
-            )
-        elif args_input_file.find("..") == -1 and os.path.isfile(
-            convert_vars.BASE_PATH + os.sep + ".." + os.sep + args_input_file
-        ):
-            template_doc = os.path.normpath(convert_vars.BASE_PATH + os.sep + ".." + os.sep + args_input_file)
-        elif os.path.isfile(convert_vars.BASE_PATH + os.sep + args_input_file.replace("scripts" + os.sep, "")):
-            template_doc = os.path.normpath(
-                convert_vars.BASE_PATH + os.sep + args_input_file.replace("scripts" + os.sep, "")
-            )
-        else:
-            template_doc = args_input_file
-            logging.debug(f" --- Template_doc NOT found. Input File = {args_input_file}")
+        template_doc = _get_input_template_doc(args_input_file, input_is_absolute)
     else:
-        # No input file specified - try language-specific template first, then fall back to generic
-        base_template = (
-            convert_vars.BASE_PATH
-            + os.sep
-            + convert_vars.DEFAULT_TEMPLATE_FILENAME.replace("edition", edition)
-            .replace("layout", layout)
-            .replace("document_template", template)
-        )
-        # Build language-specific path (e.g. ..._bridge_en.odt)
-        lang_template_doc = os.path.normpath(base_template.replace("_lang", "_" + language) + "." + sfile_ext)
-        # Build generic fallback path (e.g. ..._bridge_lang.odt)
-        generic_template_doc = os.path.normpath(base_template + "." + sfile_ext)
-
-        if os.path.isfile(lang_template_doc):
-            template_doc = lang_template_doc
-            logging.info(f" --- Using language-specific template: {lang_template_doc}")
-        else:
-            template_doc = generic_template_doc
-            logging.info(f" --- Using generic template (no language-specific found): {generic_template_doc}")
+        template_doc = _get_default_template_doc(layout, template, edition, language, sfile_ext)
 
     template_doc = template_doc.replace("\\ ", " ")
     if not input_is_absolute:
@@ -1089,18 +1095,29 @@ def get_valid_language_choices() -> List[str]:
     return languages
 
 
-def get_valid_version_choices() -> List[str]:
+def _get_latest_versions_for_edition(edition: str) -> List[str]:
+    """Return the latest version for a specific edition, or all latest versions when edition is 'all'."""
+    if edition in ("all", ""):
+        return [v for v in convert_vars.LATEST_VERSION_CHOICES if get_valid_mapping_for_version(v, "all") != ""]
+    edition_versions = [
+        v for v in convert_vars.EDITION_VERSION_MAP.get(edition, {}) if get_valid_mapping_for_version(v, edition) != ""
+    ]
+    if not edition_versions:
+        return []
+    return [max(edition_versions, key=_version_key)]
+
+
+def get_valid_version_choices(edition_override: Optional[str] = None) -> List[str]:
     """Get valid version choices based on arguments."""
-    versions = []
-    edition: str = convert_vars.args.edition.lower()
-    if convert_vars.args.version.lower() == "all":
+    versions: List[str] = []
+    edition: str = (edition_override if edition_override is not None else convert_vars.args.edition).lower()
+    requested_version: str = convert_vars.args.version.lower()
+    if requested_version == "all":
         for version in convert_vars.VERSION_CHOICES:
-            if version not in ("all", "latest") and not get_valid_mapping_for_version(version, edition) == "":
+            if version not in ("all", "latest") and get_valid_mapping_for_version(version, edition) != "":
                 versions.append(version)
-    elif convert_vars.args.version == "" or convert_vars.args.version == "latest":
-        for version in convert_vars.LATEST_VERSION_CHOICES:
-            if not get_valid_mapping_for_version(version, edition) == "":
-                versions.append(version)
+    elif requested_version in ("", "latest"):
+        versions = _get_latest_versions_for_edition(edition)
     else:
         versions.append(convert_vars.args.version)
 

@@ -8,6 +8,7 @@
   import { MappingController } from "$domain/mapping/mappingController";
   import Taxonomy from "./Taxonomy.svelte";
   import LanguagePicker from "$lib/components/languagePicker.svelte";
+  import type { LanguagesByVersion } from "$lib/components/languagePickerUrl";
   import { readTranslation } from "$lib/stores/stores";
   import Concept from './concept.svelte';
   import type { CardImage } from "$lib/services/cardImagesService";
@@ -22,6 +23,7 @@
     language: string;
     capecData?: any;
     versions: string[];
+    languagesByVersion?: LanguagesByVersion;
     cardImages?: Record<string, Record<string, CardImage>>;
     suitStyling?: Record<string, Record<string, SuitStyling>>;
     asvsVersion?: string;
@@ -35,6 +37,7 @@
     routes,
     languages,
     versions,
+    languagesByVersion = undefined,
     language,
     capecData = undefined,
     cardImages = undefined,
@@ -55,6 +58,7 @@
   currentLanguage={language}
   {languages}
   {versions}
+  {languagesByVersion}
 />
 <div>
   <h1 title="OWASP Cornucopia card {Text.convertToTitleCase(card.suitName)} ({card.id})" class="title">{Text.convertToTitleCase(card.suitName)} ({card.id})</h1>

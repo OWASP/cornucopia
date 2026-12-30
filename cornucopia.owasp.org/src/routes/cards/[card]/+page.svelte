@@ -32,6 +32,7 @@
   {cards}
   {card}
   versions={data.versions}
+  languagesByVersion={data.languagesByVersion}
   mappingData={data.mappingData.get(card.edition)}
   {languages}
   {language}

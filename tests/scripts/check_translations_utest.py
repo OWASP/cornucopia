@@ -8,10 +8,11 @@ import unittest
 import yaml
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 # Add scripts directory to path
-scripts_path = Path(__file__).parent
+scripts_path = Path(__file__).parent.parent.parent / "scripts"
 sys.path.insert(0, str(scripts_path))
 
 from check_translations import TranslationChecker  # type: ignore[import-not-found]  # noqa: E402
@@ -23,9 +24,9 @@ class TestTranslationCheckerUnit(unittest.TestCase):
     def setUp(self) -> None:
         """Set up test fixtures."""
         # Use test_files directory for mock data
-        # Navigate from cornucopia/scripts -> cornucopia -> tests/test_files/source
+        # Navigate from cornucopia/tests/scripts -> cornucopia -> tests/test_files/source
         script_dir = Path(__file__).parent
-        cornucopia_dir = script_dir.parent
+        cornucopia_dir = script_dir.parent.parent
         self.test_source_dir = cornucopia_dir / "tests" / "test_files" / "source"
         self.checker = TranslationChecker(self.test_source_dir)
 
@@ -119,6 +120,37 @@ class TestTranslationCheckerUnit(unittest.TestCase):
         self.assertIn("test-cards-1.0-en.yaml", files)
         self.assertIn("test-cards-1.0-es.yaml", files)
 
+    def test_file_groups_only_include_latest_version_per_edition(self) -> None:
+        """Older versions and editions with multiple dot-separated versions are handled independently."""
+        with tempfile.TemporaryDirectory() as directory:
+            source_dir = Path(directory)
+            filenames = [
+                "webapp-cards-1.9-en.yaml",
+                "webapp-cards-1.10-en.yaml",
+                "webapp-cards-1.10-es.yaml",
+                "mobileapp-cards-2.0-en.yaml",
+                "mobileapp-cards-2.0-fa.yaml",
+                "elevation-of-mlsec-cards-1.0-en.yaml",
+                "elevation-of-mlsec-cards-1.1-en.yaml",
+            ]
+            for filename in filenames:
+                (source_dir / filename).write_text("---\nparagraphs: []", encoding="utf-8")
+
+            file_groups = TranslationChecker(source_dir).get_file_groups()
+
+            self.assertEqual(
+                set(file_groups),
+                {
+                    "webapp-cards-1.10",
+                    "mobileapp-cards-2.0",
+                    "elevation-of-mlsec-cards-1.1",
+                },
+            )
+            self.assertEqual(
+                {file.name for file in file_groups["webapp-cards-1.10"]},
+                {"webapp-cards-1.10-en.yaml", "webapp-cards-1.10-es.yaml"},
+            )
+
 
 class TestWhitespaceHandling(unittest.TestCase):
 
@@ -166,7 +198,7 @@ class TestCompoundLocales(unittest.TestCase):
     def setUp(self) -> None:
         """Set up test fixtures."""
         script_dir = Path(__file__).parent
-        cornucopia_dir = script_dir.parent
+        cornucopia_dir = script_dir.parent.parent
         self.test_source_dir = cornucopia_dir / "tests" / "test_files" / "source"
         self.checker = TranslationChecker(self.test_source_dir, excluded_tags=["T00005"])
 
@@ -256,6 +288,97 @@ class TestLanguageDisplayNames(unittest.TestCase):
 
         self.assertIn("## Ukrainian", report)
         self.assertNotIn("## uk", report)
+
+
+class TestCardText(unittest.TestCase):
+    """Card descriptions live under suits, not paragraphs, and need checking too."""
+
+    ENGLISH = """---
+suits:
+- id: VE
+  name: Data validation
+  cards:
+  - id: VE2
+    value: "2"
+    desc: Brian can gather information about the underlying configurations
+  - id: VE3
+    value: "3"
+    desc: Robert can input malicious data
+    misc: Read more about this topic in the cheat sheets
+  - id: VE4
+    value: "4"
+    desc: Dave can input malicious field names or data
+"""
+
+    SPANISH = """---
+suits:
+- id: VE
+  name: Validación de datos
+  cards:
+  - id: VE2
+    value: "2"
+    desc: Brian can gather information about the underlying configurations
+  - id: VE3
+    value: "3"
+    desc: Robert puede introducir datos maliciosos
+    misc: ""
+"""
+
+    def test_card_text_issues_are_reported(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            (tmp_path / "test-cards-1.0-en.yaml").write_text(self.ENGLISH, encoding="utf-8")
+            (tmp_path / "test-cards-1.0-es.yaml").write_text(self.SPANISH, encoding="utf-8")
+            results = TranslationChecker(tmp_path).check_translations()
+
+        issues = results["test-cards-1.0"]["es"]
+        self.assertEqual(issues["untranslated"], ["VE2.desc"])
+        self.assertEqual(issues["empty"], ["VE3.misc"])
+        self.assertEqual(issues["missing"], ["VE4.desc"])
+
+    def test_blank_english_card_field_needs_no_translation(self) -> None:
+        import tempfile
+
+        english = """---
+suits:
+- id: VE
+  cards:
+  - id: VEA
+    desc: You have invented a new attack
+    misc: ""
+  - id: VEK
+    desc: Alice can use another attack
+    misc: ""
+"""
+        spanish = """---
+suits:
+- id: VE
+  cards:
+  - id: VEA
+    desc: Has inventado un nuevo ataque
+    misc: ""
+  - id: VEK
+    desc: Alice puede usar otro ataque
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            (tmp_path / "test-cards-1.0-en.yaml").write_text(english, encoding="utf-8")
+            (tmp_path / "test-cards-1.0-es.yaml").write_text(spanish, encoding="utf-8")
+            results = TranslationChecker(tmp_path).check_translations()
+
+        self.assertNotIn("test-cards-1.0", results)
+
+    def test_extract_card_texts_skips_ids_values_and_urls(self) -> None:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            english_file = Path(tmpdir) / "test-cards-1.0-en.yaml"
+            english_file.write_text(self.ENGLISH, encoding="utf-8")
+            texts = TranslationChecker(Path(tmpdir)).extract_card_texts(english_file)
+
+        self.assertEqual(sorted(texts), ["VE2.desc", "VE3.desc", "VE3.misc", "VE4.desc"])
 
 
 class TestCoverageBranches(unittest.TestCase):

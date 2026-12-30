@@ -610,6 +610,37 @@ class TestMainFunction(unittest.TestCase):
         last_call = mock_exit.call_args_list[-1]
         self.assertEqual(last_call[0][0], 1)
 
+    @patch("scripts.convert_capec_map_to_asvs_map.save_yaml_file")
+    @patch("scripts.convert_capec_map_to_asvs_map.load_yaml_file")
+    @patch("scripts.convert_capec_map_to_asvs_map.parse_arguments")
+    @patch("sys.exit")
+    def test_main_sets_distinct_component_meta(self, mock_exit, mock_parse_args, mock_load, mock_save):
+        """Test main sets component='capec' on CAPEC output and component='asvs' on ASVS output"""
+        mock_parse_args.return_value = argparse.Namespace(
+            input_path=Path("input.yaml"),
+            output_path=Path(ConvertVars.OUTPUT_FILE),
+            version="3.0",
+            edition="webapp",
+            asvs_json=None,
+            debug=False,
+        )
+        input_meta = {"edition": "webapp", "component": "mappings", "language": "ALL", "version": "3.0"}
+        mock_load.return_value = {
+            "meta": input_meta,
+            "suits": [{"cards": [{"capec_map": {54: {"owasp_asvs": ["4.3.2"]}}}]}],
+        }
+        mock_save.return_value = True
+
+        capec_map.main()
+
+        mock_exit.assert_not_called()
+        self.assertEqual(mock_save.call_count, 2)
+        capec_saved_data = mock_save.call_args_list[0][0][1]
+        asvs_saved_data = mock_save.call_args_list[1][0][1]
+        self.assertEqual(capec_saved_data["meta"]["component"], "capec")
+        self.assertEqual(asvs_saved_data["meta"]["component"], "asvs")
+        self.assertEqual(input_meta["component"], "mappings")
+
 
 class TestLoadJsonFile(unittest.TestCase):
     """Test load_json_file function"""

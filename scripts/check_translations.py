@@ -19,6 +19,8 @@ from collections import defaultdict
 class TranslationChecker:
     """Check translations for missing, untranslated, or empty tags."""
 
+    CARD_TEXT_FIELDS = ("desc", "misc")
+
     def __init__(self, source_dir: Path, excluded_tags: List[str] | None = None):
         self.source_dir = source_dir
         self.excluded_tags: set[str] = set(excluded_tags) if excluded_tags else set()
@@ -45,29 +47,58 @@ class TranslationChecker:
 
         return tags
 
+    def extract_card_texts(self, yaml_file: Path) -> Dict[str, str]:
+        """Extract the translatable card texts, keyed as <card id>.<field> (e.g. VE2.desc)."""
+        texts = {}
+        try:
+            with open(yaml_file, "r", encoding="utf-8") as f:
+                data = yaml.safe_load(f)
+
+            if data and "suits" in data:
+                for suit in data["suits"] or []:
+                    for card in suit.get("cards") or []:
+                        for field in self.CARD_TEXT_FIELDS:
+                            if field in card:
+                                texts[f"{card.get('id', '')}.{field}"] = str(card[field] or "")
+
+        except Exception as e:
+            print(f"Error reading {yaml_file}: {e}", file=sys.stderr)
+
+        return texts
+
     def get_file_groups(self) -> Dict[str, List[Path]]:
-        """Group YAML files by their base name (e.g., webapp-cards-2.2)."""
+        """Group the latest card version of each edition by its base name."""
         file_groups = defaultdict(list)
+        edition_versions: Dict[str, List[Tuple[Tuple[int, ...], str]]] = defaultdict(list)
+        file_pattern = re.compile(
+            r"^(?P<edition>.+)-cards-(?P<version>\d+(?:\.\d+)*)-(?P<language>[a-z]{2}(?:_[a-z]{2})?)$"
+        )
 
         for yaml_file in self.source_dir.glob("*-*.yaml"):
             # Skip archived files
             if "archive" in str(yaml_file):
                 continue
 
-            # Extract base name and language
-            # Format: {edition}-{component}-{version}-{lang}.yaml
-            parts = yaml_file.stem.split("-")
-            if len(parts) >= 3:
-                # Find language code (usually last part or second to last)
-                lang = parts[-1]
-                base_name = "-".join(parts[:-1])
+            match = file_pattern.fullmatch(yaml_file.stem)
+            if not match:
+                continue
 
-                # Only process card files with language codes
-                # Accept 2-char codes (e.g. "en", "es") and compound codes (e.g. "no_nb", "pt_br")
-                if "cards" in base_name and re.match(r"^[a-z]{2}(_[a-z]{2})?$", lang):
-                    file_groups[base_name].append(yaml_file)
+            edition = match.group("edition")
+            version = match.group("version")
+            edition_versions[edition].append((self._version_key(version), version))
+            file_groups[f"{edition}-cards-{version}"].append(yaml_file)
 
-        return file_groups
+        latest_groups: Dict[str, List[Path]] = {}
+        for edition, versions in edition_versions.items():
+            latest_version = max(versions, key=lambda item: item[0])[1]
+            base_name = f"{edition}-cards-{latest_version}"
+            latest_groups[base_name] = file_groups[base_name]
+        return latest_groups
+
+    @staticmethod
+    def _version_key(version: str) -> Tuple[int, ...]:
+        """Return a numeric version key so 1.10 sorts after 1.9."""
+        return tuple(int(part) for part in version.split("."))
 
     def _separate_english_and_translations(self, files: List[Path]) -> Tuple[Path | None, List[Path]]:
         """Separate English reference file from translation files."""
@@ -128,13 +159,15 @@ class TranslationChecker:
                 print(f"Warning: No English file found for {base_name}", file=sys.stderr)
                 continue
 
-            english_tags = self.extract_tags(english_file)
+            # some English card fields are blank on purpose, so there is nothing to translate
+            english_cards = {k: v for k, v in self.extract_card_texts(english_file).items() if v.strip()}
+            english_tags = {**self.extract_tags(english_file), **english_cards}
             if not english_tags:
                 continue
 
             for trans_file in translation_files:
                 lang = trans_file.stem.split("-")[-1]
-                trans_tags = self.extract_tags(trans_file)
+                trans_tags = {**self.extract_tags(trans_file), **self.extract_card_texts(trans_file)}
                 issues = self._check_translation_tags(english_tags, trans_tags)
 
                 if any(issues.values()):

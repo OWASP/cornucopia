@@ -4,6 +4,7 @@
     import { renderersForGeneralUse } from '$lib/components/renderers/renderers';
     import type { PageData } from "./$types";
     import CardPreview from "$lib/components/cardPreview.svelte";
+    import SuitToggle from "$lib/components/suitToggle.svelte";
     import {Text} from "$lib/utils/text.js"
     import type { Card } from "../../domain/card/card.js";
     import { MappingController } from "../../domain/mapping/mappingController.js";
@@ -109,8 +110,7 @@
     <div class="container">
         <div class="tree">
             {#each currentSuits as suit (suit.name)}
-                <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-                <h3 title="{currentDeck?.displayName} {Text.Format(suit.name).toUpperCase()} suit" onkeypress={()=>toggle(suit.name)} onclick={()=>toggle(suit.name)}>&#x2514;&#9472;&#9472; {Text.Format(suit.name).toUpperCase()}</h3>
+                <SuitToggle name={suit.name} deckName={currentDeck?.displayName} expanded={map.get(suit.name) ?? false} ontoggle={()=>toggle(suit.name)} />
                 {#if map?.get(suit.name)}
                     {#each suit.cards as card (card)}
                         <p onmouseenter={()=>{enter(suit.name, cards?.get(card)?.id)}}>
@@ -237,13 +237,13 @@
         font-weight: normal;
     }
 
-    h2,h3,.label
+    h2,.label
     {
         margin:0;
         cursor:pointer;
     }
 
-    h3:hover,.label
+    .label
     {
         opacity: 50%;
     }
@@ -253,7 +253,7 @@
         width : 50%;
     }
 
-    p,a,h2,h3,.label {
+    p,a,h2,.label {
         font-weight: bold;
     }
 

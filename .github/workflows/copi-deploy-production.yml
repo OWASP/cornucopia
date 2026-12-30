@@ -10,6 +10,28 @@
     deploy-to-prod:
       runs-on: ubuntu-latest # Or another supported runner
       steps:
+        - name: Observe runner network activity
+          uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
+          with:
+            egress-policy: block
+            allowed-endpoints: >
+              githubusercontent.com:443
+              *.githubusercontent.com:443
+              github.com:443
+              *.github.com:443
+              motd.ubuntu.com:443
+              keys.openpgp.org:443
+              hex.pm:443
+              *.hex.pm:443
+              qlty-releases.s3.amazonaws.com:443
+              api.fly.io:443
+              api.machines.dev:443
+              tuf-repo-cdn.sigstore.dev:443
+              clientsdk.launchdarkly.com:443
+              api.depot.dev:443
+              fly-otel-collector-prod.fly.dev:443
+              tmaproduction.blob.core.windows.net:443
+              149.248.212.172:443
         - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         - name: Install Elixir and Erlang
           uses: erlef/setup-beam@e6d7c94229049569db56a7ad5a540c051a010af9 # v1.20.4

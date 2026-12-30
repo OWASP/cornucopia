@@ -513,6 +513,28 @@ class TestCreateCapecPages(unittest.TestCase):
         # Verify complex description was parsed
         self.assertIn("Complex description text", written_content)
 
+    @patch("builtins.open", new_callable=mock_open)
+    @patch("scripts.convert_capec.create_folder")
+    def test_create_capec_pages_resolves_relative_output_path_from_cwd(self, mock_create_folder, mock_file):
+        """Relative output paths must be resolved from the current working directory, not the script directory"""
+        relative_output_path = Path("relative/output")
+        capec.convert_vars.args = argparse.Namespace(
+            output_path=relative_output_path, input_path=Path("dummy.json"), debug=False
+        )
+        test_data = {
+            "Attack_Pattern_Catalog": {
+                "Attack_Patterns": {
+                    "Attack_Pattern": [{"_ID": "123", "_Name": "Test Pattern", "Description": "Test description"}]
+                },
+                "Categories": {"Category": []},
+            }
+        }
+
+        capec.create_capec_pages(test_data, {}, {"Requirements": []}, "5.0")
+
+        mock_create_folder.assert_called_once_with(relative_output_path / "123")
+        mock_file.assert_called_once_with(relative_output_path / "123" / "index.md", "w", encoding="utf-8")
+
 
 class TestSetLogging(unittest.TestCase):
     @patch("logging.basicConfig")
@@ -921,6 +943,28 @@ class TestConvertCapecEdgeCases(unittest.TestCase):
 
         capec.main()
         mock_create.assert_called()
+
+    def test_create_capec_pages_relative_output_path(self):
+        import os
+        import tempfile
+        from pathlib import Path
+
+        data = {
+            "Attack_Pattern_Catalog": {
+                "Attack_Patterns": {"Attack_Pattern": [{"_ID": "1", "_Name": "Pattern", "Description": "d"}]},
+                "Categories": {"Category": [{"_ID": "2", "_Name": "Category", "Summary": "s"}]},
+            }
+        }
+        orig_cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            try:
+                os.chdir(tmpdir)
+                with patch("scripts.convert_capec.convert_vars.args", type("x", (), {"output_path": "rel_out"})):
+                    capec.create_capec_pages(data, {}, {}, "5.0")
+                self.assertTrue((Path(tmpdir) / "rel_out" / "1" / "index.md").is_file())
+                self.assertTrue((Path(tmpdir) / "rel_out" / "2" / "index.md").is_file())
+            finally:
+                os.chdir(orig_cwd)
 
 
 if __name__ == "__main__":

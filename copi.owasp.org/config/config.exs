@@ -12,6 +12,7 @@ config :copi,
   generators: [timestamp_type: :utc_datetime],
   player_capability_cluster_enabled: false,
   postgres_session_store_enabled: false,
+  multilingual_enabled: false,
   session_ttl_seconds: 7 * 24 * 60 * 60
 
 config :copi, :resilience,

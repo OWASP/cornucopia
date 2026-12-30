@@ -124,6 +124,23 @@ class TextGetValidVersionChoices(unittest.TestCase):
         got_list = c.get_valid_version_choices()
         self.assertTrue(len(got_list) > 0)
 
+    def test_latest_resolves_only_selected_edition_latest_version(self) -> None:
+        c.convert_vars.args = argparse.Namespace(version="latest", edition="mobileapp")
+        self.assertEqual(c.get_valid_version_choices(), ["2.0"])
+
+        c.convert_vars.args = argparse.Namespace(version="latest", edition="eop")
+        self.assertEqual(c.get_valid_version_choices(), ["5.0"])
+
+        c.convert_vars.args = argparse.Namespace(version="latest", edition="all")
+        self.assertEqual(c.get_valid_version_choices("mobileapp"), ["2.0"])
+        self.assertEqual(c.get_valid_version_choices("eop"), ["5.0"])
+        self.assertEqual(c.get_valid_version_choices("webapp"), ["3.0"])
+
+    def test_latest_uses_numeric_version_comparison(self) -> None:
+        with patch.dict(c.convert_vars.EDITION_VERSION_MAP, {"mobileapp": {"1.9": "1.9", "1.10": "1.10"}}, clear=False):
+            c.convert_vars.args = argparse.Namespace(version="latest", edition="mobileapp")
+            self.assertEqual(c.get_valid_version_choices(), ["1.10"])
+
 
 class TestUpdateFromMeta(unittest.TestCase):
     def setUp(self) -> None:
@@ -466,6 +483,33 @@ class TestGetTemplateForEdition(unittest.TestCase):
         self.assertEqual(want_error_log_messages, ll.output)
         self.assertEqual(want_template_doc, got_template_doc)
 
+    def _get_template_from_tmp_base(self, files: List[str], inputfile: str) -> Tuple[str, str]:
+        base_path = c.convert_vars.BASE_PATH
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        root = os.path.join(tmp, "root")
+        os.makedirs(root)
+        for name in files:
+            with open(os.path.join(tmp, name), "w", encoding="utf-8"):
+                pass
+        c.convert_vars.BASE_PATH = root
+        c.convert_vars.args.inputfile = inputfile
+        self.addCleanup(setattr, c.convert_vars.args, "inputfile", "")
+        try:
+            return tmp, c.get_template_for_edition("guide", "bridge", "webapp")
+        finally:
+            c.convert_vars.BASE_PATH = base_path
+
+    def test_get_template_for_edition_input_file_in_parent_of_base_path(self) -> None:
+        tmp, got_template_doc = self._get_template_from_tmp_base(["template.odt"], "template.odt")
+        self.assertEqual(os.path.join(tmp, "template.odt"), got_template_doc)
+
+    def test_get_template_for_edition_input_file_with_scripts_prefix(self) -> None:
+        tmp, got_template_doc = self._get_template_from_tmp_base(
+            [os.path.join("root", "template.odt")], os.path.join("scripts", "template.odt")
+        )
+        self.assertEqual(os.path.join(tmp, "root", "template.odt"), got_template_doc)
+
 
 class TestRenameOutputFile(unittest.TestCase):
     def setUp(self) -> None:
@@ -572,6 +616,19 @@ class TestValidMeta(unittest.TestCase):
             valid: bool = c.valid_meta(self.meta, "fr", "webapp", "3.0", "bridge", "cards")
         self.assertFalse(valid)
         self.assertIn(want_logging_error_message, " ".join(ll.output))
+
+    def test_valid_meta_mobileapp_hindi(self) -> None:
+        meta = {
+            "edition": "mobileapp",
+            "component": "mappings",
+            "language": "ALL",
+            "version": "2.0",
+            "languages": ["en", "ru", "uk", "fa", "hi"],
+            "layouts": ["cards", "leaflet"],
+            "templates": ["bridge", "tarot"],
+        }
+        self.assertTrue(c.valid_meta(meta, "hi", "mobileapp", "2.0", "tarot", "cards"))
+        self.assertTrue(c.valid_meta(meta, "hi", "mobileapp", "2.0", "bridge", "cards"))
 
 
 class TestGetMetaData(unittest.TestCase):
@@ -1339,6 +1396,16 @@ class TestFileFilterHelpers(unittest.TestCase):
         self.assertFalse(c.is_mapping_file_for_version("._mobileapp-mappings-2.0.yaml", "2.0", "mobileapp"))
         self.assertFalse(c.is_mapping_file_for_version("source/._mobileapp-mappings-2.0.yaml", "2.0", "mobileapp"))
 
+    def test_is_mapping_file_for_version_matches_the_version_exactly(self) -> None:
+        self.assertFalse(c.is_mapping_file_for_version("source/archive/webapp-mappings-2.00.yaml", "2.0", "webapp"))
+        self.assertTrue(c.is_mapping_file_for_version("source/archive/webapp-mappings-2.00.yaml", "2.00", "webapp"))
+        self.assertTrue(c.is_mapping_file_for_version("source/elevation-of-mlsec-mappings-1.0.yaml", "1.0", "mlsec"))
+
+    def test_is_lang_file_for_version_matches_the_version_exactly(self) -> None:
+        self.assertFalse(c.is_lang_file_for_version("source/archive/webapp-cards-2.00-en.yaml", "2.0", "en", "webapp"))
+        self.assertTrue(c.is_lang_file_for_version("source/archive/webapp-cards-2.00-en.yaml", "2.00", "en", "webapp"))
+        self.assertTrue(c.is_lang_file_for_version("source/webapp-cards-2.2-pt_br.yaml", "2.2", "pt_br", "webapp"))
+
     def test_is_lang_file_for_version_rejects_dot_and_appledouble_files(self) -> None:
         self.assertTrue(c.is_lang_file_for_version("mobileapp-cards-2.0-fa.yaml", "2.0", "fa", "mobileapp"))
         self.assertFalse(c.is_lang_file_for_version("._mobileapp-cards-2.0-fa.yaml", "2.0", "fa", "mobileapp"))
@@ -1591,6 +1658,14 @@ class TestGetMappingForEdition(unittest.TestCase):
             got_mapping_dict = c.get_mapping_for_edition(input_yaml_files, "3.0", "en", "webapp", "bridge", "cards")
         self.assertIn("WARNING:root:No mapping file found", " ".join(ll.output))
         self.assertDictEqual(want_mapping_dict, got_mapping_dict)
+
+    def test_get_mapping_for_edition_mobileapp_hindi(self) -> None:
+        yaml_files = c.get_files_from_of_type(os.path.join(c.convert_vars.BASE_PATH, "source"), "yaml")
+        mapping = c.get_mapping_for_edition(yaml_files, "2.0", "hi", "mobileapp", "tarot", "cards")
+        self.assertGreater(len(mapping), 0)
+        self.assertEqual(mapping.get("${PC_PC2_capec}"), "37, 155, 498, 648")
+        self.assertEqual(mapping.get("${PC_PCA_id}"), "PCA")
+        self.assertEqual(mapping.get("${PC_PCA_value}"), "A")
 
 
 class TestcreateEditionFromTemplate(unittest.TestCase):

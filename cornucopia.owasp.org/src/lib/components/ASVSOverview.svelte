@@ -37,7 +37,7 @@
     }
 
     interface Props {
-        mappings: number[] | undefined;
+        mappings: (string | number)[] | undefined;
         version: string;
     }
 
@@ -49,12 +49,12 @@
 
     let t = readTranslation();
 
-    function getIndex(num : number) : any
+    function getIndex(num : string | number) : string
     {
-        return 'V' + num;
+        return 'V' + String(num);
     }
 
-    function getUrl(mapping : number) : string
+    function getUrl(mapping : string | number) : string
     {
         let base : string = "https://cheatsheetseries.owasp.org/IndexASVS.html#";
         let index = mapping.toString().replaceAll('.','');
@@ -76,19 +76,19 @@
         return base + 'v' + index + '-' + title
     }
 
-    function getSectionName(mapping : number) : string
+    function getSectionName(mapping : string | number) : string
     {
         let lookupIndex = getIndex(mapping)
         let title = sectionsById.get(lookupIndex);
         return title || '';
     }
 
-    function getDisplayText(mapping : number) : string
+    function getDisplayText(mapping : string | number) : string
     {
         return 'ASVS V' + mapping.toString() + ' - ' + getSectionName(mapping);
     }
 
-    function hasValidLink(mapping : number) : boolean
+    function hasValidLink(mapping : string | number) : boolean
     {
         return getSectionName(mapping) ? true : false;
     }

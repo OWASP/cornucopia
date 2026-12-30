@@ -1,6 +1,6 @@
 # Printing
 
-The primary source document is a Word document. You can find it named [owasp_cornucopia_webapp_n.nn_guide_bridge_(lang).odt](https://github.com/OWASP/cornucopia/releases/tag/v3.5.10 'OWASP Cornucopia on GitHub [external]') as part of the latest release.
+The primary source document is an OpenDocument Text (ODT) document. You can find it named [owasp_cornucopia_webapp_n.nn_guide_bridge_(lang).odt](https://github.com/OWASP/cornucopia/releases/tag/v3.5.10 'OWASP Cornucopia on GitHub [external]') as part of the latest release.
 
 Pre-printed card decks may, however, be more useful. To get this, click on [webshop](/webshop) in the upper right corner.
 
@@ -13,9 +13,9 @@ You can also choose to play the OWASP Cornucopia Website App Edition and Mobile 
 Here is the current version of Cornucopia Website App, Mobile App and Companion Edition guides, decks and leaflets (v3.0 with updated mapping to ASVS v5.0, AISVS, Top 10, SAMM, DSOMM, Mitre, CAPEC, STRIDE, CCM, etc.):
 
 - Legacy guides (ODT):
-    - [[EN]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_en.odt '[external]'), [[ES]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_es.odt '[external]'), [[FR]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_fr.odt '[external]'), [[IT]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_it.odt '[external]'), [[PT-BR]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_pt-br.odt '[external]'), [[PT-PT]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_pt-pt.odt '[external]'), [[NL]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_nl.odt '[external]'), [[NO-NB]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_no-nb.odt '[external]')
+    - [[EN]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_en.odt '[external]'), [[ES]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_es.odt '[external]'), [[FR]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_fr.odt '[external]'), [[IT]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_it.odt '[external]'), [[PT-BR]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_pt_br.odt '[external]'), [[PT-PT]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_pt_pt.odt '[external]'), [[NL]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_nl.odt '[external]'), [[NO-NB]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_guide_bridge_no_nb.odt '[external]')
 - Print-ready design files (IDML)
-    - Website App Edition 3.0 card decks and leaflets: [[EN]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_en.zip '[external]'), [[ES]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_es.zip '[external]'), [[FR]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_fr.zip '[external]'), [[IT]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_it.zip '[external]'), [[PT-BR]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_pt-br.zip '[external]'), [[PT-PT]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_pt-pt.zip '[external]'), [[NL]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_nl.zip '[external]'), [[NO-NB]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_no-nb.zip '[external]'), [[RU]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_ru.zip '[external]')
+    - Website App Edition 3.0 card decks and leaflets: [[EN]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_en.zip '[external]'), [[ES]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_es.zip '[external]'), [[FR]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_fr.zip '[external]'), [[IT]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_it.zip '[external]'), [[PT-BR]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_pt_br.zip '[external]'), [[PT-PT]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_pt_pt.zip '[external]'), [[NL]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_nl.zip '[external]'), [[NO-NB]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_no_nb.zip '[external]'), [[RU]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_webapp_3.0_ru.zip '[external]')
     - Mobile App Edition 2.0 card decks and leaflets: [[EN]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_mobileapp_2.0_en.zip '[external]'), [[RU]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_mobileapp_2.0_ru.zip '[external]'), [[UK]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_mobileapp_2.0_uk.zip '[external]')
     - Companion Edition 1.0 card decks and leaflets: [[EN]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/owasp_cornucopia_companion_1.0_en.zip '[external]')
     - Elevation of Privilege card decks and leaflets (Tarot): [[EN & ES]](https://github.com/OWASP/cornucopia/releases/download/v3.5.10/eop-5.0.zip '[external]')
@@ -23,7 +23,7 @@ Here is the current version of Cornucopia Website App, Mobile App and Companion 
 
 ## Printing instructions
 
-The latest printable files are released under the [pre-release](https://github.com/OWASP/cornucopia/releases/tag/pre-release). Please download the final printable files from there to ensure you get the latest updates and fixes to the decks.
+The latest printable files are in the most recent pre-release on the [releases page](https://github.com/OWASP/cornucopia/releases). Please download the final printable files from there to ensure you get the latest updates and fixes to the decks.
 
 The odt/pdf files can be easily printed by any desktop printer, but for the best quality, use the IDML InDesign files. When sending the files to a printing facility, you may have to supply the fonts that have been used in order to create the work.
 
@@ -31,7 +31,7 @@ In case the printing facility doesn't have the fonts at hand, you'll find the in
 
 ### The following fonts are used:
 - Leaflet: Noto Sans (Light/Regular/Italic/Medium (Italic)/SemiBoldItalic/Extra Bold)
-- Leaflet: Noto Sans (Thin/Light (Italic)/Italic/Medium//Extra Bold)
+- Leaflet: Noto Sans (Thin/Light (Italic)/Italic/Medium/Extra Bold)
 - Cases:
     - Noto Sans Condensed Bold
     - Noto Sans Condensed Extra Bold
@@ -77,7 +77,7 @@ DO NOT PRINT an 18 Page leaflet! It won't look good.
 
 #### Bleed:
 
-A standard bleed set to 3mm for all 4 sides.
+A standard bleed is set to 3 mm on all four sides.
 
 #### Paper:
 

@@ -1,7 +1,6 @@
-import type { Blogpost } from "../../domain/blogpost/blogpost.js";
+import { formatBlogpostTitle, type Blogpost } from "../../domain/blogpost/blogpost.js";
 import { LocalCache } from "$lib/utils/cache.js";
 import { getBlogposts } from "../../domain/blogpost/blogpostController.js";
-import { Text } from "$lib/utils/text.js";
 export const prerender = true;
 // Header options
 const responseInit: ResponseInit = {
@@ -40,7 +39,7 @@ export async function GET() {
 
     // Title
     body += "<title>";
-    body += escapeXml(Text.Format(post.title));
+    body += escapeXml(formatBlogpostTitle(post));
     body += "</title>";
    
     // Link
@@ -57,7 +56,7 @@ export async function GET() {
     body += escapeXml(generateLink(post));
     body += "</guid>";
 
-    // Guid
+    // Source
     body += '<source url="https://cornucopia.owasp.org/rss.xml">';
     body += "OWASP Cornucopia";
     body += "</source>";

@@ -96,6 +96,16 @@ Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
 
 Ready to run in production? Please [check our deployment guides](https://hexdocs.pm/phoenix/deployment.html).
 
+### Build the Docker image
+
+From the `copi.owasp.org` directory, run `docker build -f Dockerfile .`.
+The build downloads the configured Tailwind CLI with `curl` to avoid the Mix
+downloader's certificate-chain depth limit and verifies it against a pinned
+SHA-256 checksum. When updating the Tailwind version in `config/config.exs`,
+also update the version and verified Linux x64 checksum in the Dockerfile. If
+the download fails behind a proxy, configure the proxy and its trusted CA
+certificates for the Docker build.
+
 ## Player session and replay storage
 
 Copi uses encrypted cookie sessions and single-node, in-memory capability replay protection by default. This mode does not store player sessions or capability digests in PostgreSQL.
@@ -113,6 +123,28 @@ When enabled, the browser cookie contains an opaque session ID protected by the 
 Run the database migrations before enabling this option. Configure every application node with the same setting, `SECRET_KEY_BASE`, and `COPI_ENCRYPTION_KEY`. `COPI_ENCRYPTION_KEY` is used for session encryption only when state is written to or read from PostgreSQL; browser cookies continue to use Phoenix's `SECRET_KEY_BASE`. Protect database connections with verified TLS when the database is not on a trusted local network. If PostgreSQL is unavailable, session loading and capability exchange fail rather than falling back to a weaker store.
 
 Changing the storage mode invalidates existing browser sessions. Capability exchange tokens remain valid for 5 minutes and player sessions remain valid for up to 7 days in every mode.
+
+## Multilingual decks (in development)
+
+Copi only uses the English decks by default. Support for translated decks is being built and is turned off unless you set:
+
+```bash
+MULTILINGUAL_ENABLED=true
+```
+
+Keep it off in production until the feature is finished.
+
+When it is on, the form for creating a game lets you choose the language of the cards. Website App 3.0 is available in Hindi. Companion cards are always in English. If you turn the setting off again, games in another language that have not started yet cannot be started.
+
+### Adding a language to a deck
+
+The deck has to be the version Copi plays, see `latest_version/1` in `lib/copi_web/live/game_live/show.ex`.
+
+1. Copy the translation from `source/` to `priv/repo/cornucopia/`, for example `webapp-cards-3.0-es.yaml`.
+2. Add a migration that loads the file, like `priv/repo/migrations/20261228110001_populate_webapp3_hi_cards.exs`.
+3. Add the name of the language to `@language_names` in `lib/copi_web/live/game_live/game_form_helpers.ex`.
+4. If the deck has never been translated in Copi before, check that its suits are in `@suit_classes` in `lib/copi/cornucopia/card.ex`.
+5. Run `mix test`. It checks that the translation has the same suits, card ids and values as the English deck.
 
 ## More about Phoenix
 

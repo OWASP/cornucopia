@@ -34,5 +34,5 @@ COPY --chown=builder:union Pipfile Pipfile.lock ./
 RUN pipenv --python "$(which python)" install --ignore-pipfile --dev
 ENTRYPOINT ["/usr/local/bin/pipenv"]
 
-FROM mvdan/shfmt@sha256:cd64d949e089f8a7ab0ad77371f47f046508066bc6867faeb38b8d8192754486 AS shfmt
+FROM mvdan/shfmt@sha256:40f1babb4e713f64e24dc3ef7b3fb48dbf60c94e895a9ba76fa7ce1aadf38f8c AS shfmt
 ENTRYPOINT ["/bin/shfmt"]

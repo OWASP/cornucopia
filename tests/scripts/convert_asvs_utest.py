@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import unittest
+import json
+from io import StringIO
 from unittest.mock import patch, mock_open
 import argparse
 import logging
@@ -13,6 +15,20 @@ asvs.convert_vars = asvs.ConvertVars()
 if "unittest.util" in __import__("sys").modules:
     # Show full diff in self.assertEqual.
     __import__("sys").modules["unittest.util"]._MAX_LENGTH = 999999999
+
+
+class TestShortDescription(unittest.TestCase):
+    def test_keeps_the_case_of_acronyms(self) -> None:
+        self.assertEqual(
+            asvs._short_description("Verify that TLS is used for all connectivity between a client and the server."),
+            "TLS is used for all connectivity between a client  ...",
+        )
+
+    def test_drops_the_comma_left_after_verify_that(self) -> None:
+        self.assertEqual(
+            asvs._short_description("Verify that, if the application relies on the CORS preflight mechanism"),
+            "If the application relies on the CORS preflight me ...",
+        )
 
 
 class TestCreateLevelSummary(unittest.TestCase):
@@ -427,6 +443,30 @@ class TestLoadAsvsToCapecMapping(unittest.TestCase):
         self.assertEqual(result, test_data)
         self.assertIn("Successfully loaded YAML file", log.output[0])
 
+    @patch("builtins.open", new_callable=mock_open, read_data="invalid mapping")
+    @patch("yaml.safe_load", return_value=["not", "a", "mapping"])
+    def test_load_asvs_to_capec_mapping_with_invalid_structure(self, mock_yaml_load, mock_file):
+        """Reject YAML documents that do not match the mapping structure."""
+        test_path = Path("/test/mapping.yaml")
+
+        with self.assertLogs(logging.getLogger(), logging.ERROR) as log:
+            result = asvs.load_asvs_to_capec_mapping(test_path)
+
+        self.assertEqual(result, {})
+        self.assertIn("Error loading YAML file", log.output[0])
+
+    @patch("builtins.open", new_callable=mock_open, read_data="invalid mapping")
+    @patch("yaml.safe_load", return_value={"1.1.1": {"capec_codes": [120]}})
+    def test_load_asvs_to_capec_mapping_with_invalid_capec_codes(self, mock_yaml_load, mock_file):
+        """Reject CAPEC codes that are not strings."""
+        test_path = Path("/test/mapping.yaml")
+
+        with self.assertLogs(logging.getLogger(), logging.ERROR) as log:
+            result = asvs.load_asvs_to_capec_mapping(test_path)
+
+        self.assertEqual(result, {})
+        self.assertIn("Error loading YAML file", log.output[0])
+
     @patch("builtins.open", side_effect=Exception("File not found"))
     def test_load_asvs_to_capec_mapping_with_error(self, mock_file):
         """Test loading YAML mapping file when error occurs"""
@@ -558,6 +598,25 @@ class TestCategorizeByLevel(unittest.TestCase):
 
 class TestWriteSubitemContent(unittest.TestCase):
     """Test _write_subitem_content helper function"""
+
+    def test_preserves_unicode_from_the_asvs_catalog(self):
+        catalog = Path(__file__).resolve().parents[2] / (
+            "cornucopia.owasp.org/data/asvs-5.0/en/" "OWASP_Application_Security_Verification_Standard_5.0.0_en.json"
+        )
+        data = json.loads(catalog.read_text(encoding="utf-8"))
+        checked = 0
+        for requirement in data["Requirements"]:
+            for section in requirement["Items"]:
+                for item in section["Items"]:
+                    description = item["Description"]
+                    if description.isascii():
+                        continue
+                    with self.subTest(shortcode=item["Shortcode"]):
+                        output = StringIO()
+                        asvs._write_subitem_content(output, item, {}, "3.9")
+                        self.assertIn(description, output.getvalue())
+                    checked += 1
+        self.assertGreater(checked, 0)
 
     @patch("builtins.open", new_callable=mock_open)
     def test_write_subitem_content_with_capec(self, mock_file):

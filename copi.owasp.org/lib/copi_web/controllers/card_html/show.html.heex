@@ -3,13 +3,13 @@
   <%= cond do %>
       <% @card.edition in ["webapp", "ecommerce"] -> %>
 
-    <div class={["card", @card.value, @card.edition, Slug.slugify @card.category]}>
+    <div lang={@card.language} class={["card", @card.value, @card.edition, Card.suit_class(@card)]}>
       <div class="left-bar"><%= @card.category %></div>
       <div class="main-content">
         <p class="value"><%= @card.value |> String.replace("JokerA", "Joker") |> String.replace("JokerB", "Joker") %></p>
         <p class="description"><%= @card.description %></p>
         <%= if @card.url != nil and @card.url != "" do %>
-          <p class="description"><a class="info" rel="help noopener noreferrer" target="_blank" href={"#{@card.url}#What-can-go-wrong?"}>Need more info?</a></p>
+          <p class="description"><a lang="en" class="info" rel="help noopener noreferrer" target="_blank" href={"#{@card.url}#What-can-go-wrong?"}>Need more info?</a></p>
         <% end %>
         <%= if @card.value in ["A", "JokerA", "JokerB"] do %>
 
@@ -22,14 +22,14 @@
     </div>
   <% @card.edition == "eop" -> %>
 
-    <div class={["card", "eop", Slug.slugify(@card.category), "n" <> @card.value]}>
+    <div lang={@card.language} class={["card", "eop", Card.suit_class(@card), "n" <> @card.value]}>
       <div class="left-value"><%= @card.value %></div>
       <div class="main-content">
         <p class="category"><%= @card.category %></p>
 
         <p class="description"><%= @card.description %></p>
         <%= if @card.url != nil and @card.url != "" do %>
-          <p class="description"><a class="info" rel="help noopener noreferrer" target="_blank" href={@card.url}>Need more info?</a></p>
+          <p class="description"><a lang="en" class="info" rel="help noopener noreferrer" target="_blank" href={@card.url}>Need more info?</a></p>
         <% end %>
 
         <%= if @card.value in ["J", "Q", "K"] do %>
@@ -109,13 +109,13 @@
 
   <% @card.edition in ["mobileapp", "masvs"] -> %>
 
-      <div class={["card", @card.value, "#{Slug.slugify @card.category}-mobile"]}>
+      <div lang={@card.language} class={["card", @card.value, "#{Card.suit_class(@card)}-mobile"]}>
         <div class="left-bar"><%= @card.category %></div>
       <div class="main-content">
         <p class="value"><%= @card.value |> String.replace("JokerA", "Joker") |> String.replace("JokerB", "Joker") %></p>
         <p class="description"><%= @card.description %></p>
         <%= if @card.url != nil and @card.url != "" do %>
-          <p class="description"><a class="info" rel="help noopener noreferrer" target="_blank" href={"#{@card.url}#What-can-go-wrong?"}>Need more info?</a></p>
+          <p class="description"><a lang="en" class="info" rel="help noopener noreferrer" target="_blank" href={"#{@card.url}#What-can-go-wrong?"}>Need more info?</a></p>
         <% end %>
         <%= if @card.value in ["A", "JokerA", "JokerB"] do %>
 

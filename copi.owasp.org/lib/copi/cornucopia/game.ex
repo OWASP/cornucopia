@@ -6,10 +6,11 @@ defmodule Copi.Cornucopia.Game do
   @primary_key {:id, Ecto.ULID, autogenerate: true}
 
   schema "games" do
-    field :created_at, :utc_datetime, default: DateTime.truncate(DateTime.utc_now(), :second)
+    field :created_at, :utc_datetime
     field :finished_at, :utc_datetime
     field :name, Copi.Encrypted.Binary
     field :edition, :string
+    field :language, :string, default: "en"
     field :started_at, :utc_datetime
     field :rounds_played, :integer, default: 0
     field :suits, {:array, :string}, default: []
@@ -56,7 +57,7 @@ defmodule Copi.Cornucopia.Game do
   @doc false
   def changeset(game, attrs) do
     game
-    |> cast(attrs, [:name, :created_at, :edition, :started_at, :finished_at, :rounds_played, :suits, :round_open])
+    |> cast(attrs, [:name, :created_at, :edition, :language, :started_at, :finished_at, :rounds_played, :suits, :round_open])
     |> validate_required([:name], message: "No really, give your game session a name")
             |> validate_format(:name, ~r/^[\p{L}\p{M}\p{N}. _-]+$/u, message: "contains invalid characters. Only letters, numbers, spaces, and ._- are allowed.")
   end

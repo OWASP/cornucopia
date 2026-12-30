@@ -867,6 +867,49 @@ suits:
         self.assertTrue(any("CAPEC catalog key '54' must be an integer" in e for e in self.validator.errors))
         self.assertTrue(any("CAPEC catalog key -10 must be an integer" in e for e in self.validator.errors))
 
+    def test_meta_component_mismatch_with_filename_is_rejected_and_does_not_bypass_catalog_validation(self) -> None:
+        for component in ("asvs", "cards", "mappings"):
+            with self.subTest(component=component):
+                validator = SourceValidator()
+                mismatched_capec = {
+                    "meta": {"edition": "webapp", "component": component, "version": "3.0"},
+                    "54": {},
+                }
+                path = self._write_yaml("webapp-capec-3.0.yaml", mismatched_capec)
+                self.assertFalse(validator.validate_file(path))
+                self.assertTrue(
+                    any(
+                        f"'meta' component '{component}' does not match filename component 'capec'" in e
+                        for e in validator.errors
+                    )
+                )
+                self.assertTrue(any("CAPEC catalog key '54' must be an integer" in e for e in validator.errors))
+
+    def test_meta_component_mismatch_rejected_for_cards_and_mappings_filenames(self) -> None:
+        bad_cards = {
+            "meta": {"edition": "webapp", "component": "mappings", "version": "3.0"},
+            "suits": [{"id": "VE", "name": "Validation", "cards": [{"id": "VE2"}]}],
+        }
+        cards_path = self._write_yaml("webapp-cards-3.0-en.yaml", bad_cards)
+        self.assertFalse(self.validator.validate_file(cards_path))
+        self.assertTrue(
+            any(
+                "'meta' component 'mappings' does not match filename component 'cards'" in e
+                for e in self.validator.errors
+            )
+        )
+
+        validator2 = SourceValidator()
+        bad_cre = {
+            "meta": {"edition": "webapp", "component": "cards", "version": "1.20"},
+            "suits": [{"name": "Validation", "cards": [{"value": "2", "cre": ["166-151"]}]}],
+        }
+        cre_path = self._write_yaml("cre-mappings.yaml", bad_cre)
+        self.assertFalse(validator2.validate_file(cre_path))
+        self.assertTrue(
+            any("'meta' component 'cards' does not match filename component 'mappings'" in e for e in validator2.errors)
+        )
+
 
 class TestCLIAndMain(unittest.TestCase):
     """Test suite for argument parsing and CLI main() function."""

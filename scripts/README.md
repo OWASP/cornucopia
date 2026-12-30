@@ -1,8 +1,87 @@
 # Scripts used to build Cornucopia
 
+## Pipeline helpers
+
+The added Dependabot, dependency-safety and release-control logic calls Python modules in [ci](ci), not PR-controlled scripts.
+Dependency-safety workflows invoke those helpers through the local
+[dependency-safety composite Action](../.github/actions/dependency-safety/README.md).
+The wrapper preserves command outputs and inherits environment variables; callers still manage trusted checkouts,
+scanner installation, permissions, caches, and artifact uploads.
+Trusted preparation/reporting jobs use the base revision; nightly approval uses the scheduled workflow revision.
+Release preparation/verification/publication use the workflow's source SHA. Only version-tag pushes trigger
+releases; manual dispatch is not supported, and helpers reject non-tag events before making API calls.
+For tagged releases the pushed tag must already exist and resolve to an ancestor of master; helpers never move tags
+and reuse drafts by exact tag name. Master pushes prepare a separate pre-release draft and atomically create its
+unique `pre-release-<run-id>` tag; reruns reuse only a matching unpublished draft and commit. Both pipelines build
+from the prepared commit, verify the draft identity and upload assets and SBOMs before publication.
+Existing converter commands remain unchanged.
+Tests follow the repository's `unittest` conventions under [tests/scripts/ci](../tests/scripts/ci).
+They are included in the existing recursive discovery under `tests/scripts`, so the pipeline unit tests run
+together with the other Python unit tests. Use `-t .` to qualify test modules under `tests.scripts` and avoid
+collisions with source packages when legacy tests modify the import path.
+The small Elixir AST validator is embedded in the Python Hex helper because Mix lockfiles must be parsed using
+Elixir syntax without executing their contents or loading the PR's project.
+
+```bash
+pipenv run python -m unittest discover -s tests/scripts -t . -p "*_utest.py"
+pipenv run python -m unittest discover -s tests/scripts -t . -p "*_itest.py"
+pipenv run coverage run -m unittest discover -s tests/scripts -t . -p "*_*test.py"
+pipenv run coverage report --fail-under=95 scripts/ci/*.py
+pipenv run black --line-length=120 --check scripts/ci tests/scripts/ci
+pipenv run mypy --strict scripts/ci tests/scripts/ci
+pipenv run python -m scripts.ci.workflow_policy
+```
+
+Native Hex integration tests require Elixir 1.18 or newer; the Hex scan job runs them after installing Elixir.
+The existing converter CI enforces 95% pipeline-helper coverage, Black formatting and strict mypy checks.
+Changes to the Actions allowlist in [workflow_policy.py](ci/workflow_policy.py) require the same review as workflows.
+
+Regenerate the scanner lock in a trusted environment after reviewing dependency updates:
+
+```bash
+uv pip compile --python-version 3.12 --generate-hashes --only-binary=:all: --index-url https://pypi.org/simple scripts/ci/guarddog-requirements.in -o scripts/ci/guarddog-requirements.txt
+```
+
+Install the result with `pip install --require-hashes --only-binary=:all: --index-url https://pypi.org/simple -r scripts/ci/guarddog-requirements.txt`.
+Dependabot monitors this directory, and scanner requirements are eligible for automatic approval.
+The existing scanner from the base revision reviews these updates; review scanner changes carefully because
+the updated dependencies run in later safety checks.
+The Elixir Vet runner is declared in [ci/vet-scanner/mix.exs](ci/vet-scanner/mix.exs) with a committed
+[mix.lock](ci/vet-scanner/mix.lock). Regenerate that lock in a trusted environment when updating Vet, and keep
+the `vet-scanner-version` Action input and scanner project dependency on the same exact release.
+Configure exact repository-relative approval paths in `ALLOWED_DEPENDENCY_FILES` in the
+[Dependabot eligibility workflow](../.github/workflows/dependabot-auto-merge.yml). Changes to this list
+require workflow-level review.
+All current workflow files are eligible, including the approval and safety workflows; new workflows must be
+added explicitly. The approval policy checks allowed paths and dependency metadata.
+After deploying policy or scanner changes, trigger a fresh PR event so both workflows evaluate the current revision.
+Docker and Docker Compose files are eligible by path, but the safety gate does not scan container images.
+Unsupported dependency-graph entries may require manual review; coverage warnings alone do not block approval.
+
+The dependency-safety workflow configures GuardDog to block the gate when its native `risk_score.score`
+is at least 7.0/10. The threshold and scanner inventory are passed to the
+[dependency-safety Action](../.github/actions/dependency-safety/README.md) as inputs.
+Raw heuristic matches and scores below the configured threshold are informational.
+The GuardDog audit artifact retains all matched rules and available native `risk_score` and `risks` data;
+the reporting job reads that artifact directly to avoid Actions job-output size limits.
+Vet 0.1.0 runs in a separate job when the Copi lockfile changes. It fetches verified, exact-version Hex
+tarballs into a temporary project and statically scans their source with its risk threshold set to 50/100;
+the PR's `mix.exs` and target dependency build hooks are not executed.
+PR comments summarize informational matches and show at most 50 blocking packages.
+Missing or invalid risk assessments and scanner failures produce explicit coverage warnings.
+Hex advisory findings block the gate only when the SARIF rule's security-severity score is 9.0 or above
+(critical). Other advisories remain visible in PR comments and audit evidence; missing or invalid severity
+is reported as an unknown-severity warning and does not block. Retired packages, policy-denied packages,
+and separate unsafe-source manual-review requirements still block the gate.
+Nightly approval and auto-merge consume the successful dependency-safety status and workflow for the exact PR
+head/base revisions.
+
 ## Building the Cornucopia Card Decks
 
-Merges to the main branch will generate new DOCX and IDML files to use to print off new version of the deck but if you wish to produce these locally yourself then use the [convert.py](convert.py) script to do this:
+The release workflow uses the converter to build the printable release files.
+For the tag-push and publication steps, see the repository's
+[Release process](../README.md#release-process). To produce files locally, use
+the [convert.py](convert.py) script:
 
 ```bash
 (cornucopia) ➜  cornucopia git:(master) ✗ python ./scripts/convert.py --help
@@ -390,10 +469,10 @@ Run the converter tests inside the container:
 ```powershell
 
     #unit tests
-    docker run --rm -v ${PWD}:/workspace cornucopia-converter run coverage run --append --branch --omit "*_?test.py,*/.local/*" --module unittest discover --verbose --start-directory "tests/scripts" --pattern "*_utest.py"
+    docker run --rm -v ${PWD}:/workspace cornucopia-converter run coverage run --append --branch --omit "*_?test.py,*/.local/*" --module unittest discover --verbose --start-directory "tests/scripts" --top-level-directory . --pattern "*_utest.py"
 
     #integration tests
-    docker run --rm -v ${PWD}:/workspace cornucopia-converter run coverage run --append --branch --omit "*_?test.py,*/.local/*" --module unittest discover --verbose --start-directory "tests/scripts" --pattern "*_utest.py"
+    docker run --rm -v ${PWD}:/workspace cornucopia-converter run coverage run --append --branch --omit "*_?test.py,*/.local/*" --module unittest discover --verbose --start-directory "tests/scripts" --top-level-directory . --pattern "*_utest.py"
 
     #See code coverage
     docker run --rm -v ${PWD}:/workspace cornucopia-converter run coverage report scripts/convert.py
@@ -420,11 +499,11 @@ make test
 
 Unit tests:
 
-    pipenv run coverage run --append --branch --omit "*_?test.py,*/.local/*" --module unittest discover --verbose --start-directory "tests/scripts" --pattern "*_utest.py"
+    pipenv run coverage run --append --branch --omit "*_?test.py,*/.local/*" --module unittest discover --verbose --start-directory "tests/scripts" --top-level-directory . --pattern "*_utest.py"
 
 Integration tests:
 
-    pipenv run coverage run --append --branch --omit "*_?test.py,*/.local/*" --module unittest discover --verbose --start-directory "tests/scripts" --pattern "*_itest.py"
+    pipenv run coverage run --append --branch --omit "*_?test.py,*/.local/*" --module unittest discover --verbose --start-directory "tests/scripts" --top-level-directory . --pattern "*_itest.py"
 
 ###  Code coverage
 

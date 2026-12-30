@@ -46,7 +46,7 @@
             </td>
             <td>{entry.name}</td>
             <td class="asvs-links">
-              {#each entry.owasp_asvs as asvs, index (asvs)}
+              {#each entry.owasp_asvs as asvs, index (index)}
                 <a href={linkASVS(asvs)} title="ASVS {asvs}">{asvs}</a>{#if index < entry.owasp_asvs.length - 1}, {/if}
               {/each}
             </td>

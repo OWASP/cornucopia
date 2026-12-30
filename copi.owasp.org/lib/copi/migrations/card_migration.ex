@@ -33,6 +33,7 @@ defmodule Copi.CardMigration do
                 language: language,
                 version: version,
                 category: suit["name"],
+                suit_id: suit["id"],
                 value: value,
                 description: card["desc"],
                 misc: misc,

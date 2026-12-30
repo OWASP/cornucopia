@@ -13,8 +13,11 @@
     let { timestamp, content }: Props = $props();
     let timeAgo : string = $state('');
 
+    let currentYear = $state<number>();
+
     function doOnMount()
     {
+        currentYear = new Date().getUTCFullYear();
         let hours : number =  getHoursSince(timestamp);
 
         if(hours < 1)
@@ -52,7 +55,7 @@
         <div class="box">
             <p class="title">OWASP Cornucopia</p>
             {#if content != ''}
-                <SvelteMarkdown {renderers} source={content}></SvelteMarkdown>
+                <SvelteMarkdown {renderers} source={content.replace("{{currentYear}}", String(currentYear ?? timestamp.getUTCFullYear()))}></SvelteMarkdown>
             {/if}
         </div>
     </div>
