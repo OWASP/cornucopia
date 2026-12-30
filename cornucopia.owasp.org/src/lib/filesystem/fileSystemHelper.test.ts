@@ -1,5 +1,6 @@
 import {expect, describe, it} from 'vitest';
 import { FileSystemHelper } from './fileSystemHelper';
+import capec39Ids from '$lib/capec39Ids.json';
 import path from 'path';
 
 describe('FileSystemHelper tests', () => {
@@ -57,6 +58,9 @@ describe('FileSystemHelper tests', () => {
     it("should get current page name by route.", async () => {
         const folderName = FileSystemHelper.getCurrentPageNameByRoute('/taxonomy/ASVS-4.0.3/01-architecture-design-and-threat-modeling/01-secure-software-development-lifecycle');
         expect(folderName).toBe('01-secure-software-development-lifecycle');
+
+        const trailingSlashName = FileSystemHelper.getCurrentPageNameByRoute('/taxonomy/attacks/');
+        expect(trailingSlashName).toBe('attacks');
 
         const folderNameEmpty = FileSystemHelper.getCurrentPageNameByRoute('');
         expect(folderNameEmpty).toBe('Requirements Mapping');
@@ -130,5 +134,16 @@ describe('FileSystemHelper tests', () => {
         );
         expect(result).toBeDefined();
         expect(typeof result).toBe('string');
+    });
+
+    it('keeps capec39Ids.json synchronized with data/taxonomy/en/capec-3.9 directories', () => {
+        const diskIds = FileSystemHelper.getDirectories(
+            path.normalize(__dirname + '/../../../data/taxonomy/en/capec-3.9')
+        )
+            .filter((dir) => /^\d+$/.test(dir))
+            .map(Number)
+            .sort((a, b) => a - b);
+
+        expect(capec39Ids).toEqual(diskIds);
     });
 });

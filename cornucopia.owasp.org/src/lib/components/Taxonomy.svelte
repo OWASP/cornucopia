@@ -14,9 +14,11 @@
     import type { Route } from "../../domain/routes/route";
     import Attacks from "./attacks.svelte";
     import {
+        ATTACKS_HEADING_TRANSLATION_KEY,
         formatTaxonomyValue,
         getAsvsOverviewSections,
         getTaxonomyDisplayMappings,
+        getTaxonomyLinkFunction,
     } from "./taxonomyMapping";
 
     interface Props {
@@ -115,6 +117,7 @@
             mappings={mapping.values}
             mappingAttribute={mapping.attribute}
             {urlTemplates}
+            linkFunction={getTaxonomyLinkFunction(mapping.attribute)}
             textFunction={mapping.attribute === "stride" ? textSTRIDE : undefined}
         />
     {/each}
@@ -136,7 +139,7 @@
     <ASVSOverview mappings={asvsOverviewMappings} version={asvsVersion} />
 {/if}
 
-<h2 class="title">{$t('cards.mapping.h1.2')}</h2>
+<h2 class="title">{$t(ATTACKS_HEADING_TRANSLATION_KEY)}</h2>
 <Attacks {attacks} />
 
 <style>

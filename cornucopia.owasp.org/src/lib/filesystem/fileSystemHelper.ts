@@ -104,12 +104,14 @@ export class FileSystemHelper {
   }
 
   public static getCurrentPageNameByRoute(route: string) {
-    return route ? route.split('/').slice(-1)[0] : 'Requirements Mapping';
+    const normalizedRoute = route.replace(/\/+$/, '');
+    return normalizedRoute ? normalizedRoute.split('/').slice(-1)[0] : 'Requirements Mapping';
   }
 
   public static getDataByRoute(route: string, lang: string = 'en'): [string[], string] {
     const categories: string[] = [];
     const baseDataPath = FileSystemHelper.root + "data";
+    route = route.replace(/\/+$/, '') || route;
     
     if (!route.includes(`taxonomy/${lang}`)) route = route.replace(/taxonomy\/?/, `taxonomy/${lang}/`);
     

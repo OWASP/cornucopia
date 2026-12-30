@@ -84,3 +84,47 @@ describe('taxonomy/[...path] +page.svelte metadata', () => {
         expect(head).not.toContain('rel="canonical"');
     });
 });
+
+describe('taxonomy/[...path] +page.server load', () => {
+    it('loads taxonomy directories and strips trailing slashes from path, title, and canonicalUrl', async () => {
+        const { load } = await import('./+page.server');
+        const result = await load({
+            url: new URL('https://cornucopia.owasp.org/taxonomy/attacks/'),
+            params: { path: 'attacks/' },
+        } as Parameters<typeof load>[0]);
+
+        expect(result.path).toBe('/taxonomy/attacks');
+        expect(result.title).toBe('attacks');
+        expect(result.categories.length).toBeGreaterThan(0);
+        expect(result.metadata.title).toBe('attacks | OWASP Cornucopia Taxonomy');
+        expect(result.metadata.canonicalUrl).toBe('https://cornucopia.owasp.org/taxonomy/attacks');
+
+        const rootResult = await load({
+            url: new URL('https://cornucopia.owasp.org/taxonomy/'),
+            params: { path: '/' },
+        } as Parameters<typeof load>[0]);
+        expect(rootResult.metadata.canonicalUrl).toBe('https://cornucopia.owasp.org/taxonomy');
+    });
+
+    it('loads taxonomy leaf markdown pages', async () => {
+        const { load } = await import('./+page.server');
+        const result = await load({
+            url: new URL('https://cornucopia.owasp.org/taxonomy/attacks/sql-injection'),
+            params: { path: 'attacks/sql-injection' },
+        } as Parameters<typeof load>[0]);
+
+        expect(result.categories).toEqual([]);
+        expect(result.content.length).toBeGreaterThan(0);
+        expect(result.truePath).toBe('data/taxonomy/en/Attacks/Sql-Injection');
+    });
+
+    it('throws HTTP 404 when neither taxonomy categories nor markdown content exist', async () => {
+        const { load } = await import('./+page.server');
+        await expect(
+            load({
+                url: new URL('https://cornucopia.owasp.org/taxonomy/attacks/does-not-exist'),
+                params: { path: 'attacks/does-not-exist' },
+            } as Parameters<typeof load>[0])
+        ).rejects.toMatchObject({ status: 404 });
+    });
+});

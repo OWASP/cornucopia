@@ -1,121 +1,25 @@
-import attacks from '$lib/attacks.json'
+import attacks from '$lib/attacks.json';
 
-export type Card = 
-{
-    id : string,
-    desc : string,
+export type Attack = {
+    name: string;
+    url: string;
+};
+
+export type AttackHref = '/taxonomy/attacks' | `/taxonomy/attacks/${string}`;
+
+export function getAttackHref(attackUrl: string): AttackHref {
+    const slug = attackUrl.replace(/^(?:\.\.\/attacks\/|\/)+/, '').replace(/\/+$/, '');
+    return slug ? `/taxonomy/attacks/${slug}` : '/taxonomy/attacks';
 }
 
-export type Mapping = 
-{
-    id : string,
-    owasp_dev_guide : number[],
-    stride : string[],
-    owasp_asvs : string[],
-    owasp_appsensor : string[],
-    capec : number[],
-    safecode : number[],
+export function GetCardAttacks(card: string): Attack[] {
+    const result: Attack[] = [];
 
-}
-
-export function GetCard(suit : string, card : string) : Card | undefined
-{
-    suit = parseSuit(suit);
-
-    for(let i = 0 ; i < data.suits.length ; i++)
-    {
-        if(data.suits[i].name.toLowerCase() == suit.toLowerCase())
-        {
-            for(let j = 0 ; j < data.suits[i].cards.length ; j++)
-            {
-                if(data.suits[i].cards[j].id == card)
-                {
-                    return data.suits[i].cards[j] as Card;
-                }
-            }
-        }
-    }
-}
-
-function parseSuit(suit : string) : string
-{
-    suit = suit.replaceAll("-" , " ");
-    return suit;
-
-}
-
-export function GetCardMappings(suit : string, card : string, _addition : number = 0) : Mapping | undefined
-{
-    suit = parseSuit(suit);
-
-    for(let i = 0 ; i < mappings.suits.length ; i++)
-    {
-        if(mappings.suits[i].name.toLowerCase() == suit.toLowerCase())
-        {
-            for(let j = 0 ; j < mappings.suits[i].cards.length ; j++)
-            {
-                if(mappings.suits[i].cards[j].id == card)
-                {
-                    return mappings.suits[i].cards[j] as Mapping;
-                }
-            }
+    for (const attack of attacks.list) {
+        if (attack.cards.includes(card)) {
+            result.push({ name: attack.name, url: attack.url });
         }
     }
 
-    return undefined;
-}
-
-export function GetCardDescription(suit : string , card : string) : string
-{
-    const thisCard : Card | undefined = GetCard(suit,card);
-    if(!thisCard)
-        return "";
-
-    return thisCard.desc
-}
-
-export function GetCardExplanation(suit : string , card : string) : string
-{
-    const thisCard : Card | undefined = GetCard(suit,card);
-    if(!thisCard)
-        return "";
-
-    return thisCard.desc
-}
-
-export function GetCardImageUrl(suit : string , card : string, _addition : number = 0) : string
-{
-    if(!suit || !card)
-        return "/cards/all/CORNUCOPIA.png";
-
-    const thisCard : Card | undefined = GetCard(suit,card);
-
-    return '/cards/all/' + thisCard?.id + '.png';
-}
-
-export type Attack = 
-{
-    name : string,
-    url : string
-}
-
-export function GetCardAttacks(card : string) : Attack[]
-{
-    const id = card;
-    const result : Attack[] = []
-
-    for(let i = 0 ; i < attacks.list.length ; i++)
-    {
-        const attack = attacks.list[i];
-        for(let j = 0 ; j < attack.cards.length ; j++)
-        {
-            const sampleID = attack.cards[j];
-            if(id == sampleID)
-            {
-                result.push({name : attack.name,url : '../attacks/' + attack.url})
-            }
-        }
-    }
-
-    return result
+    return result;
 }
