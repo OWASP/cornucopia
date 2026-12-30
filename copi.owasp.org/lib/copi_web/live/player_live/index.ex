@@ -18,7 +18,7 @@ defmodule CopiWeb.PlayerLive.Index do
         if game.started_at do
           {:ok,
            socket
-           |> put_flash(:error, "This game has already started. New players cannot join a game in progress.")
+           |> put_flash(:error, gettext("This game has already started. New players cannot join a game in progress."))
            |> redirect(to: ~p"/games")}
         else
           {:ok,
@@ -31,7 +31,7 @@ defmodule CopiWeb.PlayerLive.Index do
       {:error, :not_found} ->
         {:ok,
          socket
-         |> put_flash(:error, "Game not found.")
+         |> put_flash(:error, gettext("Game not found."))
          |> redirect(to: ~p"/games")}
 
       {:error, reason} ->
@@ -39,7 +39,7 @@ defmodule CopiWeb.PlayerLive.Index do
 
         {:ok,
          socket
-         |> put_flash(:error, "Temporary issue loading game. Please try again.")
+         |> put_flash(:error, gettext("Temporary issue loading game. Please try again."))
          |> redirect(to: ~p"/games")}
     end
   end
@@ -52,7 +52,7 @@ defmodule CopiWeb.PlayerLive.Index do
         if game.started_at do
           {:noreply,
            socket
-           |> put_flash(:error, "This game has already started. New players cannot join a game in progress.")
+           |> put_flash(:error, gettext("This game has already started. New players cannot join a game in progress."))
            |> redirect(to: ~p"/games")}
         else
           # Assign freshly loaded game and players for LiveView client-side navigations
@@ -69,7 +69,7 @@ defmodule CopiWeb.PlayerLive.Index do
       {:error, :not_found} ->
         {:noreply,
          socket
-         |> put_flash(:error, "Game not found.")
+         |> put_flash(:error, gettext("Game not found."))
          |> redirect(to: ~p"/games")}
 
       {:error, reason} ->
@@ -86,18 +86,18 @@ defmodule CopiWeb.PlayerLive.Index do
             {:noreply,
              socket
              |> assign(:game_load_retry_count, retry_count + 1)
-             |> put_flash(:error, "Temporary issue loading game. Retrying...")}
+             |> put_flash(:error, gettext("Temporary issue loading game. Retrying..."))}
 
           socket.assigns[:game] ->
             {:noreply,
              socket
              |> assign(:game_load_retry_count, 0)
-             |> put_flash(:error, "Temporary issue loading game. Please try again.")}
+             |> put_flash(:error, gettext("Temporary issue loading game. Please try again."))}
 
           true ->
             {:noreply,
              socket
-             |> put_flash(:error, "Temporary issue loading game. Please try again.")
+             |> put_flash(:error, gettext("Temporary issue loading game. Please try again."))
              |> redirect(to: ~p"/games")}
         end
     end
@@ -110,20 +110,20 @@ defmodule CopiWeb.PlayerLive.Index do
 
   defp apply_action(socket, :edit, %{"id" => id}) do
     socket
-    |> assign(:page_title, "Edit Player")
+    |> assign(:page_title, gettext("Edit Player"))
     |> assign(:player, Cornucopia.get_player!(id))
   end
 
   defp apply_action(socket, :new, %{"game_id" => game_id}) do
     game = socket.assigns.game
     socket
-    |> assign(:page_title, "You're joining the game: #{game.name}")
+    |> assign(:page_title, gettext("You're joining the game: %{name}", name: game.name))
     |> assign(:player, %Player{game_id: game_id})
   end
 
   defp apply_action(socket, :index, _params) do
     socket
-    |> assign(:page_title, "Listing Players")
+    |> assign(:page_title, gettext("Listing Players"))
     |> assign(:player, nil)
   end
 

@@ -1,5 +1,6 @@
 defmodule CopiWeb.CoreComponents.TableComponents do
   use Phoenix.Component
+  use Gettext, backend: CopiWeb.Gettext
 
   import CopiWeb.CoreComponents
 
@@ -17,13 +18,13 @@ defmodule CopiWeb.CoreComponents.TableComponents do
         <%= if @is_current_player do %>
           <div class="h-5/6 w-5/6 shadow-md bg-zinc-100 border-2 border-zinc-200 rounded-lg animate-pulse flex justify-center items-center">
           <%= if @first_card_played do %>
-            <p class="play-instruction text-center text-zinc-600">You <em>should</em> play a <br /><%= @first_card_played.card.category %> <br /> card</p>
+            <p class="play-instruction text-center text-zinc-600">{gettext("You should play a %{suit} card", suit: @first_card_played.card.category)}</p>
           <% else %>
-            <p class="text-center text-zinc-600">You can play<br />any <br /> card</p>
+            <p class="text-center text-zinc-600">{gettext("You can play any card")}</p>
           <% end %>
           </div>
         <% else %>
-          <p class="text-center">Waiting for <%= @player.name %> to play their card</p>
+          <p class="text-center">{gettext("Waiting for %{name} to play their card", name: @player.name)}</p>
         <% end %>
         <% else %>
           <div

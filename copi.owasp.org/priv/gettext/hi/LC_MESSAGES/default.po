@@ -14,13 +14,14 @@ msgstr ""
 #: lib/copi_web/components/core_components.ex:439
 #, elixir-autogen, elixir-format
 msgid "Actions"
-msgstr ""
+msgstr "कार्रवाइयाँ"
 
 #: lib/copi_web/components/core_components.ex:160
 #, elixir-autogen, elixir-format
 msgid "Attempting to reconnect"
-msgstr ""
+msgstr "फिर से कनेक्ट करने की कोशिश हो रही है"
 
+#: lib/copi_web/components/game_components.ex:23
 #: lib/copi_web/components/layouts/app.html.heex:14
 #, elixir-autogen, elixir-format
 msgid "Cards"
@@ -29,32 +30,32 @@ msgstr "कार्ड"
 #: lib/copi_web/live/game_live/create_game_form.ex:36
 #, elixir-autogen, elixir-format
 msgid "Choose the language of the cards"
-msgstr ""
+msgstr "कार्ड की भाषा चुनें"
 
 #: lib/copi_web/live/game_live/create_game_form.ex:30
 #, elixir-autogen, elixir-format
 msgid "Choose the type of game you wish to play"
-msgstr ""
+msgstr "आप कौन सा गेम खेलना चाहते हैं, चुनें"
 
-#: lib/copi_web/live/game_live/create_game_form.ex:56
+#: lib/copi_web/live/game_live/create_game_form.ex:57
 #, elixir-autogen, elixir-format
 msgid "Create the game"
-msgstr ""
+msgstr "गेम बनाएँ"
 
 #: lib/copi_web/components/core_components.ex:151
 #, elixir-autogen, elixir-format
 msgid "Error!"
-msgstr ""
+msgstr "गड़बड़ी!"
 
 #: lib/copi_web/live/game_live/create_game_form.ex:25
 #, elixir-autogen, elixir-format
 msgid "Give your game session a friendly name so people joining know what's up"
-msgstr ""
+msgstr "अपने गेम को एक आसान नाम दें, ताकि जुड़ने वाले लोग उसे पहचान सकें"
 
 #: lib/copi_web/components/core_components.ex:172
 #, elixir-autogen, elixir-format
 msgid "Hang in there while we get back on track"
-msgstr ""
+msgstr "थोड़ा रुकिए, हम इसे ठीक कर रहे हैं"
 
 #: lib/copi_web/components/layouts/app.html.heex:11
 #, elixir-autogen, elixir-format
@@ -64,17 +65,17 @@ msgstr "होम"
 #: lib/copi_web/live/player_live/form_component.ex:42
 #, elixir-autogen, elixir-format
 msgid "Join game"
-msgstr ""
+msgstr "गेम में शामिल हों"
 
 #: lib/copi_web/live/player_live/index.html.heex:31
 #, elixir-autogen, elixir-format
 msgid "Join game as this player"
-msgstr ""
+msgstr "इस खिलाड़ी के रूप में गेम में शामिल हों"
 
 #: lib/copi_web/live/game_live/show.html.heex:119
 #, elixir-autogen, elixir-format
 msgid "Join this game as a player"
-msgstr ""
+msgstr "खिलाड़ी के रूप में इस गेम में शामिल हों"
 
 #: lib/copi_web/components/layouts/app.html.heex:44
 #, elixir-autogen, elixir-format
@@ -89,7 +90,7 @@ msgstr "खेलें"
 #: lib/copi_web/live/player_live/form_component.ex:24
 #, elixir-autogen, elixir-format
 msgid "Player Name"
-msgstr ""
+msgstr "खिलाड़ी का नाम"
 
 #: lib/copi_web/components/layouts/app.html.heex:16
 #, elixir-autogen, elixir-format
@@ -104,17 +105,17 @@ msgstr "संसाधन"
 #: lib/copi_web/live/game_live/create_game_form.ex:48
 #, elixir-autogen, elixir-format
 msgid "Select the companion suits you want to play:"
-msgstr ""
+msgstr "जो कम्पैनियन सूट खेलना चाहते हैं, उन्हें चुनें:"
 
 #: lib/copi_web/live/game_live/create_game_form.ex:42
 #, elixir-autogen, elixir-format
 msgid "Select the suits you want to play:"
-msgstr ""
+msgstr "जो सूट खेलना चाहते हैं, उन्हें चुनें:"
 
 #: lib/copi_web/components/core_components.ex:167
 #, elixir-autogen, elixir-format
 msgid "Something went wrong!"
-msgstr ""
+msgstr "कुछ गड़बड़ हो गई!"
 
 #: lib/copi_web/components/layouts/app.html.heex:17
 #, elixir-autogen, elixir-format
@@ -124,15 +125,487 @@ msgstr "प्रायोजक"
 #: lib/copi_web/components/core_components.ex:150
 #, elixir-autogen, elixir-format
 msgid "Success!"
-msgstr ""
+msgstr "हो गया!"
 
 #: lib/copi_web/components/core_components.ex:155
 #, elixir-autogen, elixir-format
 msgid "We can't find the internet"
-msgstr ""
+msgstr "इंटरनेट नहीं मिल रहा"
 
 #: lib/copi_web/components/core_components.ex:76
 #: lib/copi_web/components/core_components.ex:130
 #, elixir-autogen, elixir-format
 msgid "close"
-msgstr ""
+msgstr "बंद करें"
+
+#: lib/copi_web/live/game_live/show.html.heex:62
+#: lib/copi_web/live/player_live/show.html.heex:137
+#, elixir-autogen, elixir-format
+msgid "%{name} Scored"
+msgstr "%{name} को मिले"
+
+#: lib/copi_web/live/player_live/show.html.heex:88
+#, elixir-autogen, elixir-format
+msgid "%{votes} / %{needed} votes needed"
+msgstr "%{votes} / %{needed} वोट चाहिए"
+
+#: lib/copi_web/live/game_live/show.html.heex:41
+#, elixir-autogen, elixir-format
+msgid "%{votes} / %{needed} votes to continue"
+msgstr "आगे बढ़ने के लिए %{votes} / %{needed} वोट"
+
+#: lib/copi_web/live/game_live/show.ex:137
+#, elixir-autogen, elixir-format
+msgid "Cannot start game: At least 3 players are required to start."
+msgstr "गेम शुरू नहीं हो सकता: कम से कम 3 खिलाड़ी चाहिए।"
+
+#: lib/copi_web/live/game_live/show.ex:143
+#, elixir-autogen, elixir-format
+msgid "Cannot start game: The cards are not available in the language of this game. Please create a new game."
+msgstr "गेम शुरू नहीं हो सकता: इस गेम की भाषा में कार्ड उपलब्ध नहीं हैं। कृपया नया गेम बनाएँ।"
+
+#: lib/copi_web/live/player_live/show.ex:317
+#, elixir-autogen, elixir-format
+msgid "Card not found. Please refresh and try again."
+msgstr "कार्ड नहीं मिला। कृपया पेज रीफ़्रेश करके फिर से कोशिश करें।"
+
+#: lib/copi_web/live/game_live/game_form_helpers.ex:14
+#, elixir-autogen, elixir-format
+msgid "Cornucopia Mobile (for mobile apps)"
+msgstr "Cornucopia Mobile (मोबाइल ऐप के लिए)"
+
+#: lib/copi_web/live/game_live/show.ex:203
+#: lib/copi_web/live/game_live/show.ex:206
+#: lib/copi_web/live/player_live/show.ex:376
+#: lib/copi_web/live/player_live/show.ex:377
+#, elixir-autogen, elixir-format
+msgid "Cornucopia Mobile Session:"
+msgstr "Cornucopia Mobile सेशन:"
+
+#: lib/copi_web/live/game_live/game_form_helpers.ex:13
+#, elixir-autogen, elixir-format
+msgid "Cornucopia Web (for web apps and APIs)"
+msgstr "Cornucopia Web (वेब ऐप और API के लिए)"
+
+#: lib/copi_web/live/game_live/show.ex:201
+#: lib/copi_web/live/game_live/show.ex:202
+#: lib/copi_web/live/player_live/show.ex:374
+#: lib/copi_web/live/player_live/show.ex:375
+#, elixir-autogen, elixir-format
+msgid "Cornucopia Web Session:"
+msgstr "Cornucopia Web सेशन:"
+
+#: lib/copi_web/live/game_live/index.ex:22
+#, elixir-autogen, elixir-format
+msgid "Create a new game"
+msgstr "नया गेम बनाएँ"
+
+#: lib/copi_web/live/game_live/game_form_helpers.ex:18
+#, elixir-autogen, elixir-format
+msgid "Digital Benefits Deck (for digital welfare services)"
+msgstr "Digital Benefits Deck (डिजिटल कल्याण सेवाओं के लिए)"
+
+#: lib/copi_web/live/game_live/show.ex:207
+#: lib/copi_web/live/player_live/show.ex:380
+#, elixir-autogen, elixir-format
+msgid "Digital Benefits Deck Session:"
+msgstr "Digital Benefits Deck सेशन:"
+
+#: lib/copi_web/live/player_live/show.html.heex:120
+#, elixir-autogen, elixir-format
+msgid "Drop a card here to play it!"
+msgstr "कार्ड खेलने के लिए उसे यहाँ छोड़ें!"
+
+#: lib/copi_web/live/player_live/index.ex:113
+#, elixir-autogen, elixir-format
+msgid "Edit Player"
+msgstr "खिलाड़ी बदलें"
+
+#: lib/copi_web/live/game_live/game_form_helpers.ex:16
+#, elixir-autogen, elixir-format
+msgid "Elevation of MLSec (for machine learning)"
+msgstr "Elevation of MLSec (मशीन लर्निंग के लिए)"
+
+#: lib/copi_web/live/game_live/show.ex:204
+#: lib/copi_web/live/player_live/show.ex:379
+#, elixir-autogen, elixir-format
+msgid "Elevation of MLSec Session:"
+msgstr "Elevation of MLSec सेशन:"
+
+#: lib/copi_web/live/game_live/game_form_helpers.ex:15
+#, elixir-autogen, elixir-format
+msgid "Elevation of Privilege (for cloud platforms, infrastructure, apps, anything!)"
+msgstr "Elevation of Privilege (क्लाउड प्लेटफ़ॉर्म, इन्फ्रास्ट्रक्चर, ऐप, किसी के लिए भी!)"
+
+#: lib/copi_web/live/game_live/show.ex:208
+#: lib/copi_web/live/player_live/show.ex:381
+#, elixir-autogen, elixir-format
+msgid "EoP Session:"
+msgstr "EoP सेशन:"
+
+#: lib/copi_web/live/game_live/show.ex:184
+#, elixir-autogen, elixir-format
+msgid "Failed to start game due to a system error. Please try again."
+msgstr "सिस्टम की गड़बड़ी के कारण गेम शुरू नहीं हो सका। कृपया फिर से कोशिश करें।"
+
+#: lib/copi_web/live/player_live/show.html.heex:101
+#, elixir-autogen, elixir-format
+msgid "Finish game"
+msgstr "गेम समाप्त करें"
+
+#: lib/copi_web/live/game_live/create_game_form.ex:184
+#, elixir-autogen, elixir-format
+msgid "Game created successfully"
+msgstr "गेम बन गया"
+
+#: lib/copi_web/live/player_live/show.ex:228
+#: lib/copi_web/live/player_live/show.ex:301
+#, elixir-autogen, elixir-format
+msgid "Game has already ended"
+msgstr "गेम पहले ही समाप्त हो चुका है"
+
+#: lib/copi_web/live/player_live/show.ex:224
+#: lib/copi_web/live/player_live/show.ex:297
+#, elixir-autogen, elixir-format
+msgid "Game has not started yet"
+msgstr "गेम अभी शुरू नहीं हुआ है"
+
+#: lib/copi_web/live/player_live/form_component.ex:144
+#, elixir-autogen, elixir-format
+msgid "Game not found"
+msgstr "गेम नहीं मिला"
+
+#: lib/copi_web/live/game_live/show.ex:35
+#: lib/copi_web/live/player_live/index.ex:34
+#: lib/copi_web/live/player_live/index.ex:72
+#: lib/copi_web/live/player_live/show.ex:49
+#, elixir-autogen, elixir-format
+msgid "Game not found."
+msgstr "गेम नहीं मिला।"
+
+#: lib/copi_web/live/player_live/show.ex:305
+#, elixir-autogen, elixir-format
+msgid "Game not found. Please refresh and try again."
+msgstr "गेम नहीं मिला। कृपया पेज रीफ़्रेश करके फिर से कोशिश करें।"
+
+#: lib/copi_web/live/player_live/show.html.heex:23
+#, elixir-autogen, elixir-format
+msgid "Go to game summary"
+msgstr "गेम का सारांश देखें"
+
+#: lib/copi_web/live/player_live/show.html.heex:53
+#, elixir-autogen, elixir-format
+msgid "Hi %{name}, it's round"
+msgstr "नमस्ते %{name}, राउंड"
+
+#: lib/copi_web/live/player_live/show.html.heex:187
+#, elixir-autogen, elixir-format
+msgid "Hi %{name}, waiting for the game to start..."
+msgstr "नमस्ते %{name}, गेम शुरू होने का इंतज़ार है..."
+
+#: lib/copi_web/components/game_components.ex:26
+#, elixir-autogen, elixir-format
+msgid "Highest Card Bonus"
+msgstr "सबसे बड़े कार्ड का बोनस"
+
+#: lib/copi_web/live/player_live/form_component.ex:36
+#, elixir-autogen, elixir-format
+msgid "How we process your data"
+msgstr "हम आपके डेटा का उपयोग कैसे करते हैं"
+
+#: lib/copi_web/live/player_live/show.ex:213
+#, elixir-autogen, elixir-format
+msgid "Invalid card format. Please refresh and try again."
+msgstr "कार्ड का फ़ॉर्मेट सही नहीं है। कृपया पेज रीफ़्रेश करके फिर से कोशिश करें।"
+
+#: lib/copi_web/live/player_live/show.ex:312
+#, elixir-autogen, elixir-format
+msgid "Invalid card selection"
+msgstr "यह कार्ड नहीं चुना जा सकता"
+
+#: lib/copi_web/live/game_live/show.ex:120
+#, elixir-autogen, elixir-format
+msgid "Invalid round value. Showing current round instead."
+msgstr "राउंड की संख्या सही नहीं है। मौजूदा राउंड दिखाया जा रहा है।"
+
+#: lib/copi_web/live/player_live/form_component.ex:41
+#, elixir-autogen, elixir-format
+msgid "Joining..."
+msgstr "शामिल हो रहे हैं..."
+
+#: lib/copi_web/live/game_live/index.ex:28
+#, elixir-autogen, elixir-format
+msgid "Listing Games"
+msgstr "गेम की सूची"
+
+#: lib/copi_web/live/player_live/index.ex:126
+#, elixir-autogen, elixir-format
+msgid "Listing Players"
+msgstr "खिलाड़ियों की सूची"
+
+#: lib/copi_web/live/player_live/show.html.heex:64
+#, elixir-autogen, elixir-format
+msgid "Make sure everyone's finished voting on cards before moving on!"
+msgstr "आगे बढ़ने से पहले देख लें कि सबने कार्ड पर वोट कर दिया है!"
+
+#: lib/copi_web/components/game_components.ex:22
+#, elixir-autogen, elixir-format
+msgid "Name"
+msgstr "नाम"
+
+#: lib/copi_web/live/player_live/show.html.heex:103
+#, elixir-autogen, elixir-format
+msgid "Next round"
+msgstr "अगला राउंड"
+
+#: lib/copi_web/live/game_live/show.html.heex:36
+#: lib/copi_web/live/game_live/show.html.heex:50
+#: lib/copi_web/live/player_live/show.html.heex:57
+#, elixir-autogen, elixir-format
+msgid "No lead suit yet"
+msgstr "अभी कोई लीड सूट नहीं है"
+
+#: lib/copi_web/live/game_live/game_form_helpers.ex:17
+#, elixir-autogen, elixir-format
+msgid "OWASP Cumulus (for DevOps and Cloud projects)"
+msgstr "OWASP Cumulus (DevOps और क्लाउड प्रोजेक्ट के लिए)"
+
+#: lib/copi_web/live/game_live/show.ex:205
+#: lib/copi_web/live/player_live/show.ex:378
+#, elixir-autogen, elixir-format
+msgid "OWASP Cumulus Session:"
+msgstr "OWASP Cumulus सेशन:"
+
+#: lib/copi_web/components/layouts/root.html.heex:9
+#, elixir-autogen, elixir-format
+msgid "Play Cornucopia Online"
+msgstr "Cornucopia ऑनलाइन खेलें"
+
+#: lib/copi_web/components/game_components.ex:24
+#, elixir-autogen, elixir-format
+msgid "Played"
+msgstr "खेले गए"
+
+#: lib/copi_web/live/player_live/form_component.ex:88
+#, elixir-autogen, elixir-format
+msgid "Player updated successfully"
+msgstr "खिलाड़ी की जानकारी बदल गई"
+
+#: lib/copi_web/live/player_live/form_component.ex:30
+#, elixir-autogen, elixir-format
+msgid "Please note: Avoid submitting sensitive and/or personal information to minimize the risk of data exfiltration due to accidental data exposure."
+msgstr "कृपया ध्यान दें: संवेदनशील या निजी जानकारी न डालें, ताकि गलती से डेटा लीक होने का जोखिम कम रहे।"
+
+#: lib/copi_web/live/player_live/form_component.ex:33
+#, elixir-autogen, elixir-format
+msgid "Please read about:"
+msgstr "कृपया यह पढ़ें:"
+
+#: lib/copi_web/live/player_live/form_component.ex:35
+#, elixir-autogen, elixir-format
+msgid "Privacy Notice"
+msgstr "गोपनीयता सूचना"
+
+#: lib/copi_web/live/game_live/show.html.heex:14
+#, elixir-autogen, elixir-format
+msgid "Resume %{name}"
+msgstr "%{name} के रूप में जारी रखें"
+
+#: lib/copi_web/live/game_live/show.html.heex:7
+#, elixir-autogen, elixir-format
+msgid "Resume a player session from this browser."
+msgstr "इस ब्राउज़र से खिलाड़ी का सेशन जारी रखें।"
+
+#: lib/copi_web/live/game_live/show.html.heex:32
+#, elixir-autogen, elixir-format
+msgid "Round"
+msgstr "राउंड"
+
+#: lib/copi_web/components/game_components.ex:25
+#, elixir-autogen, elixir-format
+msgid "Score"
+msgstr "स्कोर"
+
+#: lib/copi_web/live/game_live/show.html.heex:110
+#, elixir-autogen, elixir-format
+msgid "Share the link to this page with everyone who wants to join or watch."
+msgstr "जो भी खेलना या देखना चाहता है, उसे इस पेज का लिंक भेजें।"
+
+#: lib/copi_web/live/player_live/show.html.heex:30
+#, elixir-autogen, elixir-format
+msgid "Share your hand"
+msgstr "अपने कार्ड साझा करें"
+
+#: lib/copi_web/live/game_live/show.html.heex:123
+#, elixir-autogen, elixir-format
+msgid "Start Game"
+msgstr "गेम शुरू करें"
+
+#: lib/copi_web/live/game_live/create_game_form.ex:57
+#, elixir-autogen, elixir-format
+msgid "Starting game..."
+msgstr "गेम शुरू हो रहा है..."
+
+#: lib/copi_web/live/player_live/show.ex:321
+#, elixir-autogen, elixir-format
+msgid "Temporary issue loading card. Please try again."
+msgstr "कार्ड लोड करने में अभी दिक्कत है। कृपया फिर से कोशिश करें।"
+
+#: lib/copi_web/live/game_live/show.ex:58
+#: lib/copi_web/live/game_live/show.ex:63
+#: lib/copi_web/live/player_live/index.ex:42
+#: lib/copi_web/live/player_live/index.ex:95
+#: lib/copi_web/live/player_live/index.ex:100
+#, elixir-autogen, elixir-format
+msgid "Temporary issue loading game. Please try again."
+msgstr "गेम लोड करने में अभी दिक्कत है। कृपया फिर से कोशिश करें।"
+
+#: lib/copi_web/live/game_live/show.ex:52
+#: lib/copi_web/live/player_live/index.ex:89
+#, elixir-autogen, elixir-format
+msgid "Temporary issue loading game. Retrying..."
+msgstr "गेम लोड करने में अभी दिक्कत है। फिर से कोशिश हो रही है..."
+
+#: lib/copi_web/live/player_live/show.ex:404
+#: lib/copi_web/live/player_live/show.ex:409
+#, elixir-autogen, elixir-format
+msgid "Temporary issue loading player/game. Please try again."
+msgstr "खिलाड़ी या गेम लोड करने में अभी दिक्कत है। कृपया फिर से कोशिश करें।"
+
+#: lib/copi_web/live/player_live/show.ex:398
+#, elixir-autogen, elixir-format
+msgid "Temporary issue loading player/game. Retrying..."
+msgstr "खिलाड़ी या गेम लोड करने में अभी दिक्कत है। फिर से कोशिश हो रही है..."
+
+#: lib/copi_web/live/game_live/show.html.heex:28
+#, elixir-autogen, elixir-format
+msgid "Thanks for playing! This game finished at %{time}"
+msgstr "खेलने के लिए धन्यवाद! यह गेम %{time} पर समाप्त हुआ"
+
+#: lib/copi_web/live/player_live/show.html.heex:20
+#, elixir-autogen, elixir-format
+msgid "Thanks for playing, %{name}! This game finished at %{time}"
+msgstr "खेलने के लिए धन्यवाद, %{name}! यह गेम %{time} पर समाप्त हुआ"
+
+#: lib/copi_web/live/player_live/form_component.ex:106
+#: lib/copi_web/live/player_live/form_component.ex:127
+#: lib/copi_web/live/player_live/index.ex:21
+#: lib/copi_web/live/player_live/index.ex:55
+#, elixir-autogen, elixir-format
+msgid "This game has already started. New players cannot join a game in progress."
+msgstr "यह गेम शुरू हो चुका है। चल रहे गेम में नए खिलाड़ी शामिल नहीं हो सकते।"
+
+#: lib/copi_web/live/player_live/show.ex:435
+#, elixir-autogen, elixir-format
+msgid "This game has finished. Showing the game summary."
+msgstr "यह गेम समाप्त हो गया है। गेम का सारांश दिखाया जा रहा है।"
+
+#: lib/copi_web/controllers/player_handoff_controller.ex:31
+#, elixir-autogen, elixir-format
+msgid "This handoff link is invalid, expired, or has already been used."
+msgstr "यह लिंक गलत है, इसका समय समाप्त हो गया है, या इसका उपयोग पहले हो चुका है।"
+
+#: lib/copi_web/live/player_live/show.ex:446
+#, elixir-autogen, elixir-format
+msgid "This player link is not available in this browser session."
+msgstr "खिलाड़ी का यह लिंक इस ब्राउज़र सेशन में उपलब्ध नहीं है।"
+
+#: lib/copi_web/live/player_live/show.html.heex:34
+#, elixir-autogen, elixir-format
+msgid "This single-use link expires in 5 minutes."
+msgstr "यह लिंक सिर्फ़ एक बार चलेगा और 5 मिनट में समाप्त हो जाएगा।"
+
+#: lib/copi_web/live/game_live/create_game_form.ex:152
+#, elixir-autogen, elixir-format
+msgid "Too many game creation attempts. Please try again later."
+msgstr "बहुत ज़्यादा बार गेम बनाने की कोशिश हुई है। कृपया थोड़ी देर बाद कोशिश करें।"
+
+#: lib/copi_web/live/player_live/form_component.ex:137
+#, elixir-autogen, elixir-format
+msgid "Too many player creation attempts. Please try again later."
+msgstr "बहुत ज़्यादा बार खिलाड़ी जोड़ने की कोशिश हुई है। कृपया थोड़ी देर बाद कोशिश करें।"
+
+#: lib/copi_web/components/game_components.ex:27
+#, elixir-autogen, elixir-format
+msgid "Total Score"
+msgstr "कुल स्कोर"
+
+#: lib/copi_web/live/player_live/show.ex:308
+#, elixir-autogen, elixir-format
+msgid "Unable to record vote. Please try again."
+msgstr "वोट दर्ज नहीं हो सका। कृपया फिर से कोशिश करें।"
+
+#: lib/copi_web/live/game_live/create_game_form.ex:15
+#, elixir-autogen, elixir-format
+msgid "Use this form to manage game records in your database."
+msgstr "इस फ़ॉर्म से अपने डेटाबेस में गेम के रिकॉर्ड संभालें।"
+
+#: lib/copi_web/live/game_live/show.html.heex:46
+#, elixir-autogen, elixir-format
+msgid "Viewing round"
+msgstr "आप देख रहे हैं: राउंड"
+
+#: lib/copi_web/live/player_live/show.html.heex:83
+#, elixir-autogen, elixir-format
+msgid "Vote to Continue"
+msgstr "आगे बढ़ने के लिए वोट करें"
+
+#: lib/copi_web/live/player_live/show.html.heex:80
+#, elixir-autogen, elixir-format
+msgid "Voted to Continue"
+msgstr "आगे बढ़ने के लिए वोट कर दिया"
+
+#: lib/copi_web/components/core_components/table_components.ex:27
+#, elixir-autogen, elixir-format
+msgid "Waiting for %{name} to play their card"
+msgstr "%{name} के कार्ड खेलने का इंतज़ार है"
+
+#: lib/copi_web/live/game_live/show.html.heex:134
+#, elixir-autogen, elixir-format
+msgid "Waiting for players to join the game..."
+msgstr "खिलाड़ियों के शामिल होने का इंतज़ार है..."
+
+#: lib/copi_web/live/player_live/show.html.heex:66
+#, elixir-autogen, elixir-format
+msgid "You can move to the next round once everyone's played a card"
+msgstr "जब सब कार्ड खेल लेंगे, तब आप अगले राउंड में जा सकते हैं"
+
+#: lib/copi_web/components/core_components/table_components.ex:23
+#, elixir-autogen, elixir-format
+msgid "You can play any card"
+msgstr "आप कोई भी कार्ड खेल सकते हैं"
+
+#: lib/copi_web/components/core_components/table_components.ex:21
+#, elixir-autogen, elixir-format
+msgid "You should play a %{suit} card"
+msgstr "आपको %{suit} का कार्ड खेलना चाहिए"
+
+#: lib/copi_web/live/game_live/show.html.heex:114
+#, elixir-autogen, elixir-format
+msgid "You'll be able to start the game once at least 3 players have joined."
+msgstr "कम से कम 3 खिलाड़ी शामिल होने के बाद आप गेम शुरू कर सकेंगे।"
+
+#: lib/copi_web/live/player_live/index.ex:120
+#, elixir-autogen, elixir-format
+msgid "You're joining the game: %{name}"
+msgstr "आप इस गेम में शामिल हो रहे हैं: %{name}"
+
+#: lib/copi_web/live/game_live/show.html.heex:25
+#, elixir-autogen, elixir-format
+msgid "You're watching this game! You'll see all the cards as they're played and votes as they're cast."
+msgstr "आप यह गेम देख रहे हैं! खेले गए कार्ड और दिए गए वोट आपको साथ-साथ दिखेंगे।"
+
+#: lib/copi_web/live/player_live/show.html.heex:131
+#, elixir-autogen, elixir-format
+msgid "Your Card"
+msgstr "आपका कार्ड"
+
+#: lib/copi_web/live/player_live/show.html.heex:123
+#, elixir-autogen, elixir-format
+msgid "Your Card Scored"
+msgstr "आपके कार्ड को मिले"
+
+#: lib/copi_web/live/player_live/show.html.heex:175
+#, elixir-autogen, elixir-format
+msgid "Your cards"
+msgstr "आपके कार्ड"

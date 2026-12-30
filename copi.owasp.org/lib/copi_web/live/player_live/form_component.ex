@@ -27,18 +27,18 @@ defmodule CopiWeb.PlayerLive.FormComponent do
 
         <div class="border border-yellow-400 bg-yellow-50 text-yellow-800 rounded-md p-3 mt-2">
           <p class="text-sm">
-            Please note: Avoid submitting sensitive and/or personal information to minimize the risk of data exfiltration due to accidental data exposure.
+            {gettext("Please note: Avoid submitting sensitive and/or personal information to minimize the risk of data exfiltration due to accidental data exposure.")}
           </p>
           <p>
-            Please read about:
+            {gettext("Please read about:")}
           </p>
-          <a href="/privacy" target="_blank" title="Privacy Notice" class="underline hover:no-underline">
-            How we process your data
+          <a href="/privacy" target="_blank" title={gettext("Privacy Notice")} class="underline hover:no-underline">
+            {gettext("How we process your data")}
           </a>
         </div>
 
         <:actions>
-          <.primary_button type="submit" phx-disable-with="Joining..." class="m-auto block py-2 px-4">
+          <.primary_button type="submit" phx-disable-with={gettext("Joining...")} class="m-auto block py-2 px-4">
             <%= gettext("Join game") %>
           </.primary_button>
         </:actions>
@@ -85,7 +85,7 @@ defmodule CopiWeb.PlayerLive.FormComponent do
       {:ok, _player} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Player updated successfully")
+         |> put_flash(:info, gettext("Player updated successfully"))
          |> push_navigate(to: socket.assigns[:return_to] || socket.assigns[:patch])}
 
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -103,7 +103,7 @@ defmodule CopiWeb.PlayerLive.FormComponent do
       {:ok, game} when game.started_at != nil ->
         {:noreply,
          socket
-         |> put_flash(:error, "This game has already started. New players cannot join a game in progress.")
+         |> put_flash(:error, gettext("This game has already started. New players cannot join a game in progress."))
          |> push_navigate(to: ~p"/games/#{game_id}")}
 
       {:ok, _game} ->
@@ -124,7 +124,7 @@ defmodule CopiWeb.PlayerLive.FormComponent do
                 # V15.4: Race condition caught by transaction - game started between check and insert
                 {:noreply,
                  socket
-                 |> put_flash(:error, "This game has already started. New players cannot join a game in progress.")
+                 |> put_flash(:error, gettext("This game has already started. New players cannot join a game in progress."))
                  |> push_navigate(to: ~p"/games")}
 
               {:error, %Ecto.Changeset{} = changeset} ->
@@ -134,14 +134,14 @@ defmodule CopiWeb.PlayerLive.FormComponent do
           {:error, :rate_limit_exceeded} ->
             {:noreply,
              socket
-             |> put_flash(:error, "Too many player creation attempts. Please try again later.")
+             |> put_flash(:error, gettext("Too many player creation attempts. Please try again later."))
              |> assign_form(Cornucopia.change_player(socket.assigns.player))}
         end
 
       {:error, _} ->
         {:noreply,
          socket
-         |> put_flash(:error, "Game not found")
+         |> put_flash(:error, gettext("Game not found"))
          |> push_navigate(to: ~p"/games")}
     end
   end

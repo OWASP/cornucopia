@@ -19,13 +19,13 @@ defmodule CopiWeb.GameLive.Index do
 
   defp apply_action(socket, :new, _params) do
     socket
-    |> assign(:page_title, "Create a new game")
+    |> assign(:page_title, gettext("Create a new game"))
     |> assign(:game, %Game{})
   end
 
   defp apply_action(socket, :index, _params) do
     socket
-    |> assign(:page_title, "Listing Games")
+    |> assign(:page_title, gettext("Listing Games"))
     |> assign(:game, %Game{})
   end
 

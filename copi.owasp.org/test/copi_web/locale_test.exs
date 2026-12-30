@@ -41,13 +41,10 @@ defmodule CopiWeb.LocaleTest do
   test "content that is not translated yet is marked as English", %{conn: conn} do
     conn = get(conn, "/cards?locale=hi")
 
-    html = html_response(conn, 200)
-    assert html =~ ~s(<head lang="en">)
-    assert html =~ ~s(<main lang="en">)
-
-    home = conn |> get("/") |> html_response(200) |> LazyHTML.from_document()
-    assert home |> LazyHTML.query("[lang='en'] main") |> Enum.count() == 1
-    assert home |> LazyHTML.query("[lang='en'] footer") |> Enum.count() == 1
+    for {path, text} <- [{"/", "footer"}, {"/games/new", "#howtoplay"}, {"/resources", "h1"}, {"/privacy", "h1"}, {"/sponsors", "h1"}] do
+      page = conn |> get(path) |> html_response(200) |> LazyHTML.from_document()
+      assert page |> LazyHTML.query("[lang='en'] #{text}") |> Enum.any?(), "#{path} is not marked as English"
+    end
   end
 
   test "changing the language keeps the round that is shown", %{conn: conn} do
@@ -64,6 +61,58 @@ defmodule CopiWeb.LocaleTest do
       conn = get(conn, "/cards?" <> query)
       assert html_response(conn, 200) =~ ~s(<html lang="en")
       refute get_session(conn, "locale")
+    end
+  end
+
+  describe "game screens in Hindi" do
+    setup %{conn: conn} do
+      {:ok, game} = Copi.Cornucopia.create_game(%{name: "Test game"})
+      [player, other | _] = for n <- 1..3, do: create_player(game, "Player #{n}")
+      sessions = [%{"game_id" => game.id, "player_id" => player.id}]
+
+      %{conn: init_test_session(conn, %{"locale" => "hi", "resume_player_session" => sessions}), game: game, player: player, other: other}
+    end
+
+    test "creating a game", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/games/new")
+
+      assert has_element?(view, "h1", hindi("Create a new game"))
+      assert has_element?(view, "option[value='webapp']", hindi("Cornucopia Web (for web apps and APIs)"))
+      assert has_element?(view, "#game-form button", hindi("Create the game"))
+
+      html = view |> form("#game-form", game: %{name: ""}) |> render_change()
+      assert html =~ Gettext.with_locale(CopiWeb.Gettext, "hi", fn -> Gettext.dgettext(CopiWeb.Gettext, "errors", "No really, give your game session a name") end)
+    end
+
+    test "joining and starting a game", %{conn: conn, game: game} do
+      {:ok, view, _html} = live(conn, "/games/#{game.id}/players/new")
+      assert has_element?(view, "#player-form button", hindi("Join game"))
+
+      {:ok, view, _html} = live(conn, "/games/#{game.id}")
+      assert has_element?(view, "button", hindi("Start Game"))
+      assert has_element?(view, "th", hindi("Total Score"))
+    end
+
+    test "playing a card", %{conn: conn, game: game, player: player, other: other} do
+      {:ok, _game} = Copi.Cornucopia.update_game(game, %{started_at: DateTime.truncate(DateTime.utc_now(), :second)})
+      {:ok, view, _html} = live(conn, "/games/#{game.id}/players/#{player.id}")
+
+      assert has_element?(view, "#table [data-own-card-played='false']", hindi("Drop a card here to play it!"))
+      assert has_element?(view, "button", hindi("Vote to Continue"))
+
+      play_card(other)
+      {:ok, view, _html} = live(conn, "/games/#{game.id}/players/#{player.id}")
+      assert has_element?(view, "[data-own-card-played='false']")
+
+      play_card(player)
+      {:ok, view, _html} = live(conn, "/games/#{game.id}/players/#{player.id}")
+      assert has_element?(view, "[data-own-card-played='true']", hindi("Your Card"))
+      assert view |> element("#table") |> render() =~ ~s(lang="en")
+    end
+
+    test "a missing game", %{conn: conn} do
+      assert {:error, {:redirect, %{flash: %{"error" => message}}}} = live(conn, "/games/#{Ecto.ULID.generate()}")
+      assert message == hindi("Game not found.")
     end
   end
 
@@ -99,6 +148,27 @@ defmodule CopiWeb.LocaleTest do
       {:ok, view, _html} = live(conn, "/games/new")
       assert has_element?(view, "nav a[href='/cards']", "Cards")
     end
+  end
+
+  defp create_player(game, name) do
+    {:ok, player} = Copi.Cornucopia.create_player(%{name: name, game_id: game.id})
+    player
+  end
+
+  defp play_card(player) do
+    card =
+      Copi.Repo.insert!(%Copi.Cornucopia.Card{
+        category: "CUMULUS",
+        value: "2",
+        description: "Test card",
+        edition: "cumulus",
+        version: "1.1",
+        external_id: "T#{player.name}",
+        language: "en",
+        misc: "misc"
+      })
+
+    Copi.Repo.insert!(%Copi.Cornucopia.DealtCard{card_id: card.id, player_id: player.id, played_in_round: 1})
   end
 
   defp menu(html), do: html |> LazyHTML.from_document() |> LazyHTML.query("nav a[href='/cards']") |> LazyHTML.text()

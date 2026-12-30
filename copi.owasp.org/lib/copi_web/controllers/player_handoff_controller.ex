@@ -28,7 +28,7 @@ defmodule CopiWeb.PlayerHandoffController do
       _ ->
         conn
         |> put_resp_header("cache-control", "no-store")
-        |> put_flash(:error, "This handoff link is invalid, expired, or has already been used.")
+        |> put_flash(:error, gettext("This handoff link is invalid, expired, or has already been used."))
         |> redirect(to: "/games")
     end
   end
