@@ -1,0 +1,138 @@
+## "msgid"s in this file come from POT (.pot) files.
+###
+### Do not add, change, or remove "msgid"s manually here as
+### they're tied to the ones in the corresponding POT file
+### (with the same domain).
+###
+### Use "mix gettext.extract --merge" or "mix gettext.merge"
+### to merge POT files into PO files.
+msgid ""
+msgstr ""
+"Language: hi\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: lib/copi_web/components/core_components.ex:439
+#, elixir-autogen, elixir-format
+msgid "Actions"
+msgstr ""
+
+#: lib/copi_web/components/core_components.ex:160
+#, elixir-autogen, elixir-format
+msgid "Attempting to reconnect"
+msgstr ""
+
+#: lib/copi_web/components/layouts/app.html.heex:14
+#, elixir-autogen, elixir-format
+msgid "Cards"
+msgstr "कार्ड"
+
+#: lib/copi_web/live/game_live/create_game_form.ex:36
+#, elixir-autogen, elixir-format
+msgid "Choose the language of the cards"
+msgstr ""
+
+#: lib/copi_web/live/game_live/create_game_form.ex:30
+#, elixir-autogen, elixir-format
+msgid "Choose the type of game you wish to play"
+msgstr ""
+
+#: lib/copi_web/live/game_live/create_game_form.ex:56
+#, elixir-autogen, elixir-format
+msgid "Create the game"
+msgstr ""
+
+#: lib/copi_web/components/core_components.ex:151
+#, elixir-autogen, elixir-format
+msgid "Error!"
+msgstr ""
+
+#: lib/copi_web/live/game_live/create_game_form.ex:25
+#, elixir-autogen, elixir-format
+msgid "Give your game session a friendly name so people joining know what's up"
+msgstr ""
+
+#: lib/copi_web/components/core_components.ex:172
+#, elixir-autogen, elixir-format
+msgid "Hang in there while we get back on track"
+msgstr ""
+
+#: lib/copi_web/components/layouts/app.html.heex:11
+#, elixir-autogen, elixir-format
+msgid "Home"
+msgstr "होम"
+
+#: lib/copi_web/live/player_live/form_component.ex:42
+#, elixir-autogen, elixir-format
+msgid "Join game"
+msgstr ""
+
+#: lib/copi_web/live/player_live/index.html.heex:31
+#, elixir-autogen, elixir-format
+msgid "Join game as this player"
+msgstr ""
+
+#: lib/copi_web/live/game_live/show.html.heex:119
+#, elixir-autogen, elixir-format
+msgid "Join this game as a player"
+msgstr ""
+
+#: lib/copi_web/components/layouts/app.html.heex:44
+#, elixir-autogen, elixir-format
+msgid "Language"
+msgstr "भाषा"
+
+#: lib/copi_web/components/layouts/app.html.heex:12
+#, elixir-autogen, elixir-format
+msgid "Play"
+msgstr "खेलें"
+
+#: lib/copi_web/live/player_live/form_component.ex:24
+#, elixir-autogen, elixir-format
+msgid "Player Name"
+msgstr ""
+
+#: lib/copi_web/components/layouts/app.html.heex:16
+#, elixir-autogen, elixir-format
+msgid "Privacy"
+msgstr "गोपनीयता"
+
+#: lib/copi_web/components/layouts/app.html.heex:15
+#, elixir-autogen, elixir-format
+msgid "Resources"
+msgstr "संसाधन"
+
+#: lib/copi_web/live/game_live/create_game_form.ex:48
+#, elixir-autogen, elixir-format
+msgid "Select the companion suits you want to play:"
+msgstr ""
+
+#: lib/copi_web/live/game_live/create_game_form.ex:42
+#, elixir-autogen, elixir-format
+msgid "Select the suits you want to play:"
+msgstr ""
+
+#: lib/copi_web/components/core_components.ex:167
+#, elixir-autogen, elixir-format
+msgid "Something went wrong!"
+msgstr ""
+
+#: lib/copi_web/components/layouts/app.html.heex:17
+#, elixir-autogen, elixir-format
+msgid "Sponsors"
+msgstr "प्रायोजक"
+
+#: lib/copi_web/components/core_components.ex:150
+#, elixir-autogen, elixir-format
+msgid "Success!"
+msgstr ""
+
+#: lib/copi_web/components/core_components.ex:155
+#, elixir-autogen, elixir-format
+msgid "We can't find the internet"
+msgstr ""
+
+#: lib/copi_web/components/core_components.ex:76
+#: lib/copi_web/components/core_components.ex:130
+#, elixir-autogen, elixir-format
+msgid "close"
+msgstr ""

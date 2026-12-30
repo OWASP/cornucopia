@@ -80,6 +80,8 @@ defmodule CopiWeb do
       use Phoenix.LiveView,
         layout: {CopiWeb.Layouts, :app}
 
+      on_mount CopiWeb.Locale
+
       unquote(html_helpers())
     end
   end
