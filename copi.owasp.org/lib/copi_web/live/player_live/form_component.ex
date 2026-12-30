@@ -81,15 +81,43 @@ defmodule CopiWeb.PlayerLive.FormComponent do
   end
 
   defp save_player(socket, :edit, player_params) do
-    case Cornucopia.update_player(socket.assigns.player, player_params) do
-      {:ok, _player} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "Player updated successfully")
-         |> push_navigate(to: socket.assigns[:return_to] || socket.assigns[:patch])}
+    player = socket.assigns.player
 
-      {:error, %Ecto.Changeset{} = changeset} ->
-        {:noreply, assign_form(socket, changeset)}
+    if CopiWeb.PlayerSessions.authorized?(socket.assigns[:player_sessions], player.game_id, player.id) and
+         session_valid?(socket.assigns[:session_started_at]) do
+      case Cornucopia.update_player_in_unstarted_game(player, player_params) do
+        {:ok, _player} ->
+          {:noreply,
+           socket
+           |> put_flash(:info, "Player updated successfully")
+           |> push_navigate(to: socket.assigns[:return_to] || socket.assigns[:patch])}
+
+        {:error, :game_already_started} ->
+          {:noreply,
+           socket
+           |> put_flash(:error, "This game has already started.")
+           |> push_navigate(to: ~p"/games/#{player.game_id}")}
+
+        {:error, :game_not_found} ->
+          {:noreply,
+           socket
+           |> put_flash(:error, "Game not found.")
+           |> push_navigate(to: ~p"/games")}
+
+        {:error, :player_not_found} ->
+          {:noreply,
+           socket
+           |> put_flash(:error, "Player not found.")
+           |> push_navigate(to: ~p"/games/#{player.game_id}")}
+
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:noreply, assign_form(socket, changeset)}
+      end
+    else
+      {:noreply,
+       socket
+       |> put_flash(:error, "This player link is not available in this browser session.")
+       |> push_navigate(to: ~p"/games/#{player.game_id}")}
     end
   end
 
@@ -144,6 +172,13 @@ defmodule CopiWeb.PlayerLive.FormComponent do
          |> put_flash(:error, "Game not found")
          |> push_navigate(to: ~p"/games")}
     end
+  end
+
+  defp session_valid?(nil), do: true
+
+  defp session_valid?(%DateTime{} = started_at) do
+    ttl = Application.get_env(:copi, :session_ttl_seconds)
+    not is_integer(ttl) or DateTime.diff(DateTime.utc_now(), started_at, :second) < ttl
   end
 
   def topic(game_id) do

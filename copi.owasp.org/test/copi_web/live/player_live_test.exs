@@ -190,6 +190,110 @@ defmodule CopiWeb.PlayerLiveTest do
       assert html =~ "Edit Player"
     end
 
+    test "unauthenticated user is redirected from edit player route", %{conn: conn, player: player} do
+      unauth_conn = clear_session(conn)
+      redirect_path = "/games/#{player.game_id}"
+
+      assert {:error, {:redirect, %{to: ^redirect_path}}} =
+               live(unauth_conn, "/games/#{player.game_id}/players/#{player.id}/edit")
+
+      assert Cornucopia.get_player!(player.id).name == "some name"
+    end
+
+    test "session for another player in the same game is redirected from edit route", %{
+      conn: conn,
+      player: player
+    } do
+      {:ok, other_player} = Cornucopia.create_player(%{name: "Other Player", game_id: player.game_id})
+      redirect_path = "/games/#{player.game_id}"
+
+      assert {:error, {:redirect, %{to: ^redirect_path}}} =
+               live(conn, "/games/#{player.game_id}/players/#{other_player.id}/edit")
+
+      assert Cornucopia.get_player!(other_player.id).name == "Other Player"
+    end
+
+    test "cross-game player edit is rejected even with valid session for that player", %{
+      conn: conn,
+      player: player
+    } do
+      {:ok, other_game} = Cornucopia.create_game(%{name: "other game"})
+      {:ok, other_player} = Cornucopia.create_player(%{name: "Target Player", game_id: other_game.id})
+
+      cross_conn =
+        init_test_session(conn, %{
+          "resume_player_session" => [
+            %{"game_id" => other_game.id, "player_id" => other_player.id}
+          ]
+        })
+
+      redirect_path = "/games/#{player.game_id}"
+
+      assert {:error, {:redirect, %{to: ^redirect_path}}} =
+               live(cross_conn, "/games/#{player.game_id}/players/#{other_player.id}/edit")
+
+      assert Cornucopia.get_player!(other_player.id).name == "Target Player"
+    end
+
+    test "non-ULID player id on edit route redirects gracefully without crashing", %{
+      conn: conn,
+      player: player
+    } do
+      redirect_path = "/games/#{player.game_id}"
+
+      assert {:error, {:redirect, %{to: ^redirect_path, flash: %{"error" => "Invalid player ID."}}}} =
+               live(conn, "/games/#{player.game_id}/players/not-a-ulid/edit")
+
+      assert {:error, {:redirect, %{to: ^redirect_path, flash: %{"error" => "Invalid player ID."}}}} =
+               live(conn, "/games/#{player.game_id}/players/zzzzzzzzzzzzzzzzzzzzzzzzzz/edit")
+    end
+
+    test "authorized session for deleted player on edit route redirects with not found", %{
+      conn: conn,
+      player: player
+    } do
+      missing_id = "00000000000000000000000001"
+      redirect_path = "/games/#{player.game_id}"
+
+      missing_conn =
+        init_test_session(conn, %{
+          "resume_player_session" => [%{"game_id" => player.game_id, "player_id" => missing_id}]
+        })
+
+      assert {:error, {:redirect, %{to: ^redirect_path, flash: %{"error" => "Player not found."}}}} =
+               live(missing_conn, "/games/#{player.game_id}/players/#{missing_id}/edit")
+    end
+
+    test "authorized edit updates name and ignores tampered game_id param", %{
+      conn: conn,
+      player: player
+    } do
+      {:ok, other_game} = Cornucopia.create_game(%{name: "other game"})
+      {:ok, view, _html} = live(conn, "/games/#{player.game_id}/players/#{player.id}/edit")
+
+      result =
+        view
+        |> element("#player-form")
+        |> render_submit(%{"player" => %{"name" => "Renamed Safely", "game_id" => other_game.id}})
+
+      assert {:ok, _view, _html} = follow_redirect(result, conn)
+      updated = Cornucopia.get_player!(player.id)
+      assert updated.name == "Renamed Safely"
+      assert updated.game_id == player.game_id
+    end
+
+    test "clearing player session invalidates open edit LiveView", %{
+      conn: conn,
+      player: player
+    } do
+      {:ok, view, _html} = live(conn, "/games/#{player.game_id}/players/#{player.id}/edit")
+
+      delete_conn = delete(conn, "/api/games/#{player.game_id}/players/#{player.id}/session")
+      assert json_response(delete_conn, 200) == %{"ok" => true}
+
+      assert_redirect(view, "/games/#{player.game_id}")
+    end
+
     test "retry message is handled without crashing", %{conn: conn, player: player} do
       {:ok, view, _html} = live(conn, "/games/#{player.game_id}/players")
 
