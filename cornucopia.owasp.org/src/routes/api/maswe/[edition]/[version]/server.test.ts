@@ -69,4 +69,23 @@ describe('GET /api/maswe/[edition]/[version]', () => {
 
         expect(() => GET({ params: { edition: 'mobileapp', version: '2.0' } } as unknown)).toThrow();
     });
+
+    it('prevents YAML meta from overwriting endpoint meta and rejects meta-only payloads with 500', async () => {
+        vi.spyOn(DeckService, 'hasEdition').mockReturnValue(true);
+        vi.spyOn(DeckService, 'hasVersion').mockReturnValue(true);
+        const spy = vi.spyOn(MasweService, 'getMasweData');
+
+        spy.mockReturnValueOnce({
+            meta: { edition: 'tampered', component: 'mastg', language: 'es', version: '9.9' },
+            '0001': { owasp_mastg: ['0207'] }
+        });
+        const response = await GET({ params: { edition: 'mobileapp', version: '2.0' } } as never);
+        expect(await response.json()).toEqual({
+            meta: { edition: 'mobileapp', component: 'maswe', language: 'ALL', version: '2.0' },
+            '0001': { owasp_mastg: ['0207'] }
+        });
+
+        spy.mockReturnValueOnce({ meta: { edition: 'mobileapp', component: 'maswe' } });
+        expect(() => GET({ params: { edition: 'mobileapp', version: '2.0' } } as never)).toThrow();
+    });
 });

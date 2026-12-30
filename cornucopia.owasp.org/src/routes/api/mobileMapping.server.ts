@@ -7,6 +7,10 @@ interface MobileMappingApiOptions {
     missingDataMessage: string;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function createMobileMappingHandler({
     component,
     dataLoader,
@@ -26,18 +30,27 @@ export function createMobileMappingHandler({
 
         const data = dataLoader(edition, version);
 
-        if (!data || Object.keys(data).length === 0) {
+        if (!isPlainObject(data)) {
             throw error(500, missingDataMessage);
         }
 
+        const { meta: rawMeta, ...restData } = data;
+
+        if (Object.keys(restData).length === 0) {
+            throw error(500, missingDataMessage);
+        }
+
+        const existingMeta = isPlainObject(rawMeta) ? rawMeta : {};
+
         return json({
             meta: {
+                ...existingMeta,
                 edition,
                 component,
                 language: 'ALL',
                 version
             },
-            ...data
+            ...restData
         });
     };
 }

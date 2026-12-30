@@ -7,6 +7,10 @@ const __dirname = path.resolve(path.dirname(''));
 export type MobileMappingComponent = 'mastg' | 'maswe';
 export type MobileMappingData = Record<string, unknown>;
 
+function isPlainObject(value: unknown): value is MobileMappingData {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export class MobileMappingService {
     private readonly mappingData: Map<string, MobileMappingData> = new Map();
     private readonly path = '/../source/';
@@ -25,9 +29,15 @@ export class MobileMappingService {
                 `${__dirname}${this.path}${edition}-${this.component}-${version}.yaml`,
                 'utf8'
             );
-            const data = yaml.load(yamlData, { schema: yaml.FAILSAFE_SCHEMA }) as MobileMappingData;
-            this.mappingData.set(key, data);
-            return data;
+            const parsed = yaml.load(yamlData, { schema: yaml.FAILSAFE_SCHEMA });
+            if (!isPlainObject(parsed)) {
+                console.error(
+                    `Failed to load ${this.component.toUpperCase()} data for ${edition}-${version}: expected a YAML mapping object`
+                );
+                return {};
+            }
+            this.mappingData.set(key, parsed);
+            return parsed;
         } catch (e) {
             console.error(`Failed to load ${this.component.toUpperCase()} data for ${edition}-${version}:`, e);
             return {};
