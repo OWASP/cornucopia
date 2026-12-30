@@ -101,7 +101,7 @@ test('create a game, add 3 players, start it and play the first round', async ({
     }
 
     await expect(page.getByText(/Waiting for Smoke Player .* to play their card/)).toHaveCount(0);
-    await expect(page.locator('#table .card-player')).toHaveCount(3);
+    await expect(page.locator('#table .card-player .card')).toHaveCount(3);
   } finally {
     await Promise.all(players.map((p) => p.context().close()));
   }
