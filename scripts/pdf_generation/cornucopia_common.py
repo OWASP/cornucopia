@@ -135,7 +135,7 @@ def card_data_path(config, base_dir, edition, language, version=None):
         .replace("%language%", language)
         .replace("%edition_version%", str(version or ""))
     )
-    return os.path.join(base_dir, rel)
+    return os.path.join(base_dir, rel).replace("\\", "/")
 
 
 def output_dir(config, base_dir):
