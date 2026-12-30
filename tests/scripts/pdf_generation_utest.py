@@ -744,6 +744,8 @@ class TestCornucopiaCommonEdgeCases(unittest.TestCase):
         with mock.patch("cornucopia_common.edition_data_version", return_value="3.0"):
             p2 = cc.card_data_path(cfg, "/tmp", "webapp", "en")
             self.assertEqual(p2, "/tmp/source/webapp-3.0-en.yaml")
+        p3 = cc.card_data_path(cfg, r"C:\repo\cornucopia", "webapp", "en", version="3.0")
+        self.assertEqual(p3, "C:/repo/cornucopia/source/webapp-3.0-en.yaml")
 
     def test_data_pattern_regex_unknown_token(self) -> None:
         cfg = {"paths": {"card_data_path": "source/%edition%-%custom_token%-%language%.yaml"}}

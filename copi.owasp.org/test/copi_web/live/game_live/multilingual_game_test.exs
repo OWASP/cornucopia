@@ -90,6 +90,44 @@ defmodule CopiWeb.GameLive.MultilingualGameTest do
     assert has_element?(view, ~s(#hand .card.webapp[lang="hi"]))
   end
 
+  test "enabled, a Mobile App 2.0 game can be created and played in Hindi", %{conn: conn} do
+    Application.put_env(:copi, :multilingual_enabled, true)
+
+    {:ok, view, _html} = live(conn, "/games/new")
+    html = view |> form("#game-form", game: %{name: "Mobile Hindi", edition: "mobileapp"}) |> render_change()
+    assert html =~ "हिन्दी"
+
+    html =
+      view
+      |> form("#game-form", game: %{name: "Mobile Hindi", edition: "mobileapp", language: "hi"})
+      |> render_change()
+
+    assert html =~ "प्लेटफ़ॉर्म और कोड"
+    assert has_element?(view, ~s(#game-form label[lang="hi"]), "प्लेटफ़ॉर्म और कोड")
+    refute html =~ "वाइल्ड कार्ड"
+    refute html =~ "mobileapp-Platform & Code"
+
+    view |> form("#game-form") |> render_submit()
+    game = newest_game()
+    assert game.edition == "mobileapp"
+    assert game.language == "hi"
+    assert length(game.suits) == 6
+    assert "प्लेटफ़ॉर्म और कोड" in game.suits
+
+    {players, dealt_cards} = start_game(conn, game)
+    cards = Enum.map(dealt_cards, & &1.card)
+    mobileapp = Enum.filter(cards, &(&1.edition == "mobileapp"))
+    assert length(mobileapp) == 78
+    assert Enum.all?(mobileapp, &(&1.language == "hi"))
+
+    platform_card = Enum.find(dealt_cards, &(&1.card.suit_id == "PC"))
+    player = Enum.find(players, &(&1.id == platform_card.player_id))
+    session = %{"resume_player_session" => [%{"game_id" => game.id, "player_id" => player.id}]}
+    {:ok, view, _html} = live(init_test_session(conn, session), "/games/#{game.id}/players/#{player.id}")
+    assert has_element?(view, "#hand .card.platform-code-mobile .left-bar", "प्लेटफ़ॉर्म और कोड")
+    assert has_element?(view, ~s(#hand .card.platform-code-mobile[lang="hi"]))
+  end
+
   test "a Hindi game cannot be started after the setting is turned off", %{conn: conn} do
     {:ok, game} = Cornucopia.create_game(%{name: "Hindi", edition: "webapp", language: "hi", suits: ["प्रमाणीकरण"]})
 

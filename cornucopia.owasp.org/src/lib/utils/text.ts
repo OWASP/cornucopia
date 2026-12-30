@@ -57,17 +57,18 @@ export class Text
     public static FormatDateAsDate(date : Date)
     {
         if (!date) return "";
-        const result = date.getDate() 
+        const pad = (value: number) => String(value).padStart(2, '0');
+        const result = date.getUTCDate()
         + ' '
-         + date.toLocaleString('en-US', { month: 'short' }) 
-         + ', ' 
-         + date.getFullYear()
+         + date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })
+         + ', '
+         + date.getUTCFullYear()
          + ' '
-         + date.getUTCHours()
+         + pad(date.getUTCHours())
          + ':'
-         + date.getUTCMinutes()
+         + pad(date.getUTCMinutes())
          + ':'
-         + date.getUTCSeconds()
+         + pad(date.getUTCSeconds())
          + ' UTC'
         return result
     }
@@ -75,6 +76,6 @@ export class Text
     public static DisplayLink(input : string) : string
     {
         if (!input) return "";
-        return String(input).trim().replaceAll('https','').replaceAll('http','').replaceAll('://','')
+        return String(input).trim().replace(/^https?:\/\//i, '');
     }
 }
