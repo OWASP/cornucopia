@@ -575,7 +575,7 @@ msgstr "जब सब कार्ड खेल लेंगे, तब आप �
 msgid "You can play any card"
 msgstr "आप कोई भी कार्ड खेल सकते हैं"
 
-#: lib/copi_web/components/core_components/table_components.ex:21
+#: lib/copi_web/components/core_components/table_components.ex:58
 #, elixir-autogen, elixir-format
 msgid "You should play a %{suit} card"
 msgstr "आपको %{suit} का कार्ड खेलना चाहिए"

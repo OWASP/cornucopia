@@ -103,6 +103,9 @@ defmodule CopiWeb.LocaleTest do
       play_card(other)
       {:ok, view, _html} = live(conn, "/games/#{game.id}/players/#{player.id}")
       assert has_element?(view, "[data-own-card-played='false']")
+      assert has_element?(view, ".play-instruction em[lang='en']", "CUMULUS")
+      hint = view |> element(".play-instruction") |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
+      assert hint == Gettext.with_locale(CopiWeb.Gettext, "hi", fn -> Gettext.gettext(CopiWeb.Gettext, "You should play a %{suit} card", suit: "CUMULUS") end)
 
       play_card(player)
       {:ok, view, _html} = live(conn, "/games/#{game.id}/players/#{player.id}")

@@ -575,7 +575,7 @@ msgstr ""
 msgid "You can play any card"
 msgstr ""
 
-#: lib/copi_web/components/core_components/table_components.ex:21
+#: lib/copi_web/components/core_components/table_components.ex:58
 #, elixir-autogen, elixir-format
 msgid "You should play a %{suit} card"
 msgstr ""
