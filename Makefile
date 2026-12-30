@@ -58,6 +58,7 @@ python-test: pipenv
 		--module unittest \
 			discover \
 			--verbose \
+			--top-level-directory "${PWD}" \
 			--start-directory "tests/scripts" \
 			--pattern $(PYTHON_TEST_FILE)$(PYTHON_TEST_PATTERN)
 
@@ -133,7 +134,7 @@ release-major:
 	git pull origin master
 	./version-up.sh --major -r --prefix v --apply
 	@rm -f .version.properties
-	# 
+	#
 	# To release a new version:
 	# git push origin --tag <name of tag>
 .PHONY: ready
