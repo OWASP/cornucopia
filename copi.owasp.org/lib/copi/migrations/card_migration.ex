@@ -16,7 +16,7 @@ defmodule Copi.CardMigration do
       {:ok, cards} ->
         edition = cards["meta"]["edition"]
         language = cards["meta"]["language"]
-        version = cards["meta"]["version"]
+        version = to_string(cards["meta"]["version"])
         for suit <- cards["suits"] do
           for card <- suit["cards"] do
             value = to_string(card["value"])
@@ -51,7 +51,7 @@ defmodule Copi.CardMigration do
       {:ok, cards} ->
         edition = cards["meta"]["edition"]
         language = cards["meta"]["language"]
-        version = cards["meta"]["version"]
+        version = to_string(cards["meta"]["version"])
         for suit <- cards["suits"] do
           for card <- suit["cards"] do
             biml = if Map.has_key?(card, "biml"), do: card["biml"], else: ""
