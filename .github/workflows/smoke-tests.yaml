@@ -82,8 +82,9 @@ jobs:
           echo "Building Copi Docker image"
           docker build -t copi-test-image copi.owasp.org
 
-          echo "Generating SECRET_KEY_BASE"
+          echo "Generating SECRET_KEY_BASE and COPI_ENCRYPTION_KEY"
           SECRET_KEY_BASE=$(python -c 'import secrets; print(secrets.token_hex(64))')
+          COPI_ENCRYPTION_KEY=$(python -c 'import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())')
 
           echo "Waiting for Postgres"
           for i in {1..30}; do
@@ -101,6 +102,7 @@ jobs:
           docker run -d --name copi-app --network copi-net -p 4000:4000 \
             -e DATABASE_URL=ecto://postgres:postgres@copi-postgres:5432/copi \
             -e SECRET_KEY_BASE="$SECRET_KEY_BASE" \
+            -e COPI_ENCRYPTION_KEY="$COPI_ENCRYPTION_KEY" \
             -e PHX_HOST=localhost \
             copi-test-image
 
