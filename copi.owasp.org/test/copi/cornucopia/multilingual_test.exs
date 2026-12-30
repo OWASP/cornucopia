@@ -150,10 +150,46 @@ defmodule Copi.Cornucopia.MultilingualTest do
 
       assert Enum.map(Cornucopia.list_cards_shuffled("webapp", suits, "test", "hi"), & &1.id) == [hindi.id]
       assert Cornucopia.get_card_by_external_id!("test", "TEST2", "hi").id == hindi.id
+      assert hindi.id in Enum.map(Cornucopia.list_cards("hi"), & &1.id)
+      refute english.id in Enum.map(Cornucopia.list_cards("hi"), & &1.id)
 
       hindi_suits = Cornucopia.get_suits_from_selected_deck("webapp", "hi")
       assert hindi.category in hindi_suits
       refute english.category in hindi_suits
+    end
+
+    test "enabled, list_cards/1 and get_card_by_external_id!/3 fall back to English when a deck is untranslated" do
+      Application.put_env(:copi, :multilingual_enabled, true)
+
+      untranslated =
+        create_card(%{
+          edition: "eop",
+          category: "Spoofing",
+          suit_id: "SP",
+          external_id: "FALLBACK2",
+          version: "5.10",
+          language: "en"
+        })
+
+      older_hindi =
+        create_card(%{
+          edition: "eop",
+          category: "स्पूफ़िंग",
+          suit_id: "SP",
+          external_id: "FALLBACK2",
+          version: "5.2",
+          language: "hi"
+        })
+
+      listed_ids = Enum.map(Cornucopia.list_cards("hi"), & &1.id)
+      assert untranslated.id in listed_ids
+      refute older_hindi.id in listed_ids
+
+      assert Cornucopia.get_card_by_external_id!("5.10", "FALLBACK2", "hi").id == untranslated.id
+
+      assert_raise Ecto.NoResultsError, fn ->
+        Cornucopia.get_card_by_external_id!("5.10", "MISSING_CARD", "hi")
+      end
     end
   end
 

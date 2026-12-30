@@ -115,13 +115,15 @@ defmodule Copi.Cornucopia do
   @doc """
   Returns the card language to use. Always English while multilingual decks are disabled.
   """
-  def card_language(language) do
+  def card_language(language) when is_binary(language) do
     if Application.get_env(:copi, :multilingual_enabled, false) do
       String.downcase(language)
     else
       @default_language
     end
   end
+
+  def card_language(_), do: @default_language
 
   @doc """
   Returns the languages a deck can be played in, English first.
@@ -145,6 +147,10 @@ defmodule Copi.Cornucopia do
   # The English decks store the language as either "EN" or "en".
   defp in_language(query, language) do
     where(query, [c], fragment("lower(?)", c.language) == ^language)
+  end
+
+  defp in_languages(query, languages) do
+    where(query, [c], fragment("lower(?)", c.language) in ^languages)
   end
 
   def get_suits_from_selected_deck(selected_edition, language \\ @default_language) do
@@ -304,18 +310,34 @@ defmodule Copi.Cornucopia do
       [%Card{}, ...]
 
   """
-  def list_cards do
-    # Temporary fix: get all cards and deduplicate in memory
-    # This is less efficient but guaranteed to work
+  def list_cards(language \\ @default_language) do
+    requested_language = card_language(language)
+    languages = Enum.uniq([requested_language, @default_language])
+
     Card
-    |> in_language(@default_language)
+    |> in_languages(languages)
     |> Repo.all()
-    |> Enum.group_by(fn card -> {card.external_id, card.edition, card.language} end)
-    |> Enum.map(fn {_key, cards} -> 
-         # Get the card with the highest version (simple string comparison)
-         Enum.max_by(cards, fn card -> card.version end)
-       end)
-    |> Enum.sort_by(fn card -> {card.edition, card.external_id, card.language} end)
+    |> Enum.group_by(fn card -> {card.edition, card.external_id} end)
+    |> Enum.map(fn {_key, cards} -> pick_latest_card_for_language(cards, requested_language) end)
+    |> Enum.sort_by(fn card -> {card.edition, card.external_id} end)
+  end
+
+  defp pick_latest_card_for_language(cards, requested_language) do
+    highest_version = cards |> Enum.map(& &1.version) |> Enum.max_by(&version_sort_key/1)
+    latest_cards = Enum.filter(cards, &(&1.version == highest_version))
+
+    Enum.find(latest_cards, &(String.downcase(&1.language) == requested_language)) ||
+      List.first(latest_cards)
+  end
+
+  defp version_sort_key(version) when is_binary(version) do
+    parts = String.split(version, ".")
+
+    if Enum.all?(parts, &(&1 != "" and String.match?(&1, ~r/^\d+$/))) do
+      {1, Enum.map(parts, &String.to_integer/1)}
+    else
+      {0, [version]}
+    end
   end
 
   def list_cards_shuffled(edition, suits, version, language \\ @default_language)
@@ -380,9 +402,20 @@ defmodule Copi.Cornucopia do
 
   """
   def get_card_by_external_id!(version, external_id, language \\ @default_language) do
-    Card
-    |> in_language(card_language(language))
-    |> Repo.get_by!(version: version, external_id: external_id)
+    requested_language = card_language(language)
+
+    case Card |> in_language(requested_language) |> Repo.get_by(version: version, external_id: external_id) do
+      %Card{} = card ->
+        card
+
+      nil when requested_language != @default_language ->
+        Card
+        |> in_language(@default_language)
+        |> Repo.get_by!(version: version, external_id: external_id)
+
+      nil ->
+        raise Ecto.NoResultsError, queryable: Card
+    end
   end
 
   @doc """
