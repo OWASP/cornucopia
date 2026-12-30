@@ -176,7 +176,7 @@
 
   <div id="hand" phx-hook="DragDrop">
     <%= for dealt_card <- (@player.dealt_cards |> unplayed_cards |> ordered_cards) do %>
-      <div data-game={@game.id} data-player={@player.id} data-dealtcard={dealt_card.id}>
+      <div id={"hand-card-#{dealt_card.id}"} data-game={@game.id} data-player={@player.id} data-dealtcard={dealt_card.id}>
         <CopiWeb.CardHTML.show card={dealt_card.card} />
       </div>
 

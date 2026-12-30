@@ -380,6 +380,33 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       assert length(updated_dealt2.votes) == 0
     end
 
+    test "gives each hand card its own id", %{conn: conn, player: player} do
+      {:ok, game} = Cornucopia.Game.find(player.game_id)
+
+      Copi.Repo.update!(
+        Ecto.Changeset.change(game, started_at: DateTime.truncate(DateTime.utc_now(), :second))
+      )
+
+      dealt_cards =
+        for value <- ["2", "3"] do
+          {:ok, card} =
+            Cornucopia.create_card(%{
+              category: "C", value: value, description: "D", edition: "webapp",
+              version: "3.0", external_id: "HAND_CARD#{value}", language: "en", misc: "m",
+              owasp_scp: [], owasp_devguide: [], owasp_asvs: [], owasp_appsensor: [],
+              capec: [], safecode: [], owasp_mastg: [], owasp_masvs: []
+            })
+
+          Copi.Repo.insert!(%DealtCard{player_id: player.id, card_id: card.id})
+        end
+
+      {:ok, show_live, _html} = live(conn, player_url(player.game_id, player.id))
+
+      for dealt <- dealt_cards do
+        assert has_element?(show_live, "#hand > #hand-card-#{dealt.id}[data-dealtcard='#{dealt.id}']")
+      end
+    end
+
     test "redirects when game lookup for valid player returns not_found", %{conn: conn, player: player} do
       Application.put_env(:copi, :player_live_show_player_module, PlayerStub)
       Application.put_env(:copi, :player_live_show_game_module, GameStub)

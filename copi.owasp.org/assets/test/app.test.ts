@@ -254,6 +254,34 @@ describe('assets/js/app.js', () => {
     expect(drake.cancel).not.toHaveBeenCalled();
   });
 
+  it('removes the id from the copy of the dragged card', async () => {
+    await vi.stubGlobal('location', { host: 'localhost:3000' } as Location);
+    const { config } = await loadApp('<div id="hand"></div><div id="table"></div>');
+    const hooks = config.hooks as {
+      DragDrop: { mounted: () => void };
+    };
+
+    const drake = {
+      on: vi.fn(),
+      cancel: vi.fn()
+    };
+    state.dragula.mockReturnValue(drake);
+    hooks.DragDrop.mounted();
+
+    const clonedHandler = drake.on.mock.calls.find(([event]) => event === 'cloned')?.[1] as
+      | ((clone: Element, original: Element, type: string) => void)
+      | undefined;
+
+    const original = document.createElement('div');
+    original.id = 'hand-card-1';
+    const clone = original.cloneNode(true) as Element;
+
+    clonedHandler?.(clone, original, 'mirror');
+
+    expect(clone.hasAttribute('id')).toBe(false);
+    expect(original.id).toBe('hand-card-1');
+  });
+
   it('cancels invalid drops without identifiers', async () => {
     await vi.stubGlobal('location', { host: 'localhost:3000' } as Location);
     document.body.innerHTML = `

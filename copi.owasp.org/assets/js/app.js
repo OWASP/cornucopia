@@ -158,6 +158,9 @@ Hooks.DragDrop = {
       }
     });
     
+    // LiveView matches hand cards by id, so the copy under the cursor must not share it.
+    drake.on('cloned', (clone) => clone.removeAttribute('id'));
+
     drake.on('drop', (element, target, source, sibling) => {
       console.log('Drop event', {target: target?.id});
       
