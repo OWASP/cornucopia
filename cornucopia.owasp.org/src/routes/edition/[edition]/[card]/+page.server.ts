@@ -13,10 +13,10 @@ import type { PageServerLoad } from './$types';
 
 export const load = (({ params }) => {
     const edition = params?.edition;
+    if (!DeckService.hasBrowsableEdition(edition)) error(
+      404, 'Edition not found. Only: ' + DeckService.getBrowsableEditions().join(', ') + ' are supported.');
     const version = DeckService.getLatestVersion(edition);
     const asvsVersion = DeckConfigService.getAsvsVersion(edition, version);
-    if (!DeckService.hasEdition(edition)) error(
-      404, 'Edition not found. Only: ' + DeckService.getLatestEditions().join(', ') + ' are supported.');
 
     let capecData = undefined;
     if (DeckConfigService.hasCapecData(edition, version)) {
