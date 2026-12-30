@@ -1075,10 +1075,17 @@ class ScannerTest(unittest.TestCase):
             "--index-url https://pypi.org/simple --trusted-host attacker.example\r\n"
             "--index-url https://pypi.org/simple evilpkg==1.0\r\n"
             "--index-url https://pypi.org/simple \\\r\n --extra-index-url https://attacker.example/simple\r\n"
+            "# comment \\\n--index-url https://attacker.example/lf\n"
+            "# comment \\\r\n--index-url https://attacker.example/crlf\r\n"
+            "split-lf==1.\\\n2\n"
+            "split-crlf==3.\\\r\n4\r\n"
             "valid==1.0 \\\r\n --hash=sha256:" + "a" * 64 + "\r\n"
         )
-        self.assertEqual(packages, [("pip", "valid", "1.0")])
-        self.assertEqual(len(skipped), 6)
+        self.assertEqual(
+            packages,
+            [("pip", "split-lf", "1.2"), ("pip", "split-crlf", "3.4"), ("pip", "valid", "1.0")],
+        )
+        self.assertEqual(len(skipped), 8)
         npm = {
             "lockfileVersion": 3,
             "packages": {

@@ -58,11 +58,27 @@ def parse_document(filename: str, content: str) -> Any:
 
 
 def requirement_lines(content: str) -> list[str]:
-    normalized = content.replace("\\\r\n", " ").replace("\\\n", " ")
+    joined_lines: list[str] = []
+    current: list[str] = []
+    for raw_line in content.splitlines():
+        is_comment = raw_line.lstrip().startswith("#")
+        if not raw_line.endswith("\\") or is_comment:
+            if is_comment and current:
+                raw_line = f" {raw_line}"
+            if current:
+                current.append(raw_line)
+                joined_lines.append("".join(current))
+                current = []
+            else:
+                joined_lines.append(raw_line)
+        else:
+            current.append(raw_line[:-1])
+    if current:
+        joined_lines.append("".join(current))
     lines: list[str] = []
-    for raw_line in normalized.splitlines():
-        line = re.split(r"\s+#", raw_line.strip(), maxsplit=1)[0].strip()
-        if line and not line.startswith("#"):
+    for raw_line in joined_lines:
+        line = re.sub(r"(^|\s+)#.*$", "", raw_line).strip()
+        if line:
             lines.append(line)
     return lines
 
