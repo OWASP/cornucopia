@@ -32,7 +32,7 @@ defmodule CopiWeb.GameLive.Show do
       {:error, :not_found} ->
         {:noreply,
          socket
-         |> put_flash(:error, "Game not found.")
+         |> put_flash(:error, gettext("Game not found."))
          |> redirect(to: "/games")}
 
       {:error, reason} ->
@@ -49,18 +49,18 @@ defmodule CopiWeb.GameLive.Show do
             {:noreply,
              socket
              |> assign(:game_load_retry_count, retry_count + 1)
-             |> put_flash(:error, "Temporary issue loading game. Retrying...")}
+             |> put_flash(:error, gettext("Temporary issue loading game. Retrying..."))}
 
           socket.assigns[:game] ->
             {:noreply,
              socket
              |> assign(:game_load_retry_count, 0)
-             |> put_flash(:error, "Temporary issue loading game. Please try again.")}
+             |> put_flash(:error, gettext("Temporary issue loading game. Please try again."))}
 
           true ->
             {:noreply,
              socket
-             |> put_flash(:error, "Temporary issue loading game. Please try again.")
+             |> put_flash(:error, gettext("Temporary issue loading game. Please try again."))
              |> redirect(to: "/games")}
         end
     end
@@ -117,7 +117,7 @@ defmodule CopiWeb.GameLive.Show do
          |> assign_game(game)
          |> assign(:requested_round, current_round)
          |> assign(:game_load_retry_count, 0)
-         |> put_flash(:error, "Invalid round value. Showing current round instead.")}
+         |> put_flash(:error, gettext("Invalid round value. Showing current round instead."))}
     end
   end
 
@@ -134,13 +134,13 @@ defmodule CopiWeb.GameLive.Show do
         # Minimum 3 players required (aligned with UI requirement)
         {:noreply,
          socket
-         |> put_flash(:error, "Cannot start game: At least 3 players are required to start.")
+         |> put_flash(:error, gettext("Cannot start game: At least 3 players are required to start."))
          |> assign(:game, game)}
 
       game.language not in Copi.Cornucopia.available_languages(game.edition, latest_version(game.edition)) ->
         {:noreply,
          socket
-         |> put_flash(:error, "Cannot start game: The cards are not available in the language of this game. Please create a new game.")
+         |> put_flash(:error, gettext("Cannot start game: The cards are not available in the language of this game. Please create a new game."))
          |> assign(:game, game)}
 
       true ->
@@ -181,7 +181,7 @@ defmodule CopiWeb.GameLive.Show do
           {:error, _reason} ->
             {:noreply,
              socket
-             |> put_flash(:error, "Failed to start game due to a system error. Please try again.")
+             |> put_flash(:error, gettext("Failed to start game due to a system error. Please try again."))
              |> assign(:game, game)}
         end
     end
@@ -198,14 +198,14 @@ defmodule CopiWeb.GameLive.Show do
 
   def display_game_session(edition) do
     case edition do
-      "webapp" -> "Cornucopia Web Session:"
-      "ecommerce" -> "Cornucopia Web Session:"
-      "mobileapp" -> "Cornucopia Mobile Session:"
-      "mlsec" -> "Elevation of MLSec Session:"
-      "cumulus" -> "OWASP Cumulus Session:"
-      "masvs" -> "Cornucopia Mobile Session:"
-      "dbd" -> "Digital Benefits Deck Session:"
-      _ -> "EoP Session:"
+      "webapp" -> gettext("Cornucopia Web Session:")
+      "ecommerce" -> gettext("Cornucopia Web Session:")
+      "mobileapp" -> gettext("Cornucopia Mobile Session:")
+      "mlsec" -> gettext("Elevation of MLSec Session:")
+      "cumulus" -> gettext("OWASP Cumulus Session:")
+      "masvs" -> gettext("Cornucopia Mobile Session:")
+      "dbd" -> gettext("Digital Benefits Deck Session:")
+      _ -> gettext("EoP Session:")
     end
   end
 

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang={CopiWeb.Locale.current()} class="h-full bg-gray-100">
-  <head lang="en">
+  <head>
     <meta charset="utf-8"/>
     <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <meta name="csrf-token" content={get_csrf_token()} />
 
-    <.live_title suffix=" · Play Cornucopia Online">
+    <.live_title suffix={" · " <> gettext("Play Cornucopia Online")}>
       <%= assigns[:page_title] || "Copi" %>
     </.live_title>
 

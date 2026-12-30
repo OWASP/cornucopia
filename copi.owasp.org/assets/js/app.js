@@ -133,24 +133,9 @@ Hooks.DragDrop = {
         }
         
         // Only allow dropping on table
-        if (target && target.id === 'table') {
-          // Check if "Your Card" section already has a card (not placeholder)
-          const yourCardSection = Array.from(document.querySelectorAll('#table .card-player')).find(zone => {
-            const nameDiv = zone.querySelector('.name');
-            return nameDiv && (nameDiv.textContent.includes('Your Card') || nameDiv.textContent.includes('Drop a card'));
-          });
-          
-          if (yourCardSection) {
-            // Check if there's a card already (not the placeholder)
-            const isPlaceholder = yourCardSection.textContent.includes('Drop a card');
-            
-            console.log('Your card section check:', {isPlaceholder});
-            
-            if (!isPlaceholder) {
-              console.log('Blocked: card already on table');
-              return false;
-            }
-          }
+        if (target && target.id === 'table' && document.querySelector('#table [data-own-card-played="true"]')) {
+          console.log('Blocked: card already on table');
+          return false;
         }
         
         console.log('Accepting drop');

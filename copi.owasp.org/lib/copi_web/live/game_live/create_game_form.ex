@@ -12,7 +12,7 @@ defmodule CopiWeb.GameLive.CreateGameForm do
     <div >
       <.header1 >
         <%= @title %>
-        <:subtitle>Use this form to manage game records in your database.</:subtitle>
+        <:subtitle>{gettext("Use this form to manage game records in your database.")}</:subtitle>
       </.header1>
 
       <.simple_form
@@ -49,11 +49,12 @@ defmodule CopiWeb.GameLive.CreateGameForm do
             multiple={true}
             type="checkbox"
             options={@companion_suit_options}
+            options_lang="en"
           />
         <% end %>
 
         <:actions>
-          <.primary_button type="submit" phx-disable-with="Starting game..." class=""><%= gettext "Create the game" %></.primary_button>
+          <.primary_button type="submit" phx-disable-with={gettext("Starting game...")} class=""><%= gettext "Create the game" %></.primary_button>
         </:actions>
       </.simple_form>
     </div>
@@ -148,7 +149,7 @@ defmodule CopiWeb.GameLive.CreateGameForm do
 
         send(
           self(),
-          {:rate_limit_exceeded, reset_changeset, "Too many game creation attempts. Please try again later."}
+          {:rate_limit_exceeded, reset_changeset, gettext("Too many game creation attempts. Please try again later.")}
         )
 
         {:noreply, assign_form(socket, reset_changeset)}
@@ -180,7 +181,7 @@ defmodule CopiWeb.GameLive.CreateGameForm do
               {:ok, game} ->
                 {:noreply,
                  socket
-                 |> put_flash(:info, "Game created successfully")
+                 |> put_flash(:info, gettext("Game created successfully"))
                  |> push_navigate(to: ~p"/games/#{game.id}")}
 
               {:error, %Ecto.Changeset{} = changeset} ->

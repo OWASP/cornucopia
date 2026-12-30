@@ -3,6 +3,7 @@ defmodule CopiWeb.GameComponents do
   Provides game UI components.
   """
   use Phoenix.Component
+  use Gettext, backend: CopiWeb.Gettext
 
   @doc """
   Renders a game's current scoring situation.
@@ -18,12 +19,12 @@ defmodule CopiWeb.GameComponents do
             <table class="min-w-full divide-y divide-gray-300">
               <thead class="bg-gray-50">
                 <tr>
-                  <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900 sm:pl-6">Name</th>
-                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">Cards</th>
-                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">Played</th>
-                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">Score</th>
-                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">Highest Card Bonus</th>
-                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">Total Score</th>
+                  <th scope="col" class="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-gray-900 sm:pl-6">{gettext("Name")}</th>
+                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">{gettext("Cards")}</th>
+                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">{gettext("Played")}</th>
+                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">{gettext("Score")}</th>
+                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">{gettext("Highest Card Bonus")}</th>
+                  <th scope="col" class="px-3 py-3.5 text-right text-sm font-semibold text-gray-900">{gettext("Total Score")}</th>
                 </tr>
               </thead>
               <tbody id="players" class="divide-y divide-gray-200 bg-white">

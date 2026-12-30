@@ -1,20 +1,24 @@
 defmodule CopiWeb.GameLive.GameFormHelpers do
+  use Gettext, backend: CopiWeb.Gettext
+
   @companion_prefix "companion"
   @companion_editions ["webapp", "mobileapp"]
   @default_edition "webapp"
   @default_language "en"
   @language_names %{"en" => "English", "hi" => "हिन्दी"}
-  @edition_options [
-    {"Cornucopia Web (for web apps and APIs)", "webapp"},
-    {"Cornucopia Mobile (for mobile apps)", "mobileapp"},
-    {"Elevation of Privilege (for cloud platforms, infrastructure, apps, anything!)", "eop"},
-    {"Elevation of MLSec (for machine learning)", "mlsec"},
-    {"OWASP Cumulus (for DevOps and Cloud projects)", "cumulus"},
-    {"Digital Benefits Deck (for digital welfare services)", "dbd"}
-  ]
-  @supported_editions Enum.map(@edition_options, fn {_label, value} -> value end)
+  @supported_editions ~w(webapp mobileapp eop mlsec cumulus dbd)
 
-  def edition_options, do: @edition_options
+  def edition_options do
+    [
+      {gettext("Cornucopia Web (for web apps and APIs)"), "webapp"},
+      {gettext("Cornucopia Mobile (for mobile apps)"), "mobileapp"},
+      {gettext("Elevation of Privilege (for cloud platforms, infrastructure, apps, anything!)"), "eop"},
+      {gettext("Elevation of MLSec (for machine learning)"), "mlsec"},
+      {gettext("OWASP Cumulus (for DevOps and Cloud projects)"), "cumulus"},
+      {gettext("Digital Benefits Deck (for digital welfare services)"), "dbd"}
+    ]
+  end
+
   def companion_edition?(edition), do: normalize_edition(edition) in @companion_editions
 
   def resolve_edition(nil), do: {:ok, @default_edition}

@@ -141,7 +141,7 @@ defmodule CopiWeb.CoreComponentsTest do
   test "renders card_drop_zone for current player with first card played" do
     import CopiWeb.CoreComponents.TableComponents
     player = %{name: "Alice"}
-    first_card = %{card: %{category: "Spades"}}
+    first_card = %{card: %{category: "Spades", language: "en"}}
     assigns = %{}
     html = rendered_to_string(~H"""
     <.card_drop_zone

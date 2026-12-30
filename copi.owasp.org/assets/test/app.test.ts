@@ -55,7 +55,7 @@ describe('assets/js/app.js', () => {
     document.body.innerHTML = `
       <div id="hand"></div>
       <div id="table">
-        <section class="card-player">
+        <section class="card-player" data-own-card-played="false">
           <div class="name">Drop a card</div>
         </section>
       </div>
@@ -123,8 +123,8 @@ describe('assets/js/app.js', () => {
     document.body.innerHTML = `
       <div id="hand"></div>
       <div id="table">
-        <section class="card-player">
-          <div class="name">Your Card</div>
+        <section class="card-player" data-own-card-played="true">
+          <div class="name">आपका कार्ड</div>
           <div>Already played</div>
         </section>
       </div>
@@ -175,7 +175,7 @@ describe('assets/js/app.js', () => {
     document.body.innerHTML = `
       <div id="hand"></div>
       <div id="table">
-        <section class="card-player">
+        <section class="card-player" data-own-card-played="false">
           <div class="name">Drop a card</div>
         </section>
       </div>
@@ -218,7 +218,7 @@ describe('assets/js/app.js', () => {
     document.body.innerHTML = `
       <div id="hand"></div>
       <div id="table">
-        <section class="card-player">
+        <section class="card-player" data-own-card-played="false">
           <div class="name">Drop a card</div>
         </section>
       </div>
@@ -287,7 +287,7 @@ describe('assets/js/app.js', () => {
     document.body.innerHTML = `
       <div id="hand"></div>
       <div id="table">
-        <section class="card-player">
+        <section class="card-player" data-own-card-played="false">
           <div class="name">Drop a card</div>
         </section>
       </div>
@@ -322,7 +322,7 @@ describe('assets/js/app.js', () => {
     document.body.innerHTML = `
       <div id="hand"></div>
       <div id="table">
-        <section class="card-player">
+        <section class="card-player" data-own-card-played="false">
           <div class="name">Drop a card</div>
         </section>
       </div>

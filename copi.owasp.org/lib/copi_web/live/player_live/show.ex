@@ -46,7 +46,7 @@ defmodule CopiWeb.PlayerLive.Show do
               {:error, :not_found} ->
                 {:noreply,
                  socket
-                 |> put_flash(:error, "Game not found.")
+                 |> put_flash(:error, gettext("Game not found."))
                  |> redirect(to: "/games")}
 
               {:error, reason} ->
@@ -210,7 +210,7 @@ defmodule CopiWeb.PlayerLive.Show do
       _ ->
         # Failed to parse as integer or had trailing characters
         Logger.warning("Invalid dealt_card_id format received: #{inspect(dealt_card_id)}")
-        {:noreply, socket |> put_flash(:error, "Invalid card format. Please refresh and try again.")}
+        {:noreply, socket |> put_flash(:error, gettext("Invalid card format. Please refresh and try again."))}
     end
   end
 
@@ -221,11 +221,11 @@ defmodule CopiWeb.PlayerLive.Show do
     cond do
       is_nil(game.started_at) ->
         Logger.warning("Voting attempt on unstarted game: player_id: #{inspect(player.id)}, dealt_card_id: #{inspect(card_id)}, game_id: #{inspect(game.id)}")
-        {:noreply, socket |> put_flash(:error, "Game has not started yet")}
+        {:noreply, socket |> put_flash(:error, gettext("Game has not started yet"))}
 
       not is_nil(game.finished_at) ->
         Logger.warning("Voting attempt on finished game: player_id: #{inspect(player.id)}, dealt_card_id: #{inspect(card_id)}, game_id: #{inspect(game.id)}")
-        {:noreply, socket |> put_flash(:error, "Game has already ended")}
+        {:noreply, socket |> put_flash(:error, gettext("Game has already ended"))}
 
       true ->
         case dealt_card_module().find(card_id) do
@@ -294,31 +294,31 @@ defmodule CopiWeb.PlayerLive.Show do
 
                 {:error, :unstarted} ->
                   Logger.warning("Voting attempt on unstarted game: player_id: #{inspect(player.id)}, dealt_card_id: #{inspect(card_id)}, game_id: #{inspect(game.id)}")
-                  {:noreply, socket |> put_flash(:error, "Game has not started yet")}
+                  {:noreply, socket |> put_flash(:error, gettext("Game has not started yet"))}
 
                 {:error, :finished} ->
                   Logger.warning("Voting attempt on finished game: player_id: #{inspect(player.id)}, dealt_card_id: #{inspect(card_id)}, game_id: #{inspect(game.id)}")
-                  {:noreply, socket |> put_flash(:error, "Game has already ended")}
+                  {:noreply, socket |> put_flash(:error, gettext("Game has already ended"))}
 
                 {:error, :game_not_found} ->
                   Logger.warning("Game not found during voting: player_id: #{inspect(player.id)}, dealt_card_id: #{inspect(card_id)}, game_id: #{inspect(game.id)}")
-                  {:noreply, socket |> put_flash(:error, "Game not found. Please refresh and try again.")}
+                  {:noreply, socket |> put_flash(:error, gettext("Game not found. Please refresh and try again."))}
 
                 {:error, {:insert_failed, _changeset}} ->
-                  {:noreply, socket |> put_flash(:error, "Unable to record vote. Please try again.")}
+                  {:noreply, socket |> put_flash(:error, gettext("Unable to record vote. Please try again."))}
               end
             else
               Logger.warning("Unauthorized vote attempt: player_id: #{inspect(player.id)}, dealt_card_id: #{inspect(card_id)}, game_id: #{inspect(game.id)}")
-              {:noreply, socket |> put_flash(:error, "Invalid card selection")}
+              {:noreply, socket |> put_flash(:error, gettext("Invalid card selection"))}
             end
 
           {:error, :not_found} ->
             Logger.debug("Vote attempt with missing dealt_card_id=#{inspect(card_id)} for player_id=#{inspect(player.id)}, game_id=#{inspect(game.id)}")
-            {:noreply, socket |> put_flash(:error, "Card not found. Please refresh and try again.")}
+            {:noreply, socket |> put_flash(:error, gettext("Card not found. Please refresh and try again."))}
 
           {:error, reason} ->
             Logger.debug("Transient dealt card lookup failure for dealt_card_id=#{inspect(card_id)}, player_id=#{inspect(player.id)}, game_id=#{inspect(game.id)}, reason=#{inspect(reason)}")
-            {:noreply, socket |> put_flash(:error, "Temporary issue loading card. Please try again.")}
+            {:noreply, socket |> put_flash(:error, gettext("Temporary issue loading card. Please try again."))}
         end
     end
   end
@@ -371,14 +371,14 @@ defmodule CopiWeb.PlayerLive.Show do
 
   def display_game_session(edition) do
     case edition do
-      "webapp" -> "Cornucopia Web Session:"
-      "ecommerce" -> "Cornucopia Web Session:"
-      "mobileapp" -> "Cornucopia Mobile Session:"
-      "masvs" -> "Cornucopia Mobile Session:"
-      "cumulus" -> "OWASP Cumulus Session:"
-      "mlsec" -> "Elevation of MLSec Session:"
-      "dbd" -> "Digital Benefits Deck Session:"
-      _ -> "EoP Session:"
+      "webapp" -> gettext("Cornucopia Web Session:")
+      "ecommerce" -> gettext("Cornucopia Web Session:")
+      "mobileapp" -> gettext("Cornucopia Mobile Session:")
+      "masvs" -> gettext("Cornucopia Mobile Session:")
+      "cumulus" -> gettext("OWASP Cumulus Session:")
+      "mlsec" -> gettext("Elevation of MLSec Session:")
+      "dbd" -> gettext("Digital Benefits Deck Session:")
+      _ -> gettext("EoP Session:")
     end
   end
 
@@ -395,18 +395,18 @@ defmodule CopiWeb.PlayerLive.Show do
         {:noreply,
          socket
          |> assign(:player_load_retry_count, retry_count + 1)
-         |> put_flash(:error, "Temporary issue loading player/game. Retrying...")}
+         |> put_flash(:error, gettext("Temporary issue loading player/game. Retrying..."))}
 
       socket.assigns[:game] && socket.assigns[:player] ->
         {:noreply,
          socket
          |> assign(:player_load_retry_count, 0)
-         |> put_flash(:error, "Temporary issue loading player/game. Please try again.")}
+         |> put_flash(:error, gettext("Temporary issue loading player/game. Please try again."))}
 
       true ->
         {:noreply,
          socket
-         |> put_flash(:error, "Temporary issue loading player/game. Please try again.")
+         |> put_flash(:error, gettext("Temporary issue loading player/game. Please try again."))
          |> redirect(to: "/games")}
     end
   end
@@ -432,7 +432,7 @@ defmodule CopiWeb.PlayerLive.Show do
       {:ok, %{finished_at: finished_at}} when not is_nil(finished_at) ->
         {:noreply,
          socket
-         |> put_flash(:info, "This game has finished. Showing the game summary.")
+         |> put_flash(:info, gettext("This game has finished. Showing the game summary."))
          |> redirect(to: "/games/#{game_id}")}
 
       _ ->
@@ -443,7 +443,7 @@ defmodule CopiWeb.PlayerLive.Show do
   defp redirect_to_public_game(socket, game_id) do
     {:noreply,
      socket
-     |> put_flash(:error, "This player link is not available in this browser session.")
+     |> put_flash(:error, gettext("This player link is not available in this browser session."))
      |> redirect(to: "/games/#{game_id}")}
   end
 
