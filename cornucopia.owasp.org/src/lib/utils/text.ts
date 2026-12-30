@@ -75,6 +75,6 @@ export class Text
     public static DisplayLink(input : string) : string
     {
         if (!input) return "";
-        return String(input).trim().replaceAll('https','').replaceAll('http','').replaceAll('://','')
+        return String(input).trim().replace(/^https?:\/\//i, '');
     }
 }

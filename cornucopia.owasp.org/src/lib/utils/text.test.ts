@@ -34,6 +34,14 @@ describe('Text', () => {
 
     it('strips the protocol from a link', () => {
         expect(Text.DisplayLink(' https://owasp.org ')).toBe('owasp.org');
+        expect(Text.DisplayLink('http://owasp.org')).toBe('owasp.org');
+        expect(Text.DisplayLink('HTTPS://owasp.org')).toBe('owasp.org');
+    });
+
+    it('keeps http, https, and :// outside the leading scheme', () => {
+        expect(Text.DisplayLink('https://httpbin.org')).toBe('httpbin.org');
+        expect(Text.DisplayLink('https://example.com/learn-http-and-https')).toBe('example.com/learn-http-and-https');
+        expect(Text.DisplayLink('https://example.com?next=ftp://other.com')).toBe('example.com?next=ftp://other.com');
     });
 
     it.each([
