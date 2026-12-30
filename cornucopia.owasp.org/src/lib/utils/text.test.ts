@@ -32,8 +32,20 @@ describe('Text', () => {
     });
 
     it('uses UTC date across timezone day, month, and year boundaries', () => {
-        const date = new Date('2026-12-31T23:30:00Z');
-        expect(Text.FormatDateAsDate(date)).toBe('31 Dec, 2026 23:30:00 UTC');
+        const originalTz = process.env.TZ;
+        try {
+            process.env.TZ = 'Asia/Kolkata';
+            expect(Text.FormatDateAsDate(new Date('2026-12-31T23:30:00Z'))).toBe('31 Dec, 2026 23:30:00 UTC');
+
+            process.env.TZ = 'America/New_York';
+            expect(Text.FormatDateAsDate(new Date('2026-12-31T01:05:07Z'))).toBe('31 Dec, 2026 01:05:07 UTC');
+        } finally {
+            if (originalTz === undefined) {
+                delete process.env.TZ;
+            } else {
+                process.env.TZ = originalTz;
+            }
+        }
     });
 
     it('strips the protocol from a link', () => {
