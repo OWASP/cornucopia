@@ -1,5 +1,6 @@
 import argparse
 import fnmatch
+import importlib
 import html
 import logging
 import os
@@ -486,8 +487,24 @@ def ensure_folder_exists(folder_path: str) -> None:
         os.makedirs(folder_path)
 
 
+def run_template_command(command_args: List[str]) -> int:
+    """Run the template command, which lives in its own module."""
+    script_dir = os.path.dirname(os.path.realpath(__file__))
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    # Imported here so the module is only loaded for the template command.
+    idml_template = importlib.import_module("idml_template")
+    return cast(int, idml_template.main(command_args))
+
+
 def main() -> None:
     """Main entry point for the conversion tool."""
+    # The template command builds an IDML template from a card YAML file. It has
+    # its own arguments, so it is dispatched before the edition conversion flags
+    # are parsed. Everything below stays as it was for the existing flags.
+    if sys.argv[1:2] == ["template"]:
+        sys.exit(run_template_command(sys.argv[2:]))
+
     convert_vars.args = parse_arguments(sys.argv[1:])
     set_logging()
     logging.debug(" --- args = %s", str(convert_vars.args))
@@ -519,6 +536,8 @@ def parse_arguments(input_args: List[str]) -> argparse.Namespace:
     description += "./resources/templates/eop_ver_cards_tarot_lang.idml -o ./output/eop-5.0-cards-en.idml"
     description += "\nExample usage: c:\\cornucopia\\scripts\\convert.py -t bridge -lt cards -l fr -v 2.2 -o"
     description += " my_output_folder\\owasp_cornucopia_edition_version_layout_language_template.idml"
+    description += "\nExample usage: $ scripts/convert.py template -y source/webapp-cards-3.0-en.yaml -l tarot"
+    description += " -o output/owasp_cornucopia_webapp_3.0_en_cards_template.idml"
     parser = argparse.ArgumentParser(
         description=description, formatter_class=argparse.RawTextHelpFormatter, exit_on_error=False
     )

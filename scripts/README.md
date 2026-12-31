@@ -136,6 +136,35 @@ options:
                         You can also specify your own layout. If so, there needs to be a yaml file in the source folder where the name contains the layout code. Eg. edition-layout-ver-lang.yaml
 ```
 
+### Generating an IDML Card Template
+
+The `template` command builds a card template from a card YAML file instead of
+editing one by hand. It writes an IDML package with one page per card, the
+Jokers when the deck has them, and a card back, and it fills the frames with the
+same `${...}` placeholders the converter replaces, so the file it writes can be
+passed straight back to `convert.py`.
+
+```bash
+(cornucopia) ➜  cornucopia python ./scripts/convert.py template \
+    -y source/webapp-cards-3.0-en.yaml -l tarot -o output/owasp_cornucopia_webapp_3.0_en_cards_template.idml
+```
+
+- `-y`/`--yaml` is the card YAML to read. Its `meta` block names the edition,
+  version and language, and its `suits` decide how many pages the template has.
+- `-l`/`--layout` picks the card size: `tarot` (70 x 120 mm) or `bridge`
+  (57.15 x 88.9 mm).
+- `-o`/`--output` is the IDML file to write.
+- `--preview` also renders the layout to a PDF with the placeholders filled from
+  the YAML. Use it to check the layout and the text fitting without opening
+  InDesign. The PDF checks the geometry, it is not a substitute for opening the
+  template in InDesign.
+
+A deck can have one to six suits of up to thirteen cards each, plus up to two
+Jokers. Suits take a colour from a fixed palette in deck order, and the Jack,
+Queen and King get a 50 percent tint of that colour behind the text. The
+description frame is sized from the card text, so a long description is set
+smaller instead of overset.
+
 ## Additional Utility Scripts
 
 ### Converting CAPEC Data
