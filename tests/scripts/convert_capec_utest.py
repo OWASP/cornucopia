@@ -917,6 +917,7 @@ class TestConvertCapecEdgeCases(unittest.TestCase):
                 "capec_to_asvs": "c",
                 "output_path": "out",
                 "asvs_version": "5.0",
+                "yes": False,
             },
         )
 
@@ -938,11 +939,166 @@ class TestConvertCapecEdgeCases(unittest.TestCase):
                 "capec_to_asvs": "c",
                 "output_path": "out",
                 "asvs_version": "5.0",
+                "yes": False,
             },
         )
 
         capec.main()
         mock_create.assert_called()
+
+    def test_main_prompts_and_proceeds_for_yes_answers(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        for answer in ("y", "Y", "yes", "YES"):
+            with self.subTest(answer=answer):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    output_dir = Path(tmpdir)
+                    (output_dir / "existing.txt").write_text("keep")
+                    mock_args = type(
+                        "x",
+                        (),
+                        {
+                            "input_path": "a",
+                            "asvs_mapping": "b",
+                            "capec_to_asvs": "c",
+                            "output_path": str(output_dir),
+                            "asvs_version": "5.0",
+                            "yes": False,
+                        },
+                    )
+                    with (
+                        patch("scripts.convert_capec.parse_arguments", return_value=mock_args),
+                        patch("scripts.convert_capec.set_logging"),
+                        patch("scripts.convert_capec.shutil.rmtree") as mock_rmtree,
+                        patch("scripts.convert_capec.create_folder") as mock_create_folder,
+                        patch("scripts.convert_capec.load_json_file", side_effect=[{"a": 1}, {"b": 2}]),
+                        patch("scripts.convert_capec.validate_json_data", return_value=True),
+                        patch("scripts.convert_capec.load_capec_to_asvs_mapping", return_value={1: {}}),
+                        patch("scripts.convert_capec.create_capec_pages") as mock_create_pages,
+                        patch("builtins.input", return_value=answer) as mock_input,
+                        patch("builtins.print") as mock_print,
+                    ):
+                        capec.main()
+
+                    mock_print.assert_any_call(f"This will delete everything in: {output_dir.resolve()}")
+                    mock_input.assert_called_once_with("Do you wish to proceed? [y/N]: ")
+                    mock_rmtree.assert_called_once_with(output_dir)
+                    mock_create_folder.assert_called_once_with(output_dir)
+                    mock_create_pages.assert_called_once()
+
+    def test_main_cancels_without_deleting_or_writing(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        cases = [
+            ("n", {"return_value": "n"}),
+            ("no", {"return_value": "no"}),
+            ("enter", {"return_value": ""}),
+            ("invalid", {"return_value": "maybe"}),
+            ("eof", {"side_effect": EOFError}),
+        ]
+        for label, input_kwargs in cases:
+            with self.subTest(case=label):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    output_dir = Path(tmpdir)
+                    (output_dir / "existing.txt").write_text("keep")
+                    mock_args = type(
+                        "x",
+                        (),
+                        {
+                            "input_path": "a",
+                            "asvs_mapping": "b",
+                            "capec_to_asvs": "c",
+                            "output_path": str(output_dir),
+                            "asvs_version": "5.0",
+                            "yes": False,
+                        },
+                    )
+                    with (
+                        patch("scripts.convert_capec.parse_arguments", return_value=mock_args),
+                        patch("scripts.convert_capec.set_logging"),
+                        patch("scripts.convert_capec.shutil.rmtree") as mock_rmtree,
+                        patch("scripts.convert_capec.create_folder") as mock_create_folder,
+                        patch("scripts.convert_capec.create_capec_pages") as mock_create_pages,
+                        patch("builtins.input", **input_kwargs),
+                        patch("builtins.print") as mock_print,
+                    ):
+                        with self.assertRaises(SystemExit) as cm:
+                            capec.main()
+
+                    self.assertEqual(cm.exception.code, 1)
+                    mock_print.assert_any_call(f"This will delete everything in: {output_dir.resolve()}")
+                    mock_print.assert_any_call("Cancelled. Nothing was deleted.")
+                    mock_rmtree.assert_not_called()
+                    mock_create_folder.assert_not_called()
+                    mock_create_pages.assert_not_called()
+                    self.assertTrue((output_dir / "existing.txt").exists())
+
+    def test_main_skips_prompt_for_empty_or_new_folder(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for output_dir in (Path(tmpdir), Path(tmpdir) / "missing"):
+                with self.subTest(output_dir=str(output_dir)):
+                    mock_args = type(
+                        "x",
+                        (),
+                        {
+                            "input_path": "a",
+                            "asvs_mapping": "b",
+                            "capec_to_asvs": "c",
+                            "output_path": str(output_dir),
+                            "asvs_version": "5.0",
+                            "yes": False,
+                        },
+                    )
+                    with (
+                        patch("scripts.convert_capec.parse_arguments", return_value=mock_args),
+                        patch("scripts.convert_capec.set_logging"),
+                        patch("scripts.convert_capec.shutil.rmtree") as mock_rmtree,
+                        patch("scripts.convert_capec.create_folder") as mock_create_folder,
+                        patch("scripts.convert_capec.load_json_file", side_effect=[{"a": 1}, {"b": 2}]),
+                        patch("scripts.convert_capec.validate_json_data", return_value=True),
+                        patch("scripts.convert_capec.load_capec_to_asvs_mapping", return_value={1: {}}),
+                        patch("scripts.convert_capec.create_capec_pages"),
+                        patch("builtins.input") as mock_input,
+                    ):
+                        capec.main()
+
+                    mock_input.assert_not_called()
+                    mock_rmtree.assert_called_once_with(output_dir)
+                    mock_create_folder.assert_called_once_with(output_dir)
+
+    def test_main_skips_prompt_with_yes_flag(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        for flag in ("-y", "--yes"):
+            with self.subTest(flag=flag):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    output_dir = Path(tmpdir)
+                    (output_dir / "existing.txt").write_text("keep")
+                    with (
+                        patch("sys.argv", ["convert_capec.py", "-o", str(output_dir), flag]),
+                        patch("scripts.convert_capec.set_logging"),
+                        patch("scripts.convert_capec.shutil.rmtree") as mock_rmtree,
+                        patch("scripts.convert_capec.create_folder") as mock_create_folder,
+                        patch("scripts.convert_capec.load_json_file", side_effect=[{"a": 1}, {"b": 2}]),
+                        patch("scripts.convert_capec.validate_json_data", return_value=True),
+                        patch("scripts.convert_capec.load_capec_to_asvs_mapping", return_value={1: {}}),
+                        patch("scripts.convert_capec.create_capec_pages") as mock_create_pages,
+                        patch("builtins.input") as mock_input,
+                        patch("builtins.print") as mock_print,
+                    ):
+                        capec.main()
+
+                    mock_input.assert_not_called()
+                    mock_print.assert_not_called()
+                    mock_rmtree.assert_called_once_with(output_dir)
+                    mock_create_folder.assert_called_once_with(output_dir)
+                    mock_create_pages.assert_called_once()
 
     def test_create_capec_pages_relative_output_path(self):
         import os
