@@ -662,11 +662,11 @@ class TestCreateLinkList(unittest.TestCase):
 
     def test_create_link_list_puts_unexpected_ids_last(self):
         """Test that an ID that is not made of numbers does not stop the conversion"""
-        requirements = {"owasp_asvs": ["draft", "10.1.x", "V9.1.1", "10.1.2", "2.1.1"]}
+        requirements = {"owasp_asvs": ["draft", "10.1.x", "V9.1.1", "16.3.3", "10.1.2", "2.1.1"]}
 
         result = capec.create_link_list(requirements, {"Requirements": []}, "5.0")
 
-        self.assertEqual(result, "2.1.1, V9.1.1, 10.1.2, 10.1.x, draft")
+        self.assertEqual(result, "2.1.1, V9.1.1, 10.1.2, 16.3.3, 10.1.x, draft")
 
     def test_create_link_list_empty(self):
         """Test creating link list with no requirements"""
