@@ -104,13 +104,19 @@ def parse_description(description_field: Any) -> str:
     return str(description_field)
 
 
+def asvs_sort_key(shortcode: str) -> list[tuple[bool, int, str]]:
+    """Order ASVS IDs by the number in each part; a part that is not a number comes last."""
+    parts = shortcode.removeprefix("V").split(".")
+    return [(False, int(part), "") if part.isdecimal() else (True, 0, part) for part in parts]
+
+
 def create_link_list(requirements: dict[str, Any], asvs_map: dict[str, Any], asvs_version: str) -> str:
     link_list = ""
     asvs_requirements = requirements.get("owasp_asvs", [])
     if not asvs_requirements:
         logging.debug("No ASVS requirements found in requirements: %s", str(requirements))
         return ""
-    sorted_requirements = sorted(asvs_requirements)
+    sorted_requirements = sorted(asvs_requirements, key=asvs_sort_key)
     for idx, shortcode in enumerate(sorted_requirements):
         link = createlink(asvs_map, shortcode, asvs_version)
         if idx > 0:

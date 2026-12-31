@@ -652,6 +652,22 @@ class TestCreateLinkList(unittest.TestCase):
         self.assertIn("V8.1.1", result)
         self.assertIn(", ", result)  # Should have comma separator
 
+    def test_create_link_list_sorts_ids_by_number(self):
+        """Test that each part of an ASVS ID is compared as a number"""
+        requirements = {"owasp_asvs": ["16.3.3", "8.2.10", "13.2.2", "8.2.9", "8.1.1"]}
+
+        result = capec.create_link_list(requirements, {"Requirements": []}, "5.0")
+
+        self.assertEqual(result, "8.1.1, 8.2.9, 8.2.10, 13.2.2, 16.3.3")
+
+    def test_create_link_list_puts_unexpected_ids_last(self):
+        """Test that an ID that is not made of numbers does not stop the conversion"""
+        requirements = {"owasp_asvs": ["draft", "10.1.x", "V9.1.1", "10.1.2", "2.1.1"]}
+
+        result = capec.create_link_list(requirements, {"Requirements": []}, "5.0")
+
+        self.assertEqual(result, "2.1.1, V9.1.1, 10.1.2, 10.1.x, draft")
+
     def test_create_link_list_empty(self):
         """Test creating link list with no requirements"""
         requirements = {}
