@@ -29,7 +29,9 @@ import os
 import sys
 import zipfile
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+
+BASE_PATH = os.path.split(os.path.dirname(os.path.realpath(__file__)))[0]
 
 MM_TO_PT = 2.8346456692913385
 
@@ -142,12 +144,22 @@ class RectSpec:
 
 
 @dataclass
+class ImageSpec:
+    """A linked image on a page, in points, measured from the page's top left."""
+
+    name: str
+    bounds: Tuple[float, float, float, float]
+    path: str
+
+
+@dataclass
 class PageSpec:
-    """One page: its background rectangles and its text frames."""
+    """One page: its background rectangles, its images and its text frames."""
 
     name: str
     rects: List[RectSpec] = field(default_factory=list)
     frames: List[FrameSpec] = field(default_factory=list)
+    images: List[ImageSpec] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -293,6 +305,33 @@ def suit_placeholder(suit_id: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+_FONT_CACHE: Dict[str, str] = {}
+
+
+def _measure_font() -> str:
+    """Return the font used to measure and draw text.
+
+    The IDML names Noto Sans, so the layout is measured with the same font when
+    the repository's copy of it can be registered. Helvetica is the fallback,
+    and its widths are close enough to keep the frames from overflowing.
+    """
+    if "name" in _FONT_CACHE:
+        return _FONT_CACHE["name"]
+
+    name = "Helvetica"
+    font_path = os.path.join(BASE_PATH, "resources", "templates", "Fonts", "NotoSans", "NotoSans-Regular.ttf")
+    if os.path.exists(font_path):
+        try:
+            pdfmetrics = importlib.import_module("reportlab.pdfbase.pdfmetrics")
+            ttfonts = importlib.import_module("reportlab.pdfbase.ttfonts")
+            pdfmetrics.registerFont(ttfonts.TTFont("NotoSans", font_path))
+            name = "NotoSans"
+        except Exception:  # pragma: no cover - only when reportlab is missing or the font is unusable
+            name = "Helvetica"
+    _FONT_CACHE["name"] = name
+    return name
+
+
 def _string_width(text: str, font_size: float, font_name: str) -> float:
     """Width of a string in points, using the real font when it is available."""
     try:
@@ -313,24 +352,42 @@ def wrap_text(text: str, font_size: float, width: float, font_name: str = "Helve
         current = ""
         for word in words:
             candidate = word if not current else current + " " + word
-            if _string_width(candidate, font_size, font_name) <= width or not current:
-                if _string_width(candidate, font_size, font_name) > width and not current:
-                    # A single word wider than the frame: break it by character.
-                    piece = ""
-                    for char in word:
-                        if _string_width(piece + char, font_size, font_name) > width and piece:
-                            lines.append(piece)
-                            piece = char
-                        else:
-                            piece += char
-                    current = piece
-                else:
-                    current = candidate
+            if _string_width(candidate, font_size, font_name) <= width:
+                current = candidate
+            elif not current:
+                # A single word wider than the frame: break it by character.
+                piece = ""
+                for char in word:
+                    if _string_width(piece + char, font_size, font_name) > width and piece:
+                        lines.append(piece)
+                        piece = char
+                    else:
+                        piece += char
+                current = piece
+            elif _string_width(word, font_size, font_name) > width:
+                # The word fits on no line on its own: start a new line and
+                # break it there, so it can never overflow the frame.
+                lines.append(current)
+                piece = ""
+                for char in word:
+                    if _string_width(piece + char, font_size, font_name) > width and piece:
+                        lines.append(piece)
+                        piece = char
+                    else:
+                        piece += char
+                current = piece
             else:
                 lines.append(current)
                 current = word
         lines.append(current)
     return lines
+
+
+def text_height(lines: Sequence[str], font_size: float, leading_factor: float = 1.25) -> float:
+    """Height a set of lines needs, counting the leading between them only."""
+    if not lines:
+        return 0.0
+    return font_size + (len(lines) - 1) * font_size * leading_factor
 
 
 def fit_font_size(
@@ -351,7 +408,7 @@ def fit_font_size(
     size = max_size
     while size > min_size:
         lines = wrap_text(text, size, width, font_name)
-        if len(lines) * size * leading_factor <= height:
+        if text_height(lines, size, leading_factor) <= height:
             return size, lines
         size = round(size - 0.25, 2)
     return min_size, wrap_text(text, min_size, width, font_name)
@@ -430,7 +487,7 @@ def _card_page(card: Card, suit: Suit, width: float, height: float) -> PageSpec:
             bounds=(margin, body_top, width - margin, body_bottom),
             story=placeholder(suit.id, card.id, "desc"),
             style="card-desc",
-            font_size=fit_font_size(card.desc or "x" * 40, inner_width, body_height, 7.5)[0],
+            font_size=fit_font_size(card.desc or "x" * 40, inner_width, body_height, 7.5, font_name=_measure_font())[0],
             story_title=f"{card.id} description",
         )
     )
@@ -442,7 +499,9 @@ def _card_page(card: Card, suit: Suit, width: float, height: float) -> PageSpec:
                 bounds=(margin, body_bottom + 2.0, width - margin, url_top - 2.0),
                 story=placeholder(suit.id, card.id, "misc"),
                 style="card-misc",
-                font_size=fit_font_size(card.misc, inner_width, misc_height - 4.0, 5.0, min_size=3.5)[0],
+                font_size=fit_font_size(
+                    card.misc, inner_width, misc_height - 4.0, 5.0, min_size=3.5, font_name=_measure_font()
+                )[0],
                 story_title=f"{card.id} misc",
             )
         )
@@ -460,10 +519,29 @@ def _card_page(card: Card, suit: Suit, width: float, height: float) -> PageSpec:
     return page
 
 
-def _back_page(spec: DeckSpec, width: float, height: float) -> PageSpec:
+def back_artwork(spec: DeckSpec, layout: str) -> Optional[str]:
+    """Return the path of the standard card back artwork, or None.
+
+    The artwork ships per edition and per card size. An edition without its own
+    artwork uses the webapp one, which is the same back.
+    """
+    size = "big" if layout == "tarot" else "small"
+    filename = f"back_of_card_{size}_expanded_outlined_6mmbleed.png"
+    for edition in (spec.edition, "webapp"):
+        path = os.path.join(BASE_PATH, "resources", "card_artwork", edition, filename)
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def _back_page(spec: DeckSpec, width: float, height: float, layout: str = "tarot") -> PageSpec:
     """Lay out the standard card back."""
     margin = 6.0
     page = PageSpec(name="card-back")
+    artwork = back_artwork(spec, layout)
+    if artwork:
+        page.images.append(ImageSpec(name="card-back-artwork", bounds=(0.0, 0.0, width, height), path=artwork))
+        return page
     page.rects.append(RectSpec(name="back-panel", bounds=(0.0, 0.0, width, height), colour="back-panel"))
     page.rects.append(
         RectSpec(name="back-inner", bounds=(margin, margin, width - margin, height - margin), colour="back-rule")
@@ -498,7 +576,7 @@ def build_pages(spec: DeckSpec, layout: str = "tarot") -> List[PageSpec]:
         for joker in spec.jokers:
             pages.append(_card_page(joker, wild, width, height))
 
-    pages.append(_back_page(spec, width, height))
+    pages.append(_back_page(spec, width, height, layout))
     return pages
 
 
@@ -560,7 +638,7 @@ def _story_xml(story_id: str, text: str, style: str, font_size: float, title: st
         'FrameType="TextFrameType" StoryOrientation="Horizontal" '
         'StoryDirection="LeftToRightDirection"/>'
         f'<ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/{style}" '
-        f'PointSize="{font_size:.2f}">'
+        f'PointSize="{font_size:.2f}" Leading="{font_size * 1.25:.2f}">'
         '<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]">'
         f"<Content>{_escape(text)}</Content>"
         "</CharacterStyleRange></ParagraphStyleRange></Story>"
@@ -572,7 +650,7 @@ def _frame_xml(frame_id: str, story_id: str, frame: FrameSpec) -> str:
     """Build one TextFrame element."""
     return (
         f'<TextFrame Self="{frame_id}" ParentStory="{story_id}" ContentType="TextType" '
-        f'StoryTitle="$ID/" StrokeWeight="0" StrokeColor="Color/None" FillColor="Color/None" '
+        f'StoryTitle="$ID/" StrokeWeight="0" StrokeColor="Swatch/None" FillColor="Swatch/None" '
         f'ItemTransform="1 0 0 1 0 0" Visible="true" Locked="false" Name="{_escape(frame.name)}">'
         f"<Properties>{_path_geometry(frame.bounds)}</Properties>"
         '<TextFramePreference TextColumnCount="1" TextColumnGutter="0" TextColumnFixedWidth="0" '
@@ -581,11 +659,27 @@ def _frame_xml(frame_id: str, story_id: str, frame: FrameSpec) -> str:
     )
 
 
+def _image_xml(frame_id: str, image: ImageSpec, ids: "_Ids") -> str:
+    """Build one linked image frame, which is how the card back artwork is placed."""
+    image_id = ids.take()
+    link_id = ids.take()
+    link_uri = "file:Links/" + os.path.basename(image.path)
+    return (
+        f'<Rectangle Self="{frame_id}" ContentType="GraphicType" StoryTitle="$ID/" '
+        f'StrokeWeight="0" StrokeColor="Swatch/None" FillColor="Swatch/None" '
+        f'ItemTransform="1 0 0 1 0 0" Visible="true" Locked="false" Name="{_escape(image.name)}">'
+        f"<Properties>{_path_geometry(image.bounds)}</Properties>"
+        f'<Image Self="{image_id}" ItemTransform="1 0 0 1 0 0">'
+        f'<Link Self="{link_id}" LinkResourceURI="{_escape(link_uri)}" StoredState="normal"/>'
+        "</Image></Rectangle>"
+    )
+
+
 def _rect_xml(rect_id: str, rect: RectSpec) -> str:
     """Build one filled Rectangle element."""
     return (
         f'<Rectangle Self="{rect_id}" ContentType="Unassigned" StoryTitle="$ID/" '
-        f'StrokeWeight="0" StrokeColor="Color/None" FillColor="Color/{rect.colour}" '
+        f'StrokeWeight="0" StrokeColor="Swatch/None" FillColor="Color/{rect.colour}" '
         f'FillTint="{rect.tint:.0f}" ItemTransform="1 0 0 1 0 0" Visible="true" Locked="false" '
         f'Name="{_escape(rect.name)}">'
         f"<Properties>{_path_geometry(rect.bounds)}</Properties>"
@@ -604,6 +698,8 @@ def _spread_xml(
     """Build one Spread part. Returns the XML and the stories its frames need."""
     items = []
     stories: List[Tuple[str, str, FrameSpec]] = []
+    for image in page.images:
+        items.append(_image_xml(ids.take(), image, ids))
     for rect in page.rects:
         items.append(_rect_xml(ids.take(), rect))
     for frame in page.frames:
@@ -678,6 +774,12 @@ def _graphic_xml(spec: DeckSpec) -> str:
         colours.append(
             f'<Color Self="Color/{suit.colour_name}" Model="Process" Space="CMYK" '
             f'ColorValue="{values}" ColorEditable="true" Name="{suit.colour_name}"/>'
+        )
+    if spec.jokers:
+        wild_values = " ".join(f"{v:g}" for v in WILD_CARD_COLOUR[1])
+        colours.append(
+            f'<Color Self="Color/{WILD_CARD_COLOUR[0]}" Model="Process" Space="CMYK" '
+            f'ColorValue="{wild_values}" ColorEditable="true" Name="{WILD_CARD_COLOUR[0]}"/>'
         )
     colours.append(
         '<Color Self="Color/back-panel" Model="Process" Space="CMYK" ColorValue="100 85 30 20" '
@@ -771,6 +873,8 @@ def _designmap_xml(
     ]
     for spread_id in spread_ids:
         parts.append(f'<idPkg:Spread src="Spreads/Spread_{spread_id}.xml"/>')
+    for story_id in story_ids:
+        parts.append(f'<idPkg:Story src="Stories/Story_{story_id}.xml"/>')
     parts.append(
         f'<Section Self="usection1" Name="Cards" PageStart="{page_ids[0]}" '
         f'PageCount="{len(page_ids)}" ContinueNumbering="true" MarkerStart="None" '
@@ -884,6 +988,14 @@ def write_idml(spec: DeckSpec, output_path: str, layout: str = "tarot") -> str:
             archive.writestr(f"Spreads/Spread_{spread_id}.xml", xml)
         for story_id, xml in story_parts:
             archive.writestr(f"Stories/Story_{story_id}.xml", xml)
+        written: Set[str] = set()
+        for page in pages:
+            for image in page.images:
+                name = os.path.basename(image.path)
+                if name in written:
+                    continue
+                archive.write(image.path, f"Links/{name}")
+                written.add(name)
         archive.writestr("XML/BackingStory.xml", _backing_story_xml())
         archive.writestr("XML/Tags.xml", _tags_xml())
     return output_path
@@ -956,8 +1068,13 @@ def render_preview(spec: DeckSpec, output_path: str, layout: str = "tarot") -> s
     if folder:
         os.makedirs(folder, exist_ok=True)
 
+    font_name = _measure_font()
     pdf = canvas_module.Canvas(output_path, pagesize=(width, height))
+    overflowed: List[str] = []
     for page in pages:
+        for image in page.images:
+            left, top, right, bottom = image.bounds
+            pdf.drawImage(image.path, left, height - bottom, right - left, bottom - top, mask="auto")
         for rect in page.rects:
             cmyk = colours.get(rect.colour, (0.0, 0.0, 0.0, 0.45))
             pdf.setFillColor(
@@ -970,20 +1087,23 @@ def render_preview(spec: DeckSpec, output_path: str, layout: str = "tarot") -> s
             left, top, right, bottom = frame.bounds
             frame_width = right - left
             frame_height = bottom - top
-            size, lines = fit_font_size(text, frame_width, frame_height, frame.font_size, min_size=3.0)
+            # The size was chosen when the page was built, so the preview draws
+            # exactly what the IDML asks for instead of fitting a second time.
+            size = frame.font_size
+            lines = wrap_text(text, size, frame_width, font_name)
+            if text_height(lines, size) > frame_height + 0.01:
+                overflowed.append(f"{page.name}/{frame.name}")
             pdf.setFillColor(CMYKColor(0, 0, 0, 1))
-            pdf.setFont(
-                "Helvetica-Bold" if frame.style in ("card-suit", "card-value", "card-back") else "Helvetica", size
-            )
+            pdf.setFont(font_name, size)
             line_height = size * 1.25
             y = height - top - size
             for line in lines:
-                if y < height - bottom:
-                    break
                 pdf.drawString(left, y, line)
                 y -= line_height
         pdf.showPage()
     pdf.save()
+    if overflowed:
+        sys.stderr.write(f"{len(overflowed)} frames overflow their text frame: {', '.join(overflowed[:10])}\n")
     return output_path
 
 

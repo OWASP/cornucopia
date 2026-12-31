@@ -124,12 +124,32 @@ class BuildPages(unittest.TestCase):
 
         self.assertEqual(len(without) + 2, len(with_jokers))
 
-    def test_every_page_has_a_frame_and_a_story(self) -> None:
+    def test_every_page_has_content(self) -> None:
         spec = t.load_deck(WEBAPP_YAML)
         for page in t.build_pages(spec, "tarot"):
-            self.assertTrue(page.frames, page.name)
+            self.assertTrue(page.frames or page.images, page.name)
             for frame in page.frames:
                 self.assertTrue(frame.story, frame.name)
+
+    def test_the_back_page_uses_the_standard_artwork(self) -> None:
+        spec = t.load_deck(WEBAPP_YAML)
+        back = t.build_pages(spec, "tarot")[-1]
+
+        artwork = t.back_artwork(spec, "tarot")
+        if artwork is None:
+            self.skipTest("the back of card artwork is not in this checkout")
+        self.assertEqual("card-back-artwork", back.images[0].name)
+        self.assertEqual(artwork, back.images[0].path)
+        self.assertIn("back_of_card_big", artwork)
+        self.assertIn("back_of_card_small", t.back_artwork(spec, "bridge") or "back_of_card_small")
+
+    def test_the_back_page_falls_back_to_a_title_without_artwork(self) -> None:
+        spec = t.load_deck(WEBAPP_YAML)
+        page = t._back_page(spec, 180.0, 252.0, "tarot")
+        if page.images:
+            self.skipTest("this checkout has the back of card artwork")
+
+        self.assertTrue(any("${Common_Title}" in frame.story for frame in page.frames))
 
     def test_face_cards_carry_a_half_tint_overlay(self) -> None:
         spec = t.load_deck(WEBAPP_YAML)
@@ -178,7 +198,14 @@ class FitText(unittest.TestCase):
         )
         size, lines = t.fit_font_size(text, 180.0, 100.0, 7.5)
 
-        self.assertLessEqual(len(lines) * size * 1.25, 100.0)
+        self.assertLessEqual(t.text_height(lines, size), 100.0)
+
+    def test_a_word_wider_than_the_frame_is_broken_after_another_word(self) -> None:
+        lines = t.wrap_text("prefix " + "W" * 200, 7.0, 40.0)
+
+        self.assertGreater(len(lines), 1)
+        for line in lines:
+            self.assertLessEqual(t._string_width(line, 7.0, "Helvetica"), 40.0 + 0.01)
 
     def test_a_word_wider_than_the_frame_is_broken(self) -> None:
         lines = t.wrap_text("W" * 200, 7.0, 40.0)
@@ -262,15 +289,46 @@ class WriteIdml(unittest.TestCase):
         self.assertIn("${VE_VE2_url}", contents)
         self.assertIn("${WC_JOA_desc}", contents)
 
-    def test_the_back_page_uses_the_common_title(self) -> None:
-        contents = set()
-        for name in self.archive.namelist():
-            if name.startswith("Stories/"):
-                root = ET.fromstring(self.archive.read(name))
-                for element in root.iter("Content"):
-                    contents.add(element.text or "")
+    def test_the_back_artwork_is_linked_into_the_package(self) -> None:
+        links = [name for name in self.archive.namelist() if name.startswith("Links/")]
+        if t.back_artwork(self.spec, "tarot") is None:
+            self.assertEqual([], links)
+            self.skipTest("the back of card artwork is not in this checkout")
 
-        self.assertIn("${Common_Title}", contents)
+        self.assertEqual(1, len(links))
+        self.assertIn(
+            links[0],
+            self.archive.read("designmap.xml").decode()
+            + self.archive.read([n for n in self.archive.namelist() if n.startswith("Spreads/")][-1]).decode(),
+        )
+
+    def test_designmap_registers_every_story_part(self) -> None:
+        designmap = self.archive.read("designmap.xml").decode()
+        stories = [name for name in self.archive.namelist() if name.startswith("Stories/")]
+
+        for name in stories:
+            self.assertIn(f'<idPkg:Story src="{name}"/>', designmap)
+
+    def test_story_leading_follows_the_fitted_size(self) -> None:
+        for name in self.archive.namelist():
+            if not name.startswith("Stories/"):
+                continue
+            root = ET.fromstring(self.archive.read(name))
+            for element in root.iter("ParagraphStyleRange"):
+                point_size = float(element.get("PointSize", "0"))
+                leading = float(element.get("Leading", "0"))
+                self.assertAlmostEqual(point_size * 1.25, leading, delta=0.01)
+
+    def test_frames_are_transparent(self) -> None:
+        spread = self.archive.read([n for n in self.archive.namelist() if n.startswith("Spreads/")][0]).decode()
+
+        self.assertIn('FillColor="Swatch/None"', spread)
+        self.assertNotIn('FillColor="Color/None"', spread)
+
+    def test_the_wild_card_colour_is_defined_for_joker_decks(self) -> None:
+        graphic = self.archive.read("Resources/Graphic.xml").decode()
+
+        self.assertIn(f'Self="Color/{t.WILD_CARD_COLOUR[0]}"', graphic)
 
     def test_each_suit_colour_is_defined(self) -> None:
         graphic = self.archive.read("Resources/Graphic.xml").decode()
