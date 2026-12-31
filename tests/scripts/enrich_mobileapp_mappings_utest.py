@@ -70,6 +70,16 @@ class TestMobileappMappingsEnrichment(unittest.TestCase):
         self.assertEqual(["0001", "9999"], card["owasp_maswe"])
         self.assertEqual(["MASVS-STORAGE-1"], card["owasp_masvs"])
 
+    def test_enrich_mappings_adds_threats_for_existing_maswe_values(self) -> None:
+        mappings = {"suits": [{"cards": [{"id": "NSQ", "owasp_maswe": ["0027", "9999"]}]}]}
+        maswe = {"0027": {"owasp_mas_threat": {"0027": "Threat"}, "owasp_mas_attack": {"0015": "Attack"}}}
+
+        with self.assertLogs(level="WARNING"):
+            card = enricher.enrich_mappings(mappings, {}, maswe)["suits"][0]["cards"][0]
+
+        self.assertEqual({"0027": "Threat"}, card["threat"])
+        self.assertEqual({"0015": "Attack"}, card["attack_vector"])
+
     def test_enrich_mappings_replaces_stale_masvs_values(self) -> None:
         mappings = {
             "suits": [
