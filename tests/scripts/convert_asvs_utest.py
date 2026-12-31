@@ -837,6 +837,7 @@ class TestMain(unittest.TestCase):
             capec_version="3.9",
             asvs_version="5.0",
             debug=False,
+            yes=False,
         )
         mock_parse_args.return_value = mock_args
 
@@ -875,6 +876,7 @@ class TestMain(unittest.TestCase):
                         capec_version="3.9",
                         asvs_version="5.0",
                         debug=False,
+                        yes=False,
                     )
                     with (
                         patch("scripts.convert_asvs.parse_arguments", return_value=mock_args),
@@ -917,6 +919,7 @@ class TestMain(unittest.TestCase):
                         capec_version="3.9",
                         asvs_version="5.0",
                         debug=False,
+                        yes=False,
                     )
                     with (
                         patch("scripts.convert_asvs.parse_arguments", return_value=mock_args),
@@ -951,6 +954,7 @@ class TestMain(unittest.TestCase):
                         capec_version="3.9",
                         asvs_version="5.0",
                         debug=False,
+                        yes=False,
                     )
                     with (
                         patch("scripts.convert_asvs.parse_arguments", return_value=mock_args),
@@ -967,6 +971,33 @@ class TestMain(unittest.TestCase):
                     mock_input.assert_not_called()
                     mock_rmtree.assert_called_once_with(output_dir)
                     mock_create_folder.assert_called_once_with(output_dir)
+
+    def test_main_skips_prompt_with_yes_flag(self) -> None:
+        import tempfile
+
+        for flag in ("-y", "--yes"):
+            with self.subTest(flag=flag):
+                with tempfile.TemporaryDirectory() as tmpdir:
+                    output_dir = Path(tmpdir)
+                    (output_dir / "existing.txt").write_text("keep")
+                    with (
+                        patch("sys.argv", ["convert_asvs.py", "-o", str(output_dir), flag]),
+                        patch("scripts.convert_asvs.set_logging"),
+                        patch("scripts.convert_asvs.shutil.rmtree") as mock_rmtree,
+                        patch("scripts.convert_asvs.create_folder") as mock_create_folder,
+                        patch("scripts.convert_asvs.load_json_file", return_value={"Requirements": []}),
+                        patch("scripts.convert_asvs.load_asvs_to_capec_mapping", return_value={}),
+                        patch("scripts.convert_asvs.create_asvs_pages") as mock_create_pages,
+                        patch("builtins.input") as mock_input,
+                        patch("builtins.print") as mock_print,
+                    ):
+                        asvs.main()
+
+                    mock_input.assert_not_called()
+                    mock_print.assert_not_called()
+                    mock_rmtree.assert_called_once_with(output_dir)
+                    mock_create_folder.assert_called_once_with(output_dir)
+                    mock_create_pages.assert_called_once()
 
 
 if __name__ == "__main__":

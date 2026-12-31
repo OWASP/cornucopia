@@ -262,6 +262,12 @@ def parse_arguments(input_args: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Output additional information to debug script",
     )
+    parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="Automatically answer yes to deleting a non-empty output folder",
+    )
     try:
         args = parser.parse_args(input_args)
     except argparse.ArgumentError as exc:
@@ -287,7 +293,7 @@ def main() -> None:
     logging.info("Starting CAPEC conversion process")
     logging.debug(" --- args = %s", str(convert_vars.args))
     output_path = Path(convert_vars.args.output_path)
-    if not confirm_empty_folder(output_path):
+    if not convert_vars.args.yes and not confirm_empty_folder(output_path):
         print("Cancelled. Nothing was deleted.")
         sys.exit(1)
     empty_folder(output_path)

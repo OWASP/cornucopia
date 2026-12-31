@@ -144,7 +144,7 @@ The `scripts/convert_capec.py` script converts CAPEC (Common Attack Pattern Enum
 
 ```bash
 python ./scripts/convert_capec.py --help
-usage: convert_capec.py [-h] [-o OUTPUT_PATH] [-i INPUT_PATH] [-d]
+usage: convert_capec.py [-h] [-o OUTPUT_PATH] [-i INPUT_PATH] [-d] [-y]
 Convert CAPEC JSON to Cornucopia format
 
 options:
@@ -154,6 +154,7 @@ options:
   -i INPUT_PATH, --input-path INPUT_PATH
                         Path to read CAPEC JSON files from
   -d, --debug           Output additional information to debug script
+  -y, --yes             Automatically answer yes to deleting a non-empty output folder
 ```
 
 **Example usage:**
