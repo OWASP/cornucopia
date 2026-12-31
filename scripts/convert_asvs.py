@@ -294,6 +294,17 @@ def set_logging() -> None:
         logging.getLogger().setLevel(logging.INFO)
 
 
+def confirm_empty_folder(path: Path) -> bool:
+    if not path.is_dir() or not any(path.iterdir()):
+        return True
+    print(f"This will delete everything in: {path.resolve()}")
+    try:
+        answer = input("Do you wish to proceed? [y/N]: ")
+    except EOFError:
+        return False
+    return answer.strip().lower() in ("y", "yes")
+
+
 def empty_folder(path: Path) -> None:
     """Empty the specified folder."""
     try:
@@ -364,8 +375,12 @@ def main() -> None:
     set_logging()
     logging.info("Starting ASVS conversion process")
     logging.debug(" --- args = %s", str(convert_vars.args))
-    empty_folder(Path(convert_vars.args.output_path))
-    create_folder(Path(convert_vars.args.output_path))
+    output_path = Path(convert_vars.args.output_path)
+    if not confirm_empty_folder(output_path):
+        print("Cancelled. Nothing was deleted.")
+        sys.exit(1)
+    empty_folder(output_path)
+    create_folder(output_path)
     data = load_json_file(Path(convert_vars.args.input_path))
     asvs_map: AsvsCapecMapping = load_asvs_to_capec_mapping(Path(convert_vars.args.asvs_to_capec))
 

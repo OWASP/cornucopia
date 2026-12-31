@@ -170,6 +170,17 @@ def set_logging() -> None:
         logging.getLogger().setLevel(logging.INFO)
 
 
+def confirm_empty_folder(path: Path) -> bool:
+    if not path.is_dir() or not any(path.iterdir()):
+        return True
+    print(f"This will delete everything in: {path.resolve()}")
+    try:
+        answer = input("Do you wish to proceed? [y/N]: ")
+    except EOFError:
+        return False
+    return answer.strip().lower() in ("y", "yes")
+
+
 def empty_folder(path: Path) -> None:
     try:
         # Empty the folder
@@ -275,8 +286,12 @@ def main() -> None:
     set_logging()
     logging.info("Starting CAPEC conversion process")
     logging.debug(" --- args = %s", str(convert_vars.args))
-    empty_folder(Path(convert_vars.args.output_path))
-    create_folder(Path(convert_vars.args.output_path))
+    output_path = Path(convert_vars.args.output_path)
+    if not confirm_empty_folder(output_path):
+        print("Cancelled. Nothing was deleted.")
+        sys.exit(1)
+    empty_folder(output_path)
+    create_folder(output_path)
     capec_to_asvs_map: dict[int, dict[str, List[str]]] = {}
     data = load_json_file(Path(convert_vars.args.input_path))
     asvs_map: dict[str, Any] = load_json_file(Path(convert_vars.args.asvs_mapping))
