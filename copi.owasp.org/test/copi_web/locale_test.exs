@@ -41,10 +41,21 @@ defmodule CopiWeb.LocaleTest do
   test "content that is not translated yet is marked as English", %{conn: conn} do
     conn = get(conn, "/cards?locale=hi")
 
-    for {path, text} <- [{"/", "footer"}, {"/games/new", "#howtoplay"}, {"/resources", "h1"}, {"/privacy", "h1"}, {"/sponsors", "h1"}] do
+    for {path, text} <- [{"/games/new", "#howtoplay"}, {"/resources", "h1"}, {"/privacy", "h1"}, {"/sponsors", "h1"}] do
       page = conn |> get(path) |> html_response(200) |> LazyHTML.from_document()
       assert page |> LazyHTML.query("[lang='en'] #{text}") |> Enum.any?(), "#{path} is not marked as English"
     end
+  end
+
+  test "the home page has its own picker and is shown in the chosen language", %{conn: conn} do
+    page = conn |> get("/") |> html_response(200) |> LazyHTML.from_document()
+    assert page |> LazyHTML.query("h1") |> LazyHTML.text() == "Threat modelling for everyone everywhere"
+    assert page |> LazyHTML.query("nav a[href='?locale=hi']") |> Enum.count() == 1
+
+    page = conn |> get("/?locale=hi") |> html_response(200) |> LazyHTML.from_document()
+    assert page |> LazyHTML.query("h1") |> LazyHTML.text() == hindi("Threat modelling for everyone everywhere")
+    assert page |> LazyHTML.query("main a[href='/games/new']") |> LazyHTML.text() == hindi("Start a game")
+    assert page |> LazyHTML.query("footer [lang='en'] p") |> LazyHTML.text() =~ "is licensed under"
   end
 
   test "changing the language keeps the round that is shown", %{conn: conn} do
@@ -140,6 +151,7 @@ defmodule CopiWeb.LocaleTest do
 
       assert html =~ ~s(<html lang="en")
       refute html =~ "?locale="
+      refute conn |> get("/") |> html_response(200) =~ "?locale="
       refute get_session(conn, "locale")
     end
 
