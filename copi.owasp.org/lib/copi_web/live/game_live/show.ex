@@ -6,6 +6,8 @@ defmodule CopiWeb.GameLive.Show do
   alias CopiWeb.PlayerSessions
   alias CopiWeb.Resilience
 
+  import Ecto.Query, only: [from: 2]
+
   require Logger
 
   @impl true
@@ -145,31 +147,63 @@ defmodule CopiWeb.GameLive.Show do
 
       true ->
         # Valid player count (3+), proceed with game start
-        all_cards = Copi.Cornucopia.list_cards_shuffled(game.edition, game.suits, latest_version(game.edition), game.language)
-        players = game.players
-        player_count = length(players)
         repo = repo_module()
 
-        # Deal cards and start the game atomically: either everything
-        # succeeds, or nothing is persisted, preventing partial card
-        # distribution if a failure occurs mid-loop.
+        # Claim the game start atomically before dealing cards so only one
+        # concurrent start_game event can succeed; if any insert fails, the
+        # transaction rolls back started_at and all dealt cards together.
+        started_at = DateTime.truncate(DateTime.utc_now(), :second)
+
         transaction_result =
           repo.transaction(fn ->
-            all_cards
-            |> Enum.with_index()
-            |> Enum.each(fn {card, i} ->
-              case repo.insert(%DealtCard{
-                     card_id: card.id,
-                     player_id: Enum.at(players, rem(i, player_count)).id
-                   }) do
-                {:ok, _dealt_card} -> :ok
-                {:error, changeset} -> repo.rollback(changeset)
-              end
-            end)
+            {claimed, _} =
+              from(g in Game, where: g.id == ^game.id and is_nil(g.started_at))
+              |> repo.update_all(set: [started_at: started_at])
 
-            case Copi.Cornucopia.update_game(game, %{started_at: DateTime.truncate(DateTime.utc_now(), :second)}) do
-              {:ok, updated_game} -> updated_game
-              {:error, changeset} -> repo.rollback(changeset)
+            case claimed do
+              0 ->
+                repo.rollback(:already_started)
+
+              1 ->
+                # Reload players while holding the games row lock from update_all
+                # so anyone who joined before the claim still receives cards.
+                claimed_game =
+                  case game_module().find(game.id) do
+                    {:ok, g} -> g
+                    {:error, reason} -> repo.rollback(reason)
+                  end
+
+                players = claimed_game.players
+                player_count = length(players)
+
+                if player_count < 3 do
+                  repo.rollback(:too_few_players)
+                end
+
+                all_cards =
+                  Copi.Cornucopia.list_cards_shuffled(
+                    claimed_game.edition,
+                    claimed_game.suits,
+                    latest_version(claimed_game.edition),
+                    claimed_game.language
+                  )
+
+                all_cards
+                |> Enum.with_index()
+                |> Enum.each(fn {card, i} ->
+                  case repo.insert(%DealtCard{
+                         card_id: card.id,
+                         player_id: Enum.at(players, rem(i, player_count)).id
+                       }) do
+                    {:ok, _dealt_card} -> :ok
+                    {:error, changeset} -> repo.rollback(changeset)
+                  end
+                end)
+
+                case game_module().find(game.id) do
+                  {:ok, updated_game} -> updated_game
+                  {:error, reason} -> repo.rollback(reason)
+                end
             end
           end)
 
@@ -177,6 +211,29 @@ defmodule CopiWeb.GameLive.Show do
           {:ok, updated_game} ->
             CopiWeb.Endpoint.broadcast(topic(updated_game.id), "game:updated", updated_game)
             {:noreply, assign(socket, :game, updated_game)}
+
+          {:error, :already_started} ->
+            case game_module().find(game.id) do
+              {:ok, updated_game} ->
+                assign_game_and_round(socket, %{"round" => "current"}, updated_game)
+
+              {:error, _reason} ->
+                {:noreply, socket}
+            end
+
+          {:error, :too_few_players} ->
+            refreshed_socket =
+              case game_module().find(game.id) do
+                {:ok, refreshed_game} -> assign_game(socket, refreshed_game)
+                {:error, _reason} -> socket
+              end
+
+            {:noreply,
+             put_flash(
+               refreshed_socket,
+               :error,
+               gettext("Cannot start game: At least 3 players are required to start.")
+             )}
 
           {:error, _reason} ->
             {:noreply,

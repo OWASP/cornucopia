@@ -40,6 +40,8 @@ defmodule CopiWeb.GameLive.ShowTest do
       end
     end
 
+    def update_all(query, updates), do: Copi.Repo.update_all(query, updates)
+
     def rollback(reason), do: Copi.Repo.rollback(reason)
   end
 
@@ -447,5 +449,259 @@ defmodule CopiWeb.GameLive.ShowTest do
       assert current_round_html =~ "Viewing round <strong>2</strong>:"
       refute current_round_html =~ "Invalid round value. Showing current round instead."
     end
+
+    test "start_game does not deal duplicate cards when another request already started the game", %{conn: conn, game: game} do
+      for name <- ["Alice", "Bob", "Carol"] do
+        {:ok, _player} = Cornucopia.create_player(%{name: name, game_id: game.id})
+      end
+
+      {:ok, _card} =
+        Cornucopia.create_card(%{
+          category: "hearts",
+          value: "V1",
+          description: "D",
+          edition: "webapp",
+          version: "3.0",
+          external_id: "ATOMIC1",
+          language: "en",
+          misc: "m",
+          owasp_scp: [],
+          owasp_devguide: [],
+          owasp_asvs: [],
+          owasp_appsensor: [],
+          capec: [],
+          safecode: [],
+          owasp_mastg: [],
+          owasp_masvs: []
+        })
+
+      assert Cornucopia.list_cards_shuffled(game.edition, game.suits, "3.0", game.language) != []
+
+      {:ok, view1, _html} = live(conn, "/games/#{game.id}")
+      {:ok, view2, _html} = live(conn, "/games/#{game.id}")
+
+      {:ok, _started_game} =
+        Cornucopia.update_game(game, %{
+          started_at: DateTime.truncate(DateTime.utc_now(), :second)
+        })
+
+      render_click(view1, "start_game")
+      html2 = render_click(view2, "start_game")
+
+      refute html2 =~ "Failed to start game"
+      refute html2 =~ "Start Game"
+      assert Copi.Repo.aggregate(Copi.Cornucopia.DealtCard, :count, :id) == 0
+    end
+
+    test "start_game reloads players inside transaction so a late joiner receives cards", %{conn: conn, game: game} do
+      for name <- ["Alice", "Bob", "Carol"] do
+        {:ok, _player} = Cornucopia.create_player(%{name: name, game_id: game.id})
+      end
+
+      for i <- 1..4 do
+        {:ok, _card} =
+          Cornucopia.create_card(%{
+            category: "hearts",
+            value: "L#{i}",
+            description: "D",
+            edition: "webapp",
+            version: "3.0",
+            external_id: "LATE#{i}",
+            language: "en",
+            misc: "m",
+            owasp_scp: [],
+            owasp_devguide: [],
+            owasp_asvs: [],
+            owasp_appsensor: [],
+            capec: [],
+            safecode: [],
+            owasp_mastg: [],
+            owasp_masvs: []
+          })
+      end
+
+      {:ok, view, _html} = live(conn, "/games/#{game.id}")
+
+      # Join a 4th player after mount without broadcasting so the view has a stale player list.
+      {:ok, dave} = Cornucopia.create_player(%{name: "Dave", game_id: game.id})
+
+      render_click(view, "start_game")
+
+      {:ok, started_game} = Cornucopia.Game.find(game.id)
+      dave_after = Enum.find(started_game.players, &(&1.id == dave.id))
+      assert length(dave_after.dealt_cards) == 1
+    end
+
+    test "start_game rolls back claim when player count drops below 3 after mount", %{conn: conn, game: game} do
+      [alice | _] =
+        for name <- ["Alice", "Bob", "Carol"] do
+          {:ok, player} = Cornucopia.create_player(%{name: name, game_id: game.id})
+          player
+        end
+
+      {:ok, view, _html} = live(conn, "/games/#{game.id}")
+
+      {:ok, _deleted} = Copi.Repo.delete(alice)
+
+      html = render_click(view, "start_game")
+
+      assert html =~ "At least 3 players are required"
+      refute has_element?(view, "button[phx-click='start_game']")
+      {:ok, game_after} = Cornucopia.Game.find(game.id)
+      assert is_nil(game_after.started_at)
+      assert Copi.Repo.aggregate(Copi.Cornucopia.DealtCard, :count, :id) == 0
+    end
+  end
+end
+
+defmodule CopiWeb.GameLive.ShowConcurrentTest do
+  use ExUnit.Case, async: false
+
+  import Ecto.Query
+  import Phoenix.ConnTest
+  import Phoenix.LiveViewTest
+
+  alias Copi.Cornucopia
+  alias Copi.Cornucopia.{Card, DealtCard, Game, Player}
+  alias Copi.Repo
+
+  @endpoint CopiWeb.Endpoint
+
+  defmodule SyncRepoStub do
+    def transaction(fun), do: Repo.transaction(fun)
+
+    def update_all(query, updates) do
+      sync_pid = Application.get_env(:copi, :game_live_show_sync_pid)
+
+      if is_pid(sync_pid) do
+        send(sync_pid, {:claim_attempting, self()})
+      end
+
+      result = Repo.update_all(query, updates)
+
+      if is_pid(sync_pid) do
+        case result do
+          {1, _} ->
+            send(sync_pid, {:claim_won, self()})
+
+            receive do
+              :release_winner -> :ok
+            after
+              5_000 -> raise "timed out waiting to release winning claim"
+            end
+
+          _ ->
+            send(sync_pid, {:claim_finished, self(), result})
+        end
+      end
+
+      result
+    end
+
+    def insert(struct), do: Repo.insert(struct)
+    def rollback(reason), do: Repo.rollback(reason)
+  end
+
+  setup do
+    Ecto.Adapters.SQL.Sandbox.mode(Repo, :auto)
+    old_repo_mod = Application.get_env(:copi, :game_live_show_repo_module)
+    old_sync_pid = Application.get_env(:copi, :game_live_show_sync_pid)
+
+    Application.put_env(:copi, :game_live_show_repo_module, SyncRepoStub)
+
+    on_exit(fn ->
+      Application.put_env(:copi, :game_live_show_repo_module, old_repo_mod)
+      Application.put_env(:copi, :game_live_show_sync_pid, old_sync_pid)
+      Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual)
+    end)
+
+    :ok
+  end
+
+  test "concurrent start_game requests on an unstarted game deal each card exactly once" do
+    unique_suffix = System.unique_integer([:positive])
+    fixture_external_ids = for i <- 1..6, do: "CONC_#{unique_suffix}_#{i}"
+
+    {:ok, game} =
+      Cornucopia.create_game(%{name: "Concurrent Start Test", edition: "webapp", suits: ["hearts"]})
+
+    # Register before creating players/cards so LIFO on_exit cleans up even on
+    # partial setup failures while Sandbox mode is still :auto.
+    on_exit(fn ->
+      fixture_player_ids =
+        Repo.all(from p in Player, where: p.game_id == ^game.id, select: p.id)
+
+      Repo.delete_all(from dc in DealtCard, where: dc.player_id in ^fixture_player_ids)
+      Repo.delete_all(from p in Player, where: p.game_id == ^game.id)
+      Repo.delete_all(from g in Game, where: g.id == ^game.id)
+      Repo.delete_all(from c in Card, where: c.external_id in ^fixture_external_ids)
+    end)
+
+    for name <- ["Alice", "Bob", "Carol"] do
+      {:ok, _player} = Cornucopia.create_player(%{name: name, game_id: game.id})
+    end
+
+    for {external_id, i} <- Enum.with_index(fixture_external_ids, 1) do
+      {:ok, _card} =
+        Cornucopia.create_card(%{
+          category: "hearts",
+          value: "C#{i}",
+          description: "D",
+          edition: "webapp",
+          version: "3.0",
+          external_id: external_id,
+          language: "en",
+          misc: "m",
+          owasp_scp: [],
+          owasp_devguide: [],
+          owasp_asvs: [],
+          owasp_appsensor: [],
+          capec: [],
+          safecode: [],
+          owasp_mastg: [],
+          owasp_masvs: []
+        })
+    end
+
+    expected_deck = Cornucopia.list_cards_shuffled(game.edition, game.suits, "3.0", game.language)
+    assert length(expected_deck) == length(fixture_external_ids)
+
+    {:ok, view1, _html} = live(build_conn(), "/games/#{game.id}")
+    {:ok, view2, _html} = live(build_conn(), "/games/#{game.id}")
+
+    Application.put_env(:copi, :game_live_show_sync_pid, self())
+
+    task1 = Task.async(fn -> render_click(view1, "start_game") end)
+    assert_receive {:claim_attempting, winner_pid}, 5_000
+    assert_receive {:claim_won, ^winner_pid}, 5_000
+
+    # Launch the second start_game while the winner still holds the games row lock.
+    task2 = Task.async(fn -> render_click(view2, "start_game") end)
+    assert_receive {:claim_attempting, loser_pid}, 5_000
+    refute loser_pid == winner_pid
+
+    # Confirm the competing UPDATE is actually blocked by the winner's transaction.
+    refute_receive {:claim_finished, ^loser_pid, _}, 150
+
+    send(winner_pid, :release_winner)
+
+    assert_receive {:claim_finished, ^loser_pid, {0, _}}, 5_000
+
+    [html1, html2] = Task.await_many([task1, task2], 10_000)
+
+    refute html1 =~ "Failed to start game"
+    refute html2 =~ "Failed to start game"
+    refute html1 =~ "Start Game"
+    refute html2 =~ "Start Game"
+
+    dealt_cards =
+      Repo.all(
+        from dc in DealtCard,
+          join: p in assoc(dc, :player),
+          where: p.game_id == ^game.id
+      )
+
+    assert length(dealt_cards) == length(expected_deck)
+    assert dealt_cards |> Enum.map(& &1.card_id) |> Enum.uniq() |> length() == length(expected_deck)
   end
 end
