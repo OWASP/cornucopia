@@ -2387,6 +2387,18 @@ class TestReplaceDocxInlineText(unittest.TestCase):
         for t in want_old_text:
             self.assertNotIn(t, text_list)
 
+    def test_replace_docx_inline_text_skips_non_string_values(self) -> None:
+        paragraph = type("Paragraph", (), {"runs": [type("Run", (), {"text": "metadata ${VE_suit}"})()]})()
+        doc = type("Document", (), {"paragraphs": [paragraph], "tables": []})()
+        input_replacement_data = {
+            "meta": {"version": "3.0"},
+            "${VE_suit}": "Validation & Encoding",
+        }
+
+        doc = c.replace_docx_inline_text(doc, input_replacement_data)
+
+        self.assertEqual("metadata Validation & Encoding", doc.paragraphs[0].runs[0].text)
+
 
 class TestGetDocumentParagraphs(unittest.TestCase):
     def setUp(self) -> None:

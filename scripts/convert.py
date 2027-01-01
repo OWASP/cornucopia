@@ -1319,10 +1319,10 @@ def rename_output_file(file_extension: str, template: str, layout: str, meta: Di
     return output_filename
 
 
-def replace_docx_inline_text(doc: Any, data: Dict[str, str]) -> Any:
+def replace_docx_inline_text(doc: Any, data: Dict[str, Any]) -> Any:
     """Replace the text in the docx document."""
     logging.debug(" --- starting docx_replace")
-    replacement_values = list(data.items())
+    replacement_values = [(k, v) for k, v in data.items() if isinstance(k, str) and isinstance(v, str)]
     paragraphs = get_document_paragraphs(doc)
     for p in paragraphs:
         runs_text = "".join(r.text for r in p.runs)
