@@ -235,15 +235,15 @@ def parse_arguments(input_args: list[str]) -> argparse.Namespace:
         "-v",
         "--version",
         type=str,
-        default="latest",
-        help="Version of Cornucopia (e.g., 3 for 3.0)",
+        required=True,
+        help="Version of Cornucopia (required, e.g., 3.0)",
     )
     parser.add_argument(
         "-e",
         "--edition",
         type=str,
-        default="edition",
-        help="edition of Cornucopia (e.g., webapp or mobileapp)",
+        required=True,
+        help="Edition of Cornucopia (required, e.g., webapp or mobileapp)",
     )
     parser.add_argument(
         "-o",

@@ -183,7 +183,7 @@ The `scripts/convert_capec_map_to_asvs_map.py` script processes webapp-mappings 
 
 ```bash
 python ./scripts/convert_capec_map_to_asvs_map.py --help
-usage: convert_capec_map_to_asvs_map.py [-h] [-i INPUT_PATH] [-o OUTPUT_PATH] [-d]
+usage: convert_capec_map_to_asvs_map.py [-h] [-i INPUT_PATH] -v VERSION -e EDITION [-o OUTPUT_PATH] [-d]
 
 Convert webapp-mappings YAML to CAPEC-to-ASVS mapping format
 
@@ -193,8 +193,10 @@ options:
                         Path to input webapp-mappings YAML file
   -o OUTPUT_PATH, --output-path OUTPUT_PATH
                         Directory to save converted CAPEC-to-ASVS mapping and ASVS-to-CAPEC mapping YAML files
-  -v, --version         Version of the output file (e.g., 3 for 3.0)
-  -e, --edition.        edition of the output file (e.g., webapp or mobileapp)
+  -v VERSION, --version VERSION
+                        Version of Cornucopia (required, e.g., 3.0)
+  -e EDITION, --edition EDITION
+                        Edition of Cornucopia (required, e.g., webapp or mobileapp)
   -d, --debug           Output additional information to debug script
 ```
 
@@ -202,19 +204,19 @@ options:
 
 ```bash
 # Convert mappings using default paths
-python scripts/convert_capec_map_to_asvs_map.py
+python scripts/convert_capec_map_to_asvs_map.py -v 3.0 -e webapp
 
 # Convert with custom input and output paths
-python scripts/convert_capec_map_to_asvs_map.py -i source/webapp-mappings-3.0.yaml -o source/webapp-capec-3.0.yaml
+python scripts/convert_capec_map_to_asvs_map.py -v 3.0 -e webapp -i source/webapp-mappings-3.0.yaml -o tmp/output
 
 # Enable debug logging
-python scripts/convert_capec_map_to_asvs_map.py -d
+python scripts/convert_capec_map_to_asvs_map.py -v 3.0 -e webapp -d
 ```
 
 **Default paths:**
 
-- Input: `source/webapp-mappings-3.0.yaml`
-- Output: `source/webapp-capec-3.0.yaml`
+- Input: `<output directory>/<edition>-mappings-<version>.yaml`
+- Output directory: `source/`, where `<edition>-capec-<version>.yaml` and `<edition>-asvs-<version>.yaml` are written
 
 The script:
 
