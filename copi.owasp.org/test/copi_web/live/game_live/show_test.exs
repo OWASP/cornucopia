@@ -546,6 +546,7 @@ defmodule CopiWeb.GameLive.ShowTest do
       html = render_click(view, "start_game")
 
       assert html =~ "At least 3 players are required"
+      refute has_element?(view, "button[phx-click='start_game']")
       {:ok, game_after} = Cornucopia.Game.find(game.id)
       assert is_nil(game_after.started_at)
       assert Copi.Repo.aggregate(Copi.Cornucopia.DealtCard, :count, :id) == 0

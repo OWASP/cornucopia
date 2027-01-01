@@ -222,10 +222,18 @@ defmodule CopiWeb.GameLive.Show do
             end
 
           {:error, :too_few_players} ->
+            refreshed_socket =
+              case game_module().find(game.id) do
+                {:ok, refreshed_game} -> assign_game(socket, refreshed_game)
+                {:error, _reason} -> socket
+              end
+
             {:noreply,
-             socket
-             |> put_flash(:error, gettext("Cannot start game: At least 3 players are required to start."))
-             |> assign(:game, game)}
+             put_flash(
+               refreshed_socket,
+               :error,
+               gettext("Cannot start game: At least 3 players are required to start.")
+             )}
 
           {:error, _reason} ->
             {:noreply,
