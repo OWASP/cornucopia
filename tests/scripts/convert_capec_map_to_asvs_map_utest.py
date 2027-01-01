@@ -305,46 +305,62 @@ class TestParseArguments(unittest.TestCase):
     """Test parse_arguments function"""
 
     def test_parse_default_arguments(self):
-        """Test parsing with no arguments (uses defaults)"""
-        args = capec_map.parse_arguments([])
+        """Test parsing with only the required arguments (uses defaults)"""
+        args = capec_map.parse_arguments(["-v", "3.0", "-e", "webapp"])
 
         self.assertIsNone(args.input_path)
         self.assertEqual(args.output_path, capec_map.ConvertVars.DEFAULT_OUTPUT_PATH)
-        self.assertEqual(args.version, "latest")
-        self.assertEqual(args.edition, "edition")
         self.assertFalse(args.debug)
+
+    def test_parse_missing_version_or_edition_aborts(self):
+        """Test that missing version or edition is reported and aborts"""
+        import contextlib
+        import io
+
+        cases = [
+            ([], "-v/--version, -e/--edition"),
+            (["-e", "webapp"], "-v/--version"),
+            (["-v", "3.0"], "-e/--edition"),
+        ]
+        for argv, missing in cases:
+            with self.subTest(argv=argv):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as exit_info:
+                    capec_map.parse_arguments(argv)
+                self.assertEqual(exit_info.exception.code, 2)
+                self.assertIn("the following arguments are required: " + missing, stderr.getvalue())
 
     def test_parse_custom_input_path(self):
         """Test parsing with custom input path"""
-        args = capec_map.parse_arguments(["-i", "custom/input.yaml"])
+        args = capec_map.parse_arguments(["-i", "custom/input.yaml", "-v", "3.0", "-e", "webapp"])
 
         self.assertEqual(args.input_path, "custom/input.yaml")
 
     def test_parse_custom_output_path(self):
         """Test parsing with custom output path"""
-        args = capec_map.parse_arguments(["-o", ConvertVars.OUTPUT_FILE])
+        args = capec_map.parse_arguments(["-o", ConvertVars.OUTPUT_FILE, "-v", "3.0", "-e", "webapp"])
 
         self.assertEqual(args.output_path, ConvertVars.OUTPUT_FILE)
 
     def test_parse_debug_flag(self):
         """Test parsing with debug flag"""
-        args = capec_map.parse_arguments(["-d"])
+        args = capec_map.parse_arguments(["-d", "-v", "3.0", "-e", "webapp"])
 
         self.assertTrue(args.debug)
 
     def test_parse_version_parameter(self):
         """Test parsing with version parameter"""
-        args = capec_map.parse_arguments(["-v", "3.0"])
+        args = capec_map.parse_arguments(["-v", "3.0", "-e", "webapp"])
         self.assertEqual(args.version, "3.0")
 
     def test_parse_edition_parameter(self):
         """Test parsing with edition parameter"""
-        args = capec_map.parse_arguments(["-e", "webapp"])
+        args = capec_map.parse_arguments(["-v", "3.0", "-e", "webapp"])
         self.assertEqual(args.edition, "webapp")
 
     def test_parse_asvs_json_argument(self):
         """Test parsing with asvs-json argument"""
-        args = capec_map.parse_arguments(["--asvs-json", "asvs.json"])
+        args = capec_map.parse_arguments(["--asvs-json", "asvs.json", "-v", "3.0", "-e", "webapp"])
         self.assertEqual(args.asvs_json, "asvs.json")
 
     def test_parse_all_arguments(self):
