@@ -12,6 +12,7 @@ export default {
         kit:
         {
                 appDir: svelteConfig.appDir,
+                paths: { relative: false },
                 adapter: adapter({
                         routes: {
                                 include: ['/*'],
