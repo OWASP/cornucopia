@@ -20,7 +20,7 @@ defmodule Copi.CardMigration do
         for suit <- cards["suits"] do
           for card <- suit["cards"] do
             value = to_string(card["value"])
-            card_exists = Repo.get_by(Card, category: suit["name"], value: value, edition: edition, language: language, version: version)
+            card_exists = Repo.get_by(Card, external_id: card["id"], edition: edition, language: language, version: version)
 
             if card_exists  do
                 # nothing
