@@ -175,6 +175,11 @@ defmodule CopiWeb.GameLive.Show do
 
                 players = claimed_game.players
                 player_count = length(players)
+
+                if player_count < 3 do
+                  repo.rollback(:too_few_players)
+                end
+
                 all_cards =
                   Copi.Cornucopia.list_cards_shuffled(
                     claimed_game.edition,
@@ -215,6 +220,12 @@ defmodule CopiWeb.GameLive.Show do
               {:error, _reason} ->
                 {:noreply, socket}
             end
+
+          {:error, :too_few_players} ->
+            {:noreply,
+             socket
+             |> put_flash(:error, gettext("Cannot start game: At least 3 players are required to start."))
+             |> assign(:game, game)}
 
           {:error, _reason} ->
             {:noreply,
