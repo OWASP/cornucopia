@@ -219,6 +219,13 @@ class TestCreateLinkList(unittest.TestCase):
         expected = "[120](/taxonomy/capec-3.9/120), " "[126](/taxonomy/capec-3.9/126), [152](/taxonomy/capec-3.9/152)"
         self.assertEqual(result, expected)
 
+    def test_create_link_list_sorts_codes_by_number(self):
+        """Test that CAPEC codes are compared as numbers, with any other code last"""
+        requirements = {"capec_codes": ["120", "n/a", "28", "3", "43"]}
+        result = asvs.create_link_list(requirements, "3.9")
+
+        self.assertEqual(result, ", ".join(f"[{c}](/taxonomy/capec-3.9/{c})" for c in ["3", "28", "43", "120", "n/a"]))
+
 
 class TestParseArguments(unittest.TestCase):
     """Test parse_arguments function"""

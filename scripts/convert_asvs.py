@@ -200,13 +200,18 @@ def has_no_capec_mapping(asvs_id: str, capec_to_asvs_map: AsvsCapecMapping) -> b
     )
 
 
+def capec_sort_key(capec_code: str) -> tuple[bool, int, str]:
+    """Order CAPEC IDs by number; a code that is not a number comes last."""
+    return (False, int(capec_code), "") if capec_code.isdecimal() else (True, 0, capec_code)
+
+
 def create_link_list(requirements: dict[str, Any], capec_version: str) -> str:
     link_list = ""
     asvs_requirements = requirements.get("capec_codes", [])
     if not asvs_requirements:
         logging.debug("No CAPEC requirements found in requirements: %s", str(requirements))
         return ""
-    sorted_requirements = sorted(asvs_requirements)
+    sorted_requirements = sorted(asvs_requirements, key=capec_sort_key)
     for idx, capec_code in enumerate(sorted_requirements):
         link = f"[{capec_code}](/taxonomy/capec-{capec_version}/{capec_code})"
         if idx > 0:
