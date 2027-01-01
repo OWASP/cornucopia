@@ -46,12 +46,17 @@ suits:
     safecode: ['-']
     threat:
       '0038': Attackers can access sensitive data displayed on the screen.
+      '0034': Attackers can access local files and app-private data from web content.
     attack_vector:
       '0010': Accessing shared or external storage from any app holding the corresponding
         permissions.
       '0071': Capturing or recording the screen from another app or an external tool.
       '0072': Accessing screenshots automatically taken by the system, e.g., when
         the app moves to the background.
+      '0047': Delivering crafted deep links or intents from a malicious app or web
+        page.
+      '0051': Injecting malicious JavaScript into WebView content (e.g., via MITM
+        on insecure connections or a compromised website).
     owasp_masvs: [MASVS-PLATFORM-3, MASVS-STORAGE-2, MASVS-PLATFORM-2, MASVS-CODE-4]
   - id: PC3
     value: '3'
@@ -212,12 +217,17 @@ suits:
     safecode: ['-']
     threat:
       '0050': Attackers can execute injection attacks against the app.
+      '0001': Attackers can access sensitive data stored unencrypted in private storage.
       '0031': Attackers can capture sensitive user input and content.
     attack_vector:
       '0047': Delivering crafted deep links or intents from a malicious app or web
         page.
       '0059': Supplying crafted input through any external interface (network, IPC,
         files, UI, or peripherals).
+      '0005': Accessing the device storage on a compromised device.
+      '0007': Accessing files exposed through incorrect file permissions or misconfigured
+        content providers.
+      '0008': Extracting local or cloud backups of the device.
       '0048': Capturing user input through a malicious custom keyboard or app extension.
     owasp_masvs: [MASVS-CODE-4, MASVS-STORAGE-1, MASVS-STORAGE-2, MASVS-CRYPTO-2,
       MASVS-PLATFORM-1]
@@ -912,6 +922,7 @@ suits:
     safecode: [29, 30]
     threat:
       '0026': Attackers can intercept or modify cleartext network traffic.
+      '0027': Attackers can intercept or modify TLS-protected network traffic.
     attack_vector:
       '0012': Monitoring network traffic on the same network (e.g., public Wi-Fi or
         a compromised router).
@@ -919,6 +930,8 @@ suits:
         USB.
       '0014': Performing a Machine-in-the-Middle (MITM) attack, e.g., via ARP poisoning,
         DNS spoofing, or a rogue access point.
+      '0015': Presenting a fraudulent or otherwise invalid certificate that the app
+        accepts.
     owasp_masvs: [MASVS-NETWORK-1]
   - id: NSK
     value: K
