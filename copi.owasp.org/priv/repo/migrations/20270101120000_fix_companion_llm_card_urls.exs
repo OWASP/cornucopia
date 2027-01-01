@@ -7,6 +7,7 @@ defmodule Copi.Repo.Migrations.FixCompanionLlmCardUrls do
     end
   end
 
-  # The old urls were wrong, so there is nothing to restore.
-  def down, do: :ok
+  def down do
+    raise "Irreversible rollback: the old urls of LLM8 and LLM9 were wrong, so they are not restored"
+  end
 end
