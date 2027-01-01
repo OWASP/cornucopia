@@ -58,6 +58,7 @@ msgid "Hang in there while we get back on track"
 msgstr "थोड़ा रुकिए, हम इसे ठीक कर रहे हैं"
 
 #: lib/copi_web/components/layouts/app.html.heex:11
+#: lib/copi_web/controllers/page_html/home.html.heex:113
 #, elixir-autogen, elixir-format
 msgid "Home"
 msgstr "होम"
@@ -77,7 +78,7 @@ msgstr "इस खिलाड़ी के रूप में गेम मे
 msgid "Join this game as a player"
 msgstr "खिलाड़ी के रूप में इस गेम में शामिल हों"
 
-#: lib/copi_web/components/layouts/app.html.heex:44
+#: lib/copi_web/components/layouts.ex:11
 #, elixir-autogen, elixir-format
 msgid "Language"
 msgstr "भाषा"
@@ -93,11 +94,13 @@ msgid "Player Name"
 msgstr "खिलाड़ी का नाम"
 
 #: lib/copi_web/components/layouts/app.html.heex:16
+#: lib/copi_web/controllers/page_html/home.html.heex:118
 #, elixir-autogen, elixir-format
 msgid "Privacy"
 msgstr "गोपनीयता"
 
 #: lib/copi_web/components/layouts/app.html.heex:15
+#: lib/copi_web/controllers/page_html/home.html.heex:117
 #, elixir-autogen, elixir-format
 msgid "Resources"
 msgstr "संसाधन"
@@ -118,6 +121,8 @@ msgid "Something went wrong!"
 msgstr "कुछ गड़बड़ हो गई!"
 
 #: lib/copi_web/components/layouts/app.html.heex:17
+#: lib/copi_web/controllers/page_html/home.html.heex:49
+#: lib/copi_web/controllers/page_html/home.html.heex:119
 #, elixir-autogen, elixir-format
 msgid "Sponsors"
 msgstr "प्रायोजक"
@@ -609,3 +614,90 @@ msgstr "आपके कार्ड को मिले"
 #, elixir-autogen, elixir-format
 msgid "Your cards"
 msgstr "आपके कार्ड"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:66
+#, elixir-autogen, elixir-format
+msgid "App screenshot"
+msgstr "ऐप का स्क्रीनशॉट"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:33
+#, elixir-autogen, elixir-format
+msgid "Cornucopia Website App Edition v3.0 and Companion Edition v1.0 available"
+msgstr "Cornucopia Website App Edition v3.0 और Companion Edition v1.0 उपलब्ध हैं"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:61
+#, elixir-autogen, elixir-format
+msgid "Enhance Your Brand’s Commitment to Security by Sponsoring OWASP Cornucopia"
+msgstr "OWASP Cornucopia के प्रायोजक बनें और दिखाएँ कि आपका ब्रांड सुरक्षा को गंभीरता से लेता है"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:77
+#, elixir-autogen, elixir-format
+msgid "Footer"
+msgstr "फ़ुटर"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:116
+#, elixir-autogen, elixir-format
+msgid "Game Cards"
+msgstr "गेम के कार्ड"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:46
+#, elixir-autogen, elixir-format
+msgid "How do we play?"
+msgstr "कैसे खेलते हैं?"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:31
+#, elixir-autogen, elixir-format
+msgid "Latest updates"
+msgstr "ताज़ा अपडेट"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:43
+#, elixir-autogen, elixir-format
+msgid "Now you can also secure your AI models by playing Elevation of MLSec or play OWASP Cumulus to secure your Cloud."
+msgstr "अब आप Elevation of MLSec खेलकर अपने AI मॉडल को, और OWASP Cumulus खेलकर अपने क्लाउड को भी सुरक्षित बना सकते हैं।"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:54
+#, elixir-autogen, elixir-format
+msgid "OWASP Cornucopia & the OWASP Foundation is very grateful for the support by the individuals and organizations listed. However please note, the OWASP Foundation is strictly vendor neutral and does not endorse any of its supporters. Donations do not influence the content of OWASP Cornucopia in any way."
+msgstr "OWASP Cornucopia और OWASP Foundation, सूची में दिए गए सभी लोगों और संगठनों के सहयोग के लिए बहुत आभारी हैं। कृपया ध्यान दें कि OWASP Foundation किसी भी कंपनी का पक्ष नहीं लेता और अपने किसी भी सहयोगी का समर्थन या प्रचार नहीं करता। दान का OWASP Cornucopia की सामग्री पर कोई असर नहीं पड़ता।"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:28
+#: lib/copi_web/controllers/page_html/home.html.heex:136
+#, elixir-autogen, elixir-format
+msgid "OWASP Logo"
+msgstr "OWASP का लोगो"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:57
+#, elixir-autogen, elixir-format
+msgid "Read more about the benefits of becoming a Gold, Silver, Bronze, or Supporter sponsor."
+msgstr "Gold, Silver, Bronze या Supporter प्रायोजक बनने के फ़ायदों के बारे में और पढ़ें।"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:114
+#, elixir-autogen, elixir-format
+msgid "Start A Game"
+msgstr "गेम शुरू करें"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:45
+#, elixir-autogen, elixir-format
+msgid "Start a game"
+msgstr "गेम शुरू करें"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:28
+#: lib/copi_web/controllers/page_html/home.html.heex:88
+#, elixir-autogen, elixir-format
+msgid "The OWASP Cornucopia home page"
+msgstr "OWASP Cornucopia का होम पेज"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:40
+#, elixir-autogen, elixir-format
+msgid "Threat modelling for everyone everywhere"
+msgstr "थ्रेट मॉडलिंग, सबके लिए, हर जगह"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:42
+#, elixir-autogen, elixir-format
+msgid "Uncover the security flaws in your software's design before the bad guys do it for you! Get your team together on a call or in a room and use OWASP Cornucopia Web & Mobile and Elevation of Privilege card decks to guide your threat modelling."
+msgstr "अपने सॉफ़्टवेयर के डिज़ाइन में सुरक्षा की कमियाँ खुद ढूँढें, इससे पहले कि कोई हमलावर उन्हें ढूँढ ले! अपनी टीम को कॉल पर या एक कमरे में साथ लाएँ, और OWASP Cornucopia Web & Mobile और Elevation of Privilege के कार्ड की मदद से थ्रेट मॉडलिंग करें।"
+
+#: lib/copi_web/controllers/page_html/home.html.heex:51
+#, elixir-autogen, elixir-format
+msgid "We thank our donors for providing the funds to support us on our project activities."
+msgstr "हमारे प्रोजेक्ट के कामों के लिए धन देने वाले सभी दाताओं का हम धन्यवाद करते हैं।"

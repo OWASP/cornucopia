@@ -148,7 +148,7 @@ The deck has to be the version Copi plays, see `latest_version/1` in `lib/copi_w
 
 ### Adding a language to the site
 
-The menu and the game screens can be shown in English and Hindi. The rules and the other pages are still in English. Players choose the language under the menu, and text without a translation is shown in English.
+The home page, the menu and the game screens can be shown in English and Hindi. The rules and the other pages are still in English. Players choose the language under the menu, and text without a translation is shown in English.
 
 1. Create the translation files, for example for Spanish: `mix gettext.extract && mix gettext.merge priv/gettext --locale es`.
 2. Fill in the `msgstr` lines in `default.po`, and in `errors.po` for the form errors. Both are in `priv/gettext/es/LC_MESSAGES`.
