@@ -40,6 +40,8 @@ defmodule CopiWeb.GameLive.ShowTest do
       end
     end
 
+    def update_all(query, updates), do: Copi.Repo.update_all(query, updates)
+
     def rollback(reason), do: Copi.Repo.rollback(reason)
   end
 
@@ -446,6 +448,26 @@ defmodule CopiWeb.GameLive.ShowTest do
       {:ok, _view, current_round_html} = live(conn, "/games/#{finished_game.id}?round=current")
       assert current_round_html =~ "Viewing round <strong>2</strong>:"
       refute current_round_html =~ "Invalid round value. Showing current round instead."
+    end
+
+    test "start_game does not deal duplicate cards when another request already started the game", %{conn: conn, game: game} do
+      for name <- ["Alice", "Bob", "Carol"] do
+        {:ok, _player} = Cornucopia.create_player(%{name: name, game_id: game.id})
+      end
+
+      {:ok, view1, _html} = live(conn, "/games/#{game.id}")
+      {:ok, view2, _html} = live(conn, "/games/#{game.id}")
+
+      {:ok, _started_game} =
+        Cornucopia.update_game(game, %{
+          started_at: DateTime.truncate(DateTime.utc_now(), :second)
+        })
+
+      render_click(view1, "start_game")
+      html2 = render_click(view2, "start_game")
+
+      refute html2 =~ "Failed to start game"
+      assert Copi.Repo.aggregate(Copi.Cornucopia.DealtCard, :count, :id) == 0
     end
   end
 end

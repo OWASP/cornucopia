@@ -6,6 +6,8 @@ defmodule CopiWeb.GameLive.Show do
   alias CopiWeb.PlayerSessions
   alias CopiWeb.Resilience
 
+  import Ecto.Query, only: [from: 2]
+
   require Logger
 
   @impl true
@@ -150,26 +152,38 @@ defmodule CopiWeb.GameLive.Show do
         player_count = length(players)
         repo = repo_module()
 
-        # Deal cards and start the game atomically: either everything
-        # succeeds, or nothing is persisted, preventing partial card
-        # distribution if a failure occurs mid-loop.
+        # Claim the game start atomically before dealing cards so only one
+        # concurrent start_game event can succeed; if any insert fails, the
+        # transaction rolls back started_at and all dealt cards together.
+        started_at = DateTime.truncate(DateTime.utc_now(), :second)
+
         transaction_result =
           repo.transaction(fn ->
-            all_cards
-            |> Enum.with_index()
-            |> Enum.each(fn {card, i} ->
-              case repo.insert(%DealtCard{
-                     card_id: card.id,
-                     player_id: Enum.at(players, rem(i, player_count)).id
-                   }) do
-                {:ok, _dealt_card} -> :ok
-                {:error, changeset} -> repo.rollback(changeset)
-              end
-            end)
+            {claimed, _} =
+              from(g in Game, where: g.id == ^game.id and is_nil(g.started_at))
+              |> repo.update_all(set: [started_at: started_at])
 
-            case Copi.Cornucopia.update_game(game, %{started_at: DateTime.truncate(DateTime.utc_now(), :second)}) do
-              {:ok, updated_game} -> updated_game
-              {:error, changeset} -> repo.rollback(changeset)
+            case claimed do
+              0 ->
+                repo.rollback(:already_started)
+
+              1 ->
+                all_cards
+                |> Enum.with_index()
+                |> Enum.each(fn {card, i} ->
+                  case repo.insert(%DealtCard{
+                         card_id: card.id,
+                         player_id: Enum.at(players, rem(i, player_count)).id
+                       }) do
+                    {:ok, _dealt_card} -> :ok
+                    {:error, changeset} -> repo.rollback(changeset)
+                  end
+                end)
+
+                case game_module().find(game.id) do
+                  {:ok, updated_game} -> updated_game
+                  {:error, reason} -> repo.rollback(reason)
+                end
             end
           end)
 
@@ -177,6 +191,9 @@ defmodule CopiWeb.GameLive.Show do
           {:ok, updated_game} ->
             CopiWeb.Endpoint.broadcast(topic(updated_game.id), "game:updated", updated_game)
             {:noreply, assign(socket, :game, updated_game)}
+
+          {:error, :already_started} ->
+            {:noreply, socket}
 
           {:error, _reason} ->
             {:noreply,
