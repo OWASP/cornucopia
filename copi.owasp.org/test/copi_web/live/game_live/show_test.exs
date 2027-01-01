@@ -492,5 +492,179 @@ defmodule CopiWeb.GameLive.ShowTest do
       refute html2 =~ "Start Game"
       assert Copi.Repo.aggregate(Copi.Cornucopia.DealtCard, :count, :id) == 0
     end
+
+    test "start_game reloads players inside transaction so a late joiner receives cards", %{conn: conn, game: game} do
+      for name <- ["Alice", "Bob", "Carol"] do
+        {:ok, _player} = Cornucopia.create_player(%{name: name, game_id: game.id})
+      end
+
+      for i <- 1..4 do
+        {:ok, _card} =
+          Cornucopia.create_card(%{
+            category: "hearts",
+            value: "L#{i}",
+            description: "D",
+            edition: "webapp",
+            version: "3.0",
+            external_id: "LATE#{i}",
+            language: "en",
+            misc: "m",
+            owasp_scp: [],
+            owasp_devguide: [],
+            owasp_asvs: [],
+            owasp_appsensor: [],
+            capec: [],
+            safecode: [],
+            owasp_mastg: [],
+            owasp_masvs: []
+          })
+      end
+
+      {:ok, view, _html} = live(conn, "/games/#{game.id}")
+
+      # Join a 4th player after mount without broadcasting so the view has a stale player list.
+      {:ok, dave} = Cornucopia.create_player(%{name: "Dave", game_id: game.id})
+
+      render_click(view, "start_game")
+
+      {:ok, started_game} = Cornucopia.Game.find(game.id)
+      dave_after = Enum.find(started_game.players, &(&1.id == dave.id))
+      assert length(dave_after.dealt_cards) == 1
+    end
+  end
+end
+
+defmodule CopiWeb.GameLive.ShowConcurrentTest do
+  use ExUnit.Case, async: false
+
+  import Ecto.Query
+  import Phoenix.ConnTest
+  import Phoenix.LiveViewTest
+
+  alias Copi.Cornucopia
+  alias Copi.Cornucopia.{Card, DealtCard, Game, Player}
+  alias Copi.Repo
+
+  @endpoint CopiWeb.Endpoint
+
+  defmodule SyncRepoStub do
+    def transaction(fun) do
+      case Application.get_env(:copi, :game_live_show_sync_pid) do
+        pid when is_pid(pid) ->
+          send(pid, {:entered_transaction, self()})
+
+          receive do
+            :go -> :ok
+          after
+            5_000 -> raise "timed out waiting for concurrent start barrier"
+          end
+
+        _ ->
+          :ok
+      end
+
+      Repo.transaction(fun)
+    end
+
+    def update_all(query, updates), do: Repo.update_all(query, updates)
+    def insert(struct), do: Repo.insert(struct)
+    def rollback(reason), do: Repo.rollback(reason)
+  end
+
+  setup do
+    Ecto.Adapters.SQL.Sandbox.mode(Repo, :auto)
+    old_repo_mod = Application.get_env(:copi, :game_live_show_repo_module)
+    old_sync_pid = Application.get_env(:copi, :game_live_show_sync_pid)
+
+    Application.put_env(:copi, :game_live_show_repo_module, SyncRepoStub)
+
+    on_exit(fn ->
+      Application.put_env(:copi, :game_live_show_repo_module, old_repo_mod)
+      Application.put_env(:copi, :game_live_show_sync_pid, old_sync_pid)
+      Ecto.Adapters.SQL.Sandbox.mode(Repo, :manual)
+    end)
+
+    :ok
+  end
+
+  test "concurrent start_game requests on an unstarted game deal each card exactly once" do
+    {:ok, game} =
+      Cornucopia.create_game(%{name: "Concurrent Start Test", edition: "webapp", suits: ["hearts"]})
+
+    player_ids =
+      for name <- ["Alice", "Bob", "Carol"] do
+        {:ok, player} = Cornucopia.create_player(%{name: name, game_id: game.id})
+        player.id
+      end
+
+    unique_suffix = System.unique_integer([:positive])
+
+    card_ids =
+      for i <- 1..6 do
+        {:ok, card} =
+          Cornucopia.create_card(%{
+            category: "hearts",
+            value: "C#{i}",
+            description: "D",
+            edition: "webapp",
+            version: "3.0",
+            external_id: "CONC_#{unique_suffix}_#{i}",
+            language: "en",
+            misc: "m",
+            owasp_scp: [],
+            owasp_devguide: [],
+            owasp_asvs: [],
+            owasp_appsensor: [],
+            capec: [],
+            safecode: [],
+            owasp_mastg: [],
+            owasp_masvs: []
+          })
+
+        card.id
+      end
+
+    try do
+      expected_deck = Cornucopia.list_cards_shuffled(game.edition, game.suits, "3.0", game.language)
+      assert length(expected_deck) == length(card_ids)
+
+      {:ok, view1, _html} = live(build_conn(), "/games/#{game.id}")
+      {:ok, view2, _html} = live(build_conn(), "/games/#{game.id}")
+
+      Application.put_env(:copi, :game_live_show_sync_pid, self())
+
+      task1 = Task.async(fn -> render_click(view1, "start_game") end)
+      task2 = Task.async(fn -> render_click(view2, "start_game") end)
+
+      assert_receive {:entered_transaction, pid1}, 5_000
+      assert_receive {:entered_transaction, pid2}, 5_000
+      refute pid1 == pid2
+
+      send(pid1, :go)
+      send(pid2, :go)
+
+      [html1, html2] = Task.await_many([task1, task2], 10_000)
+
+      refute html1 =~ "Failed to start game"
+      refute html2 =~ "Failed to start game"
+      refute html1 =~ "Start Game"
+      refute html2 =~ "Start Game"
+
+      dealt_cards =
+        Repo.all(
+          from dc in DealtCard,
+            join: p in assoc(dc, :player),
+            where: p.game_id == ^game.id
+        )
+
+      assert length(dealt_cards) == length(expected_deck)
+      assert dealt_cards |> Enum.map(& &1.card_id) |> Enum.uniq() |> length() == length(expected_deck)
+    after
+      Application.delete_env(:copi, :game_live_show_sync_pid)
+      Repo.delete_all(from dc in DealtCard, where: dc.player_id in ^player_ids)
+      Repo.delete_all(from p in Player, where: p.game_id == ^game.id)
+      Repo.delete_all(from g in Game, where: g.id == ^game.id)
+      Repo.delete_all(from c in Card, where: c.id in ^card_ids)
+    end
   end
 end

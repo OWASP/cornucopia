@@ -147,9 +147,6 @@ defmodule CopiWeb.GameLive.Show do
 
       true ->
         # Valid player count (3+), proceed with game start
-        all_cards = Copi.Cornucopia.list_cards_shuffled(game.edition, game.suits, latest_version(game.edition), game.language)
-        players = game.players
-        player_count = length(players)
         repo = repo_module()
 
         # Claim the game start atomically before dealing cards so only one
@@ -168,6 +165,24 @@ defmodule CopiWeb.GameLive.Show do
                 repo.rollback(:already_started)
 
               1 ->
+                # Reload players while holding the games row lock from update_all
+                # so anyone who joined before the claim still receives cards.
+                claimed_game =
+                  case game_module().find(game.id) do
+                    {:ok, g} -> g
+                    {:error, reason} -> repo.rollback(reason)
+                  end
+
+                players = claimed_game.players
+                player_count = length(players)
+                all_cards =
+                  Copi.Cornucopia.list_cards_shuffled(
+                    claimed_game.edition,
+                    claimed_game.suits,
+                    latest_version(claimed_game.edition),
+                    claimed_game.language
+                  )
+
                 all_cards
                 |> Enum.with_index()
                 |> Enum.each(fn {card, i} ->
