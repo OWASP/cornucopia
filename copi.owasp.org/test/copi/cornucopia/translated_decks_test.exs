@@ -44,6 +44,15 @@ defmodule Copi.Cornucopia.TranslatedDecksTest do
     end
   end
 
+  test "companion cards link to their own page" do
+    cards = Repo.all(from c in Card, where: c.edition == "companion")
+    assert cards != []
+
+    for card <- cards do
+      assert card.url == "https://cornucopia.owasp.org/cards/#{card.external_id}"
+    end
+  end
+
   test "CardMigration converts numeric YAML meta.version values to strings" do
     path = Path.join(System.tmp_dir!(), "numeric-version-deck-#{System.unique_integer([:positive])}.yaml")
 
