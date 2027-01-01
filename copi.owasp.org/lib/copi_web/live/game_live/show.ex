@@ -193,7 +193,13 @@ defmodule CopiWeb.GameLive.Show do
             {:noreply, assign(socket, :game, updated_game)}
 
           {:error, :already_started} ->
-            {:noreply, socket}
+            case game_module().find(game.id) do
+              {:ok, updated_game} ->
+                assign_game_and_round(socket, %{"round" => "current"}, updated_game)
+
+              {:error, _reason} ->
+                {:noreply, socket}
+            end
 
           {:error, _reason} ->
             {:noreply,

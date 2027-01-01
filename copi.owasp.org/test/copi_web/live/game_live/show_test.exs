@@ -455,6 +455,28 @@ defmodule CopiWeb.GameLive.ShowTest do
         {:ok, _player} = Cornucopia.create_player(%{name: name, game_id: game.id})
       end
 
+      {:ok, _card} =
+        Cornucopia.create_card(%{
+          category: "hearts",
+          value: "V1",
+          description: "D",
+          edition: "webapp",
+          version: "3.0",
+          external_id: "ATOMIC1",
+          language: "en",
+          misc: "m",
+          owasp_scp: [],
+          owasp_devguide: [],
+          owasp_asvs: [],
+          owasp_appsensor: [],
+          capec: [],
+          safecode: [],
+          owasp_mastg: [],
+          owasp_masvs: []
+        })
+
+      assert Cornucopia.list_cards_shuffled(game.edition, game.suits, "3.0", game.language) != []
+
       {:ok, view1, _html} = live(conn, "/games/#{game.id}")
       {:ok, view2, _html} = live(conn, "/games/#{game.id}")
 
@@ -467,6 +489,7 @@ defmodule CopiWeb.GameLive.ShowTest do
       html2 = render_click(view2, "start_game")
 
       refute html2 =~ "Failed to start game"
+      refute html2 =~ "Start Game"
       assert Copi.Repo.aggregate(Copi.Cornucopia.DealtCard, :count, :id) == 0
     end
   end
