@@ -465,6 +465,192 @@ class ReleaseTest(unittest.TestCase):
                 release.publish(self.github, "v3.0.0", self.sha, 123, ["deck.zip"])
         self.assertFalse(any("PATCH" in request.args for request in self.github.repo.call_args_list))
 
+    def test_cleanup_prereleases_workflow_schedule_and_permissions(self) -> None:
+        root = Path(__file__).resolve().parents[3]
+        workflow = yaml.safe_load(
+            (root / ".github" / "workflows" / "cleanup-prereleases.yml").read_text(encoding="utf-8")
+        )
+        # PyYAML parses bare "on" as boolean True
+        triggers = workflow.get("on", workflow.get(True))
+        self.assertEqual(triggers["schedule"], [{"cron": "0 1 * * *"}])
+        self.assertIn("workflow_dispatch", triggers)
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        job = workflow["jobs"]["cleanup"]
+        self.assertEqual(job["permissions"], {"contents": "write"})
+        self.assertIn("step-security/harden-runner@", job["steps"][0]["uses"])
+        self.assertEqual(job["steps"][-1]["run"], "python -m scripts.ci.release cleanup-prereleases")
+
+    def test_cleanup_prereleases_keeps_latest_and_in_flight_draft(self) -> None:
+        self.releases = [
+            {
+                "id": 10,
+                "tag_name": "pre-release-10",
+                "prerelease": True,
+                "draft": False,
+                "immutable": False,
+                "published_at": "2027-01-01T22:00:00Z",
+                "created_at": "2027-01-01T21:50:00Z",
+            },
+            {
+                "id": 11,
+                "tag_name": "pre-release-11",
+                "prerelease": True,
+                "draft": True,
+                "immutable": False,
+                "published_at": None,
+                "created_at": "2027-01-02T00:55:00Z",
+            },
+            {
+                "id": 9,
+                "tag_name": "pre-release-9",
+                "prerelease": True,
+                "draft": False,
+                "immutable": False,
+                "published_at": "2027-01-01T18:00:00Z",
+                "created_at": "2027-01-01T17:50:00Z",
+            },
+            {
+                "id": 8,
+                "tag_name": "pre-release-8",
+                "prerelease": True,
+                "draft": True,
+                "immutable": False,
+                "published_at": None,
+                "created_at": "2026-12-30T10:00:00Z",
+            },
+            {
+                "id": 7,
+                "tag_name": "pre-release",
+                "prerelease": True,
+                "draft": True,
+                "immutable": False,
+                "published_at": None,
+                "created_at": "2026-12-16T16:40:25Z",
+            },
+            {
+                "id": 6,
+                "tag_name": "pre-release-6",
+                "prerelease": True,
+                "draft": False,
+                "immutable": True,
+                "published_at": "2026-12-15T10:00:00Z",
+                "created_at": "2026-12-15T09:50:00Z",
+            },
+            {
+                "id": 5,
+                "tag_name": "v3.5.16",
+                "prerelease": False,
+                "draft": False,
+                "immutable": False,
+                "published_at": "2026-12-29T12:00:00Z",
+                "created_at": "2026-12-29T11:50:00Z",
+            },
+            {
+                "id": 4,
+                "tag_name": "v3.6.0-rc.1",
+                "prerelease": True,
+                "draft": False,
+                "immutable": False,
+                "published_at": "2026-12-10T10:00:00Z",
+                "created_at": "2026-12-10T09:50:00Z",
+            },
+        ]
+        existing_tags = {"pre-release-9", "pre-release-8"}
+        deleted_releases: list[str] = []
+        deleted_tags: list[str] = []
+
+        def api(endpoint: str, method: str = "GET", data: dict[str, Any] | None = None) -> Any:
+            if method == "DELETE" and endpoint.startswith("releases/"):
+                deleted_releases.append(endpoint)
+                return None
+            if method == "DELETE" and endpoint.startswith("git/refs/tags/"):
+                deleted_tags.append(endpoint)
+                return None
+            if endpoint.startswith("git/matching-refs/tags/"):
+                tag = endpoint.removeprefix("git/matching-refs/tags/")
+                if tag in existing_tags:
+                    return [{"ref": f"refs/tags/{tag}", "object": {"type": "commit", "sha": self.sha}}]
+                return []
+            raise AssertionError(f"Unexpected API request: {method} {endpoint}")
+
+        self.github.repo.side_effect = api
+        deleted = release.cleanup_prereleases(self.github)
+        self.assertEqual(deleted, 3)
+        self.assertEqual(deleted_releases, ["releases/9", "releases/8", "releases/7"])
+        self.assertEqual(deleted_tags, ["git/refs/tags/pre-release-9", "git/refs/tags/pre-release-8"])
+
+    def test_cleanup_prereleases_handles_empty_and_draft_only_repos(self) -> None:
+        self.releases = []
+        self.assertEqual(release.cleanup_prereleases(self.github), 0)
+        self.github.repo.assert_not_called()
+
+        self.releases = [
+            {
+                "id": 2,
+                "tag_name": "pre-release-2",
+                "prerelease": True,
+                "draft": True,
+                "immutable": False,
+                "published_at": None,
+                "created_at": "2027-01-02T00:00:00Z",
+            },
+            {
+                "id": 1,
+                "tag_name": "pre-release-1",
+                "prerelease": True,
+                "draft": True,
+                "immutable": False,
+                "published_at": None,
+                "created_at": "2027-01-01T00:00:00Z",
+            },
+        ]
+        deleted_releases: list[str] = []
+
+        def api(endpoint: str, method: str = "GET", data: dict[str, Any] | None = None) -> Any:
+            if method == "DELETE" and endpoint.startswith("releases/"):
+                deleted_releases.append(endpoint)
+                return None
+            if endpoint.startswith("git/matching-refs/tags/"):
+                return []
+            raise AssertionError(f"Unexpected API request: {method} {endpoint}")
+
+        self.github.repo.side_effect = api
+        self.assertEqual(release.cleanup_prereleases(self.github), 1)
+        self.assertEqual(deleted_releases, ["releases/1"])
+
+    def test_cleanup_prereleases_skips_tag_deletion_when_shared_with_kept_release(self) -> None:
+        self.releases = [
+            {
+                "id": 2,
+                "tag_name": "pre-release",
+                "prerelease": True,
+                "draft": False,
+                "immutable": False,
+                "published_at": "2027-01-02T00:00:00Z",
+                "created_at": "2027-01-02T00:00:00Z",
+            },
+            {
+                "id": 1,
+                "tag_name": "pre-release",
+                "prerelease": True,
+                "draft": False,
+                "immutable": False,
+                "published_at": "2027-01-01T00:00:00Z",
+                "created_at": "2027-01-01T00:00:00Z",
+            },
+        ]
+        deleted_releases: list[str] = []
+
+        def api(endpoint: str, method: str = "GET", data: dict[str, Any] | None = None) -> Any:
+            if method == "DELETE" and endpoint.startswith("releases/"):
+                deleted_releases.append(endpoint)
+                return None
+            raise AssertionError(f"Unexpected API request: {method} {endpoint}")
+
+        self.github.repo.side_effect = api
+        self.assertEqual(release.cleanup_prereleases(self.github), 1)
+        self.assertEqual(deleted_releases, ["releases/1"])
+
     @patch.object(release, "GitHub")
     def test_cli_delegates_to_tested_functions(self, github: Mock) -> None:
         with patch("sys.argv", ["release", "validate-tag"]), patch.object(release, "validate_tag") as validate:
@@ -478,6 +664,11 @@ class ReleaseTest(unittest.TestCase):
         ) as prepare_pre:
             release.main()
             prepare_pre.assert_called_once_with(github.return_value)
+        with patch("sys.argv", ["release", "cleanup-prereleases"]), patch.object(
+            release, "cleanup_prereleases", return_value=2
+        ) as cleanup_pre:
+            release.main()
+            cleanup_pre.assert_called_once_with(github.return_value)
         with patch("sys.argv", ["release", "verify"]), patch.object(release, "verify") as verify:
             release.main()
             verify.assert_called_once_with(github.return_value, "v3.0.0", self.sha, 123)
