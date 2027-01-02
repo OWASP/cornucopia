@@ -92,4 +92,23 @@ describe('MastgService tests', () => {
 
         expect(fs.readFileSync).toHaveBeenCalledTimes(2);
     });
+
+    it('returns an empty object without poisoning cache when YAML root is empty or not a plain object', () => {
+        const validData = { '0200': { owasp_maswe: ['0002'] } };
+        vi.mocked(fs.readFileSync).mockReturnValue('mastg yaml');
+        vi.mocked(yaml.load)
+            .mockReturnValueOnce(undefined)
+            .mockReturnValueOnce(['not-a-map'])
+            .mockReturnValueOnce('scalar')
+            .mockReturnValueOnce(validData);
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        expect(MastgService.getMastgData('mobileapp', '2.0')).toEqual({});
+        expect(MastgService.getMastgData('mobileapp', '2.0')).toEqual({});
+        expect(MastgService.getMastgData('mobileapp', '2.0')).toEqual({});
+        expect(MastgService.getMastgData('mobileapp', '2.0')).toBe(validData);
+        expect(fs.readFileSync).toHaveBeenCalledTimes(4);
+
+        consoleErrorSpy.mockRestore();
+    });
 });

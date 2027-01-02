@@ -92,4 +92,21 @@ describe('MasweService tests', () => {
 
         expect(fs.readFileSync).toHaveBeenCalledTimes(2);
     });
+
+    it('returns an empty object without poisoning cache when YAML root is empty or not a plain object', () => {
+        const validData = { '0001': { owasp_mastg: ['0207'] } };
+        vi.mocked(fs.readFileSync).mockReturnValue('maswe yaml');
+        vi.mocked(yaml.load)
+            .mockReturnValueOnce(undefined)
+            .mockReturnValueOnce(['not-a-map'])
+            .mockReturnValueOnce(validData);
+        const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        expect(MasweService.getMasweData('mobileapp', '2.0')).toEqual({});
+        expect(MasweService.getMasweData('mobileapp', '2.0')).toEqual({});
+        expect(MasweService.getMasweData('mobileapp', '2.0')).toBe(validData);
+        expect(fs.readFileSync).toHaveBeenCalledTimes(3);
+
+        consoleErrorSpy.mockRestore();
+    });
 });
