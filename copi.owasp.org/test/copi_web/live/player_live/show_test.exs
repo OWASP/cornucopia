@@ -322,6 +322,35 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       assert updated_game.finished_at != nil
     end
 
+    test "next_round clears continue votes when a round finishes normally",
+         %{conn: conn, player: player} do
+      game_id = player.game_id
+      {:ok, game} = Cornucopia.Game.find(game_id)
+      start_game(game)
+
+      # One card played this round and one still in hand: closed, but not the last round
+      for {value, round} <- [{"CV1", 1}, {"CV2", nil}] do
+        {:ok, card} =
+          Cornucopia.create_card(%{
+            category: "C", value: value, description: "D", edition: "webapp",
+            version: "3.0", external_id: value, language: "en", misc: "m",
+            owasp_scp: [], owasp_devguide: [], owasp_asvs: [], owasp_appsensor: [],
+            capec: [], safecode: [], owasp_mastg: [], owasp_masvs: []
+          })
+
+        Copi.Repo.insert!(%DealtCard{player_id: player.id, card_id: card.id, played_in_round: round})
+      end
+
+      Copi.Repo.insert!(%Copi.Cornucopia.ContinueVote{player_id: player.id, game_id: game_id})
+
+      {:ok, show_live, _html} = live(conn, player_url(game_id, player.id))
+      render_click(show_live, "next_round", %{})
+
+      {:ok, updated_game} = Cornucopia.Game.find(game_id)
+      assert updated_game.rounds_played == 1
+      assert updated_game.continue_votes == []
+    end
+
     test "toggle_continue_vote adds then removes a continue vote", %{conn: conn, player: player} do
       game_id = player.game_id
       {:ok, game} = Cornucopia.Game.find(game_id)
