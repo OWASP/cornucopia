@@ -1,0 +1,12 @@
+{
+  "name": "copi-playwright-smoke-tests",
+  "version": "1.0.0",
+  "description": "Playwright smoke tests for copi.owasp.org",
+  "private": true,
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}

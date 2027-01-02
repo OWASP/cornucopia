@@ -10,6 +10,7 @@ on:
     paths:
       - 'copi.owasp.org/**'
       - 'tests/scripts/smoke_tests.py'
+      - 'tests/playwright/**'
       - '.github/workflows/smoke-tests.yaml'
 
 permissions:
@@ -20,7 +21,7 @@ jobs:
     name: Run Smoke Tests
     runs-on: ubuntu-latest
     env:
-      COPI_BASE_URL: "http://127.0.0.1:4000"
+      COPI_BASE_URL: "http://localhost:4000"
     steps:
       - name: Observe runner network activity
         uses: step-security/harden-runner@5ef0c079ce82195b2a36a210272d6b661572d83e # v2.14.2
@@ -48,6 +49,9 @@ jobs:
             *.hex.pm:443
             registry.npmjs.org:443
             s3.us-east-1.amazonaws.com:443
+            cdn.playwright.dev:443
+            playwright.download.prss.microsoft.com:443
+            tmaproduction.blob.core.windows.net:443
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -78,8 +82,9 @@ jobs:
           echo "Building Copi Docker image"
           docker build -t copi-test-image copi.owasp.org
 
-          echo "Generating SECRET_KEY_BASE"
+          echo "Generating SECRET_KEY_BASE and COPI_ENCRYPTION_KEY"
           SECRET_KEY_BASE=$(python -c 'import secrets; print(secrets.token_hex(64))')
+          COPI_ENCRYPTION_KEY=$(python -c 'import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())')
 
           echo "Waiting for Postgres"
           for i in {1..30}; do
@@ -97,6 +102,8 @@ jobs:
           docker run -d --name copi-app --network copi-net -p 4000:4000 \
             -e DATABASE_URL=ecto://postgres:postgres@copi-postgres:5432/copi \
             -e SECRET_KEY_BASE="$SECRET_KEY_BASE" \
+            -e COPI_ENCRYPTION_KEY="$COPI_ENCRYPTION_KEY" \
+            -e PHX_HOST=localhost \
             copi-test-image
 
           echo "Waiting for Copi to become healthy on ${COPI_BASE_URL}"
@@ -115,6 +122,35 @@ jobs:
       - name: Run smoke tests for copi.owasp.org
         run: pipenv run python -m unittest tests.scripts.smoke_tests.CopiSmokeTests -v
         continue-on-error: false
+
+      - name: Get Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: tests/playwright/package-lock.json
+
+      - name: Install Playwright
+        working-directory: tests/playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright smoke tests for copi.owasp.org
+        working-directory: tests/playwright
+        run: npx playwright test
+        continue-on-error: false
+
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-smoke-test-artifacts
+          path: |
+            tests/playwright/test-results/
+            tests/playwright/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Cleanup containers
         if: always()
@@ -135,5 +171,6 @@ jobs:
           echo "- Homepage and cards route are accessible" >> $GITHUB_STEP_SUMMARY
           echo "- JavaScript is loading and functional" >> $GITHUB_STEP_SUMMARY
           echo "- Server is healthy and responding with proper headers" >> $GITHUB_STEP_SUMMARY
+          echo "- Full Playwright game flow works (create game, add 3 players, start game, play round 1)" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Note: cornucopia.owasp.org has built-in Vite smoke tests" >> $GITHUB_STEP_SUMMARY
