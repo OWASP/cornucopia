@@ -1744,7 +1744,7 @@ $dbd-suits: (
 
   .vote {
     font-size: clamp(17px, 2.4vw, 38px);
-    opacity: 20%;
+    opacity: 100%;
 
     &.none {
       cursor: default;
@@ -1896,6 +1896,7 @@ $dbd-suits: (
   height: clamp(504px, 50.4vw, 625px);
   flex-wrap: nowrap;
   overflow-x: scroll;
+  overflow-y: hidden;
 
   .card {
     flex: 0 0 auto;
@@ -1910,6 +1911,7 @@ $dbd-suits: (
   display: flex;
   flex-wrap: nowrap;
   overflow-x: scroll;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   padding-bottom: 30px;
 
@@ -1921,29 +1923,31 @@ $dbd-suits: (
 
 }
 
-#hand::-webkit-scrollbar, #table::-webkit-scrollbar {
-  width: clamp(24px, 2.4vw, 32px);
+#hand::-webkit-scrollbar,
+#table::-webkit-scrollbar {
   height: clamp(24px, 2.4vw, 32px);
 }
 
 /* Track */
-#hand::-webkit-scrollbar-track, #table::-webkit-scrollbar-track {
+#hand::-webkit-scrollbar-track,
+#table::-webkit-scrollbar-track {
   background: rgb(243, 244, 246);
 }
 
 /* Handle */
-#hand::-webkit-scrollbar-thumb, #table::-webkit-scrollbar-thumb {
+#hand::-webkit-scrollbar-thumb,
+#table::-webkit-scrollbar-thumb {
   background: rgb(31 41 55 / var(--tw-bg-opacity));
-  min-height: clamp(24px, 2.4vw, 32px);
   min-width: clamp(24px, 2.4vw, 32px);
 }
 
 /* Handle on hover */
-#hand::-webkit-scrollbar-thumb:hover, #table::-webkit-scrollbar-thumb:hover {
+#hand::-webkit-scrollbar-thumb:hover,
+#table::-webkit-scrollbar-thumb:hover {
   background: #555;
-} 
-
-/* Dragula Styles */@at-root.gu-mirror {
+}
+/* Dragula Styles */
+@at-root .gu-mirror {
   position: fixed !important;
   margin: 0 !important;
   z-index: 9999 !important;
@@ -1965,4 +1969,16 @@ $dbd-suits: (
   opacity: 0.2;
   -ms-filter: "progid:DXImageTransform.Microsoft.Alpha(Opacity=20)";
   filter: alpha(opacity=20);
+}
+
+.vote .vote-thumb-fill {
+  color: transparent;
+}
+
+.vote .vote-thumb-outline {
+  color: #000000;
+}
+
+.vote.voted .vote-thumb-fill {
+  color: #9ca3af;
 }

@@ -367,17 +367,21 @@ defmodule CopiWeb.PlayerLive.ShowTest do
       })
       {:ok, show_live, _html} = live(conn, "/games/#{game_id}/players/#{player.id}")
 
+      refute render(show_live) =~ ~r/class="vote[^"]*\bvoted\b/
+
       render_click(show_live, "toggle_vote", %{"dealt_card_id" => to_string(dealt.id)})
       :timer.sleep(100)
 
       {:ok, updated_dealt} = Copi.Cornucopia.DealtCard.find(to_string(dealt.id))
       assert length(updated_dealt.votes) == 1
+      assert render(show_live) =~ ~r/class="vote[^"]*\bvoted\b/
 
       render_click(show_live, "toggle_vote", %{"dealt_card_id" => to_string(dealt.id)})
       :timer.sleep(100)
 
       {:ok, updated_dealt2} = Copi.Cornucopia.DealtCard.find(to_string(dealt.id))
       assert length(updated_dealt2.votes) == 0
+      refute render(show_live) =~ ~r/class="vote[^"]*\bvoted\b/
     end
 
     test "gives each hand card its own id", %{conn: conn, player: player} do
