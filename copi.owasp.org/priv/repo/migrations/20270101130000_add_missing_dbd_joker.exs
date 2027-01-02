@@ -8,7 +8,6 @@ defmodule Copi.Repo.Migrations.AddMissingDbdJoker do
     add_cards_to_database(Path.join(:code.priv_dir(:copi), "/repo/cornucopia/dbd-cards-1.0-en.yaml"), nil)
   end
 
-  def down do
-    raise "Irreversible rollback: the added Joker (JOB) is not removed"
-  end
+  # Keep JOB. It also works with the older code, and raising here would block the rollback of older migrations.
+  def down, do: :ok
 end
