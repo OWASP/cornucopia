@@ -141,7 +141,13 @@ When it is on, the form for creating a game lets you choose the language of the 
 The deck has to be the version Copi plays, see `latest_version/1` in `lib/copi_web/live/game_live/show.ex`.
 
 1. Copy the translation from `source/` to `priv/repo/cornucopia/`, for example `webapp-cards-3.0-es.yaml`.
-2. Add a migration that loads the file, like `priv/repo/migrations/20261228110001_populate_webapp3_hi_cards.exs`.
+2. Add a migration modelled on `priv/repo/migrations/20261228110001_populate_webapp3_hi_cards.exs` for loading and rolling back the deck, and pass the deck's mappings YAML as the second argument to `add_cards_to_database/2` instead of `nil`:
+   ```elixir
+   add_cards_to_database(
+     Path.join(:code.priv_dir(:copi), "/repo/cornucopia/webapp-cards-3.0-es.yaml"),
+     Path.join(:code.priv_dir(:copi), "/repo/cornucopia/webapp-mappings-3.0.yaml")
+   )
+   ```
 3. Add the name of the language to `@language_names` in `lib/copi_web/live/game_live/game_form_helpers.ex`.
 4. If the deck has never been translated in Copi before, check that its suits are in `@suit_classes` in `lib/copi/cornucopia/card.ex`.
 5. Run `mix test`. It checks that the translation has the same suits, card ids and values as the English deck.
