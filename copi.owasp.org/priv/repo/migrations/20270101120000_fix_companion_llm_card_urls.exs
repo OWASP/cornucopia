@@ -1,13 +1,17 @@
 defmodule Copi.Repo.Migrations.FixCompanionLlmCardUrls do
   use Ecto.Migration
 
+  import Ecto.Query
+
   def up do
     for id <- ["LLM8", "LLM9"] do
-      execute("UPDATE cards SET url = 'https://cornucopia.owasp.org/cards/#{id}' WHERE edition = 'companion' AND external_id = '#{id}'")
+      Copi.Repo.update_all(
+        from(c in "cards", where: c.edition == "companion" and c.external_id == ^id),
+        set: [url: "https://cornucopia.owasp.org/cards/#{id}"]
+      )
     end
   end
 
-  def down do
-    raise "Irreversible rollback: the old urls of LLM8 and LLM9 were wrong, so they are not restored"
-  end
+  # Keep the corrected urls. They also work with the older code, and raising here would block the rollback of older migrations.
+  def down, do: :ok
 end

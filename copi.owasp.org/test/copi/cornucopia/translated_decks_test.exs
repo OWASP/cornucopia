@@ -44,13 +44,35 @@ defmodule Copi.Cornucopia.TranslatedDecksTest do
     end
   end
 
-  test "companion cards link to their own page" do
-    cards = Repo.all(from c in Card, where: c.edition == "companion")
-    assert cards != []
+  test "companion cards link to their own page in the deck file" do
+    %{"suits" => suits} = YamlElixir.read_from_file!(Path.join(@decks, "companion-cards-1.0-en.yaml"))
 
-    for card <- cards do
-      assert card.url == "https://cornucopia.owasp.org/cards/#{card.external_id}"
+    for suit <- suits, card <- suit["cards"] do
+      assert card["url"] == "https://cornucopia.owasp.org/cards/#{card["id"]}"
     end
+  end
+
+  test "the LLM card urls migration corrects cards that are already saved with swapped urls" do
+    migration = Copi.Repo.Migrations.FixCompanionLlmCardUrls
+
+    unless Code.ensure_loaded?(migration) do
+      Code.require_file(Application.app_dir(:copi, "priv/repo/migrations/20270101120000_fix_companion_llm_card_urls.exs"))
+    end
+
+    url = fn id -> Repo.get_by!(Card, edition: "companion", external_id: id).url end
+
+    for {id, wrong_id} <- [{"LLM8", "LLM9"}, {"LLM9", "LLM8"}] do
+      Repo.get_by!(Card, edition: "companion", external_id: id)
+      |> Ecto.Changeset.change(url: "https://cornucopia.owasp.org/cards/#{wrong_id}")
+      |> Repo.update!()
+    end
+
+    other_url = url.("LLM7")
+    migration.up()
+
+    assert url.("LLM8") == "https://cornucopia.owasp.org/cards/LLM8"
+    assert url.("LLM9") == "https://cornucopia.owasp.org/cards/LLM9"
+    assert url.("LLM7") == other_url
   end
 
   test "CardMigration converts numeric YAML meta.version values to strings" do
