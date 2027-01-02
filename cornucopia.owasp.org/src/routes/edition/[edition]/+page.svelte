@@ -12,6 +12,7 @@
     import type { Suit } from "$domain/suit/suit.js";
     import { SvelteMap } from 'svelte/reactivity';
     import { goto } from "$app/navigation";
+    import { resolve } from "$app/paths";
 
 
     interface Props {
@@ -83,7 +84,7 @@
         selectedCard = null;
         // Collapse the entire tree down when switching between versions
         setTree(false);
-        goto(`/card/${versionParam}`);
+        goto(resolve('/edition/[edition]', { edition: versionParam }));
     }
 </script>
 {#if data.metadata}<Metadata metadata={data.metadata} />{/if}
@@ -94,30 +95,32 @@
 {/if}
 <p class="button-container script">
     {#each browsableDecks as deck (deck.edition)}
-    <button title="OWASP Cornucopia {$t(deck.buttonLabelKey ?? '')}" class:button-selected={version == deck.edition} onclick={()=>changeVersion(deck.edition)}>{$t(deck.buttonLabelKey ?? '')}</button>
+    <button title="{deck.displayName} {$t(deck.buttonLabelKey ?? '')}" class:button-selected={version == deck.edition} onclick={()=>changeVersion(deck.edition)}>{$t(deck.buttonLabelKey ?? '')}</button>
     {/each}
 </p>
 </section>
 <div class="script">
     {#each cardSuits as suit (suit.name)}
         {#each suit.cards as card (card)}
-                <p><a title="OWASP Cornucopia suit {suit.name}, card {card}" class="card hide" href={cards?.get(card)?.url ?? ''}>{suit.name} {card}</a></p>
+                <p><a title="{cards?.get(card)?.editionName} suit {suit.name}, card {card}" class="card hide" href={cards?.get(card)?.url ?? ''}>{suit.name} {card}</a></p>
         {/each}
     {/each}
 
-    <h2 title="OWASP Cornucopia {$t(currentDeck?.descriptionHeadingKey ?? '')}">{$t(currentDeck?.descriptionHeadingKey ?? '')}</h2>
+    {#if currentDeck}
+    <h2 title="{currentDeck.displayName} {$t(currentDeck.descriptionHeadingKey ?? '')}">{$t(currentDeck.descriptionHeadingKey ?? '')}</h2>
     <p class="text">
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        {@html $t(currentDeck?.descriptionBodyKey ?? '')}
+        {@html $t(currentDeck.descriptionBodyKey ?? '')}
     </p>
+    {/if}
     <div class="container">
         <div class="tree">
             {#each cardSuits as suit (suit.name)}
-                <SuitToggle name={suit.name} expanded={map.get(suit.name) ?? false} ontoggle={()=>toggle(suit.name)} />
+                <SuitToggle name={suit.name} deckName={currentDeck?.displayName} expanded={map.get(suit.name) ?? false} ontoggle={()=>toggle(suit.name)} />
                 {#if map?.get(suit.name)}
                     {#each suit.cards as card (card)}
                         <p onmouseenter={()=>{enter(suit.name,cards?.get(card)?.id)}}>
-                            <a title="OWASP Cornucopia {Text.Format(suit.name).toUpperCase()}, {cards?.get(card)?.id}" href={cards?.get(card)?.url ?? ''}>&#9500;&#9472;&#9472; {cards?.get(card)?.id}</a>
+                            <a title="{cards?.get(card)?.editionName} {Text.Format(suit.name).toUpperCase()}, {cards?.get(card)?.id}" href={cards?.get(card)?.url ?? ''}>&#9500;&#9472;&#9472; {cards?.get(card)?.id}</a>
                         </p>
                     {/each}
                 {/if}
@@ -131,18 +134,20 @@
 <noscript>
     <div class="">
         <div>
-            <h2 title="OWASP Cornucopia {$t(currentDeck?.descriptionHeadingKey ?? '')}">{$t(currentDeck?.descriptionHeadingKey ?? '')}</h2>
+            {#if currentDeck}
+            <h2 title="{currentDeck.displayName} {$t(currentDeck.descriptionHeadingKey ?? '')}">{$t(currentDeck.descriptionHeadingKey ?? '')}</h2>
             <p class="text">
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                {@html $t(currentDeck?.descriptionBodyKey ?? '')}
+                {@html $t(currentDeck.descriptionBodyKey ?? '')}
             </p>
+            {/if}
             {#each cardSuits as suit (suit.name)}
                 <label for="{suit.name + '-' + version}" class="suit-button"><span class="label">&#x2514;&#9472;&#9472; {Text.Format(suit.name).toUpperCase()}</span></label>
                 <input type=checkbox class="suit-button" id="{suit.name + '-' + version}"/>
                 <div class="card-buttons">
                 {#each suit.cards as card (card)}
                     <p>
-                        <a title="OWASP Cornucopia card: {cards?.get(card)?.id} from suit: {Text.Format(suit.name).toUpperCase()}" href={cards?.get(card)?.url ?? ''}>&#9500;&#9472;&#9472; {cards?.get(card)?.id}</a>
+                        <a title="{cards?.get(card)?.editionName} card: {cards?.get(card)?.id} from suit: {Text.Format(suit.name).toUpperCase()}" href={cards?.get(card)?.url ?? ''}>&#9500;&#9472;&#9472; {cards?.get(card)?.id}</a>
                     </p>
                 {/each}
                 </div>

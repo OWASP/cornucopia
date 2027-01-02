@@ -80,6 +80,14 @@ export class DeckService {
         return DeckService.getAllDecks().find((deck) => deck.edition == edition) != undefined;
     }
 
+    public static hasBrowsableEdition(edition: string): boolean {
+        return Boolean(edition) && DeckService.hasEdition(edition) && !DeckConfigService.isExternal(edition);
+    }
+
+    public static getBrowsableEditions(): string[] {
+        return DeckService.getLatestEditions().filter((edition) => !DeckConfigService.isExternal(edition));
+    }
+
     public static hasVersion(edition: string, version: string): boolean {
         return DeckService.getAllDecks().find((deck) => (deck.edition == edition && deck.version == version)) != undefined;
     }

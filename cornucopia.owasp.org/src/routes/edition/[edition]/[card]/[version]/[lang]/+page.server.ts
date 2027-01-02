@@ -13,16 +13,16 @@ import type { PageMetadata } from "$lib/types/metadata.js";
 export const load = (({ params }) => {
     const edition = params?.edition;
     const version = params?.version;
+    if (!DeckService.hasBrowsableEdition(edition)) error(
+      404, 'Edition not found. Only: ' + DeckService.getBrowsableEditions().join(', ') + ' are supported.');
+    if (!DeckService.hasVersion(edition, version)) error(
+      404, "Version not found for " + edition + ". Only: " + DeckService.getVersions(edition).join(', ') + " are supported.");
     const requestedLang = params?.lang ?? 'en';
     const availableLanguages = DeckService.getLanguagesForEditionVersion(edition, version);
     const lang = availableLanguages.includes(requestedLang) ? requestedLang : 'en';
-    const asvsVersion = DeckConfigService.getAsvsVersion(edition, version);
-    if (!DeckService.hasEdition(edition)) error(
-      404, 'Edition not found. Only: ' + DeckService.getLatestEditions().join(', ') + ' are supported.');
     if (!DeckService.hasLanguage(edition, lang)) error(
       404, "Language not found for " + edition + ". Only: " + DeckService.getLanguages(edition).join(', ') + " are supported.");
-    if (!DeckService.hasVersion(edition, version)) error(
-      404, "Version not found for " + edition + ". Only: " + DeckService.getVersions(edition).join(', ') + " are supported.");
+    const asvsVersion = DeckConfigService.getAsvsVersion(edition, version);
 
     let capecData = undefined;
     if (DeckConfigService.hasCapecData(edition, version)) {

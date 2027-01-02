@@ -89,6 +89,27 @@ describe('DeckService tests', () => {
         });
     }, 10000);
 
+    describe('hasBrowsableEdition and getBrowsableEditions', () => {
+        it('returns true for browsable editions and false for external or unknown editions', () => {
+            expect(DeckService.hasBrowsableEdition('webapp')).toBe(true);
+            expect(DeckService.hasBrowsableEdition('mobileapp')).toBe(true);
+            expect(DeckService.hasBrowsableEdition('companion')).toBe(true);
+            expect(DeckService.hasBrowsableEdition('eop')).toBe(true);
+            expect(DeckService.hasBrowsableEdition('dbd')).toBe(false);
+            expect(DeckService.hasBrowsableEdition('unknown')).toBe(false);
+            expect(DeckService.hasBrowsableEdition('')).toBe(false);
+        });
+
+        it('lists only non-external latest editions', () => {
+            expect(DeckService.getBrowsableEditions()).toEqual([
+                'mobileapp',
+                'webapp',
+                'companion',
+                'eop'
+            ]);
+        });
+    });
+
     describe('hasVersion', () => {
         it('should return true for webapp version 2.2', () => {
             expect(DeckService.hasVersion('webapp', '2.2')).toBe(true);
