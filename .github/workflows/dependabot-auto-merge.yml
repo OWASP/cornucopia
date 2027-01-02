@@ -114,6 +114,7 @@ jobs:
             .github/workflows/build-website.yml
             .github/workflows/cflite_pr.yml
             .github/workflows/cleanup-artifacts.yml
+            .github/workflows/cleanup-prereleases.yml
             .github/workflows/codeql.yml
             .github/workflows/comment-build-output.yaml
             .github/workflows/copi-build.yml
