@@ -87,6 +87,24 @@ defmodule Copi.CornucopiaLogicTest do
     assert List.last(cards).id == d2.id
   end
 
+  test "lead suit follows the first card played when a round spans two months", %{game: game, p1: p1, p2: p2} do
+    {:ok, c1} = create_card("Authentication", "3")
+    {:ok, c2} = create_card("Cryptography", "K")
+
+    d1 = play_card(p1, c1, 1)
+    d2 = play_card(p2, c2, 1)
+
+    for {dealt, played_at} <- [{d1, ~N[2026-01-31 23:59:00]}, {d2, ~N[2026-02-01 00:01:00]}] do
+      Repo.update_all(from(dc in DealtCard, where: dc.id == ^dealt.id), set: [updated_at: played_at])
+      Repo.insert!(%Copi.Cornucopia.Vote{dealt_card_id: dealt.id, player_id: p1.id})
+    end
+
+    game = Cornucopia.get_game!(game.id) |> Repo.preload(players: [dealt_cards: [:card, :votes]])
+
+    assert Enum.map(Cornucopia.ordered_cards_played_in_round(game, 1), & &1.id) == [d1.id, d2.id]
+    assert Cornucopia.highest_scoring_card_in_round(game, 1).id == d1.id
+  end
+
   test "list_cards_shuffled returns cards" do
     create_card("S", "10")
     # list_cards_shuffled(edition, suits, version)

@@ -104,6 +104,37 @@ defmodule CopiWeb.ApiControllerTest do
     assert updated.played_in_round == 1
   end
 
+  test "play_card records when the card was played", %{conn: conn, game: game, player: player, dealt_card: dealt_card} do
+    dealt_at = ~N[2026-01-01 12:00:00]
+    {:ok, _} = Repo.update(Ecto.Changeset.change(dealt_card, updated_at: dealt_at))
+    {:ok, _game} = Cornucopia.update_game(game, %{started_at: DateTime.utc_now()})
+
+    conn = put(conn, "/api/games/#{game.id}/players/#{player.id}/card", %{
+      "dealt_card_id" => to_string(dealt_card.id)
+    })
+
+    assert json_response(conn, 200)["id"] == dealt_card.id
+    assert NaiveDateTime.compare(Repo.get(DealtCard, dealt_card.id).updated_at, dealt_at) == :gt
+  end
+
+  test "play_card keeps the play order for cards played within the same second", %{conn: conn, game: game, player: player, dealt_card: dealt_card} do
+    {:ok, other_player} = Cornucopia.create_player(%{name: "Other Player", game_id: game.id})
+    {:ok, other_dealt_card} = Repo.insert(%DealtCard{player_id: other_player.id, card_id: dealt_card.card_id})
+    {:ok, _game} = Cornucopia.update_game(game, %{started_at: DateTime.utc_now()})
+
+    [first_played_at, second_played_at] =
+      for {player_id, dealt_card_id} <- [{player.id, dealt_card.id}, {other_player.id, other_dealt_card.id}] do
+        conn
+        |> init_test_session(%{"resume_player_session" => %{"game_id" => game.id, "player_id" => player_id}})
+        |> put("/api/games/#{game.id}/players/#{player_id}/card", %{"dealt_card_id" => to_string(dealt_card_id)})
+        |> json_response(200)
+
+        Repo.get(DealtCard, dealt_card_id).updated_at
+      end
+
+    assert NaiveDateTime.compare(first_played_at, second_played_at) == :lt
+  end
+
   test "play_card requires a player session", %{conn: conn, game: game, player: player, dealt_card: dealt_card} do
     conn =
       conn
