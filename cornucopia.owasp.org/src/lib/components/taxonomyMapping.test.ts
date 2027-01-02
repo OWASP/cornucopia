@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
+import enCards from "../../../data/website/phrases/en/cards.json";
+import ukCards from "../../../data/website/phrases/uk/cards.json";
 import {
+    ATTACKS_HEADING_TRANSLATION_KEY,
     formatTaxonomyValue,
     getAsvsOverviewSections,
+    getCapecLink,
+    getStrideLink,
     getTaxonomyDisplayMappings,
+    getTaxonomyLinkFunction,
 } from "./taxonomyMapping";
 
 describe("Taxonomy mapping display data", () => {
@@ -103,5 +109,37 @@ describe("Taxonomy mapping display data", () => {
         expect(getAsvsOverviewSections(["-"])).toEqual([]);
         expect(getAsvsOverviewSections([])).toEqual([]);
         expect(getAsvsOverviewSections(undefined)).toEqual([]);
+    });
+
+    it("resolves ATTACKS_HEADING_TRANSLATION_KEY against cards.json translations", () => {
+        const resolveKey = (dict: Record<string, unknown>, key: string): unknown =>
+            key.split(".").reduce<unknown>(
+                (acc, part) => (acc && typeof acc === "object" ? (acc as Record<string, unknown>)[part] : undefined),
+                dict,
+            );
+
+        expect(ATTACKS_HEADING_TRANSLATION_KEY).toBe("cards.mappings.h1.2");
+        expect(resolveKey(enCards, ATTACKS_HEADING_TRANSLATION_KEY)).toBe("Attacks");
+        expect(resolveKey(ukCards, ATTACKS_HEADING_TRANSLATION_KEY)).toBe("Атаки");
+    });
+
+    it("resolves STRIDE single-letter codes and full category names to /taxonomy/stride/<code>", () => {
+        expect(getStrideLink("T")).toBe("/taxonomy/stride/T");
+        expect(getStrideLink("Tampering")).toBe("/taxonomy/stride/T");
+        expect(getStrideLink("Information Disclosure")).toBe("/taxonomy/stride/I");
+        expect(getStrideLink("Spoofing")).toBe("/taxonomy/stride/S");
+        expect(getStrideLink("Elevation of Privilege")).toBe("/taxonomy/stride/E");
+        expect(getStrideLink("-")).toBe("");
+    });
+
+    it("links bundled CAPEC 3.9 IDs locally and falls back to MITRE CAPEC for non-bundled IDs", () => {
+        expect(getCapecLink(153)).toBe("/taxonomy/capec-3.9/153");
+        expect(getCapecLink("683")).toBe("https://capec.mitre.org/data/definitions/683.html");
+        expect(getCapecLink(264)).toBe("https://capec.mitre.org/data/definitions/264.html");
+        expect(getCapecLink("-")).toBe("");
+
+        expect(getTaxonomyLinkFunction("stride")).toBe(getStrideLink);
+        expect(getTaxonomyLinkFunction("capec")).toBe(getCapecLink);
+        expect(getTaxonomyLinkFunction("cwe")).toBeUndefined();
     });
 });
