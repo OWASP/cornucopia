@@ -977,7 +977,7 @@ def get_replacement_value_from_dict(el_text: str, replacement_values: Sequence[T
         reg = r"(?<!\S)" + re.escape(k.strip()) + r"(?!\S)"
 
         try:
-            el_text = re.sub(reg, v, el_text)
+            el_text = re.sub(reg, lambda _: v, el_text)
         except Exception as e:
             logging.warning(f"Regex error for key '{k}', value '{v}', text '{el_text}': {e}")
     return el_text

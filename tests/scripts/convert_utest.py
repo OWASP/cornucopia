@@ -2122,6 +2122,21 @@ class Test1(unittest.TestCase):
 
         self.assertEqual("metadata Validation & Encoding", got_data)
 
+    def test_get_replacement_value_from_dict_preserves_backslashes(self) -> None:
+        cases = [
+            r"Match group \1 in text",
+            r"Path C:\path\share",
+            r"Controls C:\new\tab\row",
+            r"UNC \\server\share",
+        ]
+        for want_value in cases:
+            with self.subTest(want_value=want_value):
+                got_data = c.get_replacement_value_from_dict(
+                    "${VE_VE2_desc}",
+                    [("${VE_VE2_desc}", want_value)],
+                )
+                self.assertEqual(want_value, got_data)
+
 
 class TestCheckMakeListIntoText(unittest.TestCase):
     def test_check_make_list_into_text_empty_list(self) -> None:
