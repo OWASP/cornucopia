@@ -3,6 +3,8 @@ from unittest.mock import patch
 import argparse
 import os
 import logging
+import re
+import zipfile
 
 import scripts.convert as c
 
@@ -68,6 +70,28 @@ class TestMain(unittest.TestCase):
                 f"INFO:root:New file saved: {self.outputfile}",
                 l6.output,
             )
+
+
+class TestWebappLeafletTemplates(unittest.TestCase):
+    def test_every_text_token_exists_in_the_english_source(self) -> None:
+        """A token without text in the source file is printed as it is on the leaflet."""
+        yaml_files = c.get_files_from_of_type(os.path.join(c.convert_vars.BASE_PATH, "source"), "yaml")
+        language_data = c.get_language_data(yaml_files, "en", "3.0", "webapp")
+        source_ids = {s["id"] for p in language_data["paragraphs"] for s in p["sentences"]}
+
+        for template in ("bridge", "tarot"):
+            with self.subTest(template=template):
+                file_name = f"owasp_cornucopia_webapp_ver_leaflet_{template}_lang.idml"
+                tokens: set[str] = set()
+                with zipfile.ZipFile(
+                    os.path.join(c.convert_vars.BASE_PATH, "resources", "templates", file_name)
+                ) as idml:
+                    for name in idml.namelist():
+                        if name.startswith("Stories/"):
+                            tokens.update(re.findall(r"\$\{Common_(T\d+)}", idml.read(name).decode("utf-8")))
+
+                self.assertTrue(tokens)
+                self.assertEqual(set(), tokens - source_ids)
 
 
 if __name__ == "__main__":
