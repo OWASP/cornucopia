@@ -15,6 +15,7 @@ _SEMVER_TAG = re.compile(
     rf"(?:-{_PRERELEASE_IDENTIFIER}(?:\.{_PRERELEASE_IDENTIFIER})*)?"
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 )
+_PRERELEASE_TAG = re.compile(r"pre-release(?:-[1-9][0-9]*)?")
 
 
 def validate_tag() -> str:
@@ -161,9 +162,54 @@ def publish(github: GitHub, tag: str, sha: str, release_id: int, expected_assets
     github.repo(f"releases/{release_id}", "PATCH", {"draft": False})
 
 
+def cleanup_prereleases(github: GitHub) -> int:
+    releases = [
+        item
+        for item in github.pages("releases")
+        if item.get("prerelease") is True
+        and isinstance(item.get("tag_name"), str)
+        and _PRERELEASE_TAG.fullmatch(item["tag_name"])
+    ]
+    if not releases:
+        return 0
+    published = sorted(
+        (item for item in releases if item.get("draft") is False),
+        key=lambda item: (item.get("published_at") or "", item.get("created_at") or "", item["id"]),
+        reverse=True,
+    )
+    drafts = sorted(
+        (item for item in releases if item.get("draft") is True),
+        key=lambda item: (item.get("created_at") or "", item["id"]),
+        reverse=True,
+    )
+    keep = published[0] if published else drafts[0]
+    keep_created = keep.get("created_at") or ""
+    kept_ids = {keep["id"]}
+    for draft in drafts:
+        if (draft.get("created_at") or "") > keep_created:
+            kept_ids.add(draft["id"])
+    kept_tags = {item["tag_name"] for item in releases if item["id"] in kept_ids}
+    deleted = 0
+    for item in releases:
+        if item["id"] in kept_ids or item.get("immutable", False):
+            continue
+        identifier = item["id"]
+        tag = item["tag_name"]
+        if type(identifier) is not int or identifier < 1:
+            raise ValueError("Invalid pre-release ID")
+        github.repo(f"releases/{identifier}", "DELETE")
+        if tag not in kept_tags and tag_commit(github, tag) is not None:
+            github.repo(f"git/refs/tags/{quote(tag, safe='')}", "DELETE")
+        deleted += 1
+    return deleted
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["validate-tag", "prepare", "prepare-prerelease", "verify", "publish"])
+    parser.add_argument(
+        "command",
+        choices=["validate-tag", "prepare", "prepare-prerelease", "verify", "publish", "cleanup-prereleases"],
+    )
     command = parser.parse_args().command
     if command == "validate-tag":
         validate_tag()
@@ -171,6 +217,9 @@ def main() -> None:
         prepare(GitHub())
     elif command == "prepare-prerelease":
         prepare_prerelease(GitHub())
+    elif command == "cleanup-prereleases":
+        deleted = cleanup_prereleases(GitHub())
+        print(f"Deleted {deleted} old pre-release(s).")
     else:
         tag, sha, identifier = os.environ["TAG_NAME"], os.environ["COMMIT_SHA"], int(os.environ["RELEASE_ID"])
         if os.environ.get("UPLOADED_RELEASE_ID", str(identifier)) != str(identifier):
