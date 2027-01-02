@@ -137,6 +137,9 @@ defmodule CopiWeb.PlayerLive.Show do
         {:noreply, socket}
       end
     else
+      # Votes cast during this round must not carry over to the next one
+      Copi.Repo.delete_all(from cv in Copi.Cornucopia.ContinueVote, where: cv.game_id == ^game.id)
+
       Copi.Cornucopia.update_game(game, %{rounds_played: game.rounds_played + 1, round_open: true})
 
       if last_round?(game) do
